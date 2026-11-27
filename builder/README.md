@@ -4,7 +4,8 @@ A separate page for designing man-made structures (buildings, walls, props) bloc
 runs from the same static server as the game and loads nothing the game needs; the game does not load anything from here.
 
 Open it at `http://localhost:8173/builder/index.html` with the game's server running (`node server.js`, or `Run in Browser.bat`). The
-server only maps `/` to an index page, so the address needs the `index.html` on the end.
+server only maps `/` to an index page, so the address needs the `index.html` on the end. On the published site it is
+`builder/index.html` next to the game.
 
 The blocks are drawn with the game's own mesher, chunk shaders, sky and colour grade (`src/shared/mesher.js`, `src/engine/shaders.js`),
 so a structure looks here as it does in the street. The builder imports those files and changes none of them.
@@ -25,6 +26,7 @@ Click the view to take the mouse; `Esc` gives it back and shows the panels.
 | `E` or `Tab` | search materials (type, then `Enter` picks the first match) |
 | `B` | box tool: click two corners; right click fills the box, left click clears it |
 | `H` | box tool: walls only (the four sides, no floor or roof fill) |
+| Mouse wheel (box tool, first corner down) | raise or lower the second corner, so a box can go up off an empty plate |
 | `X` | box tool: drop the first corner |
 | `F`, `G` | torch, grid |
 | `Ctrl Z`, `Ctrl Y` | undo, redo |

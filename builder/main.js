@@ -68,6 +68,7 @@ let target = null;
 let tool = 'block';          // 'block' or 'box'
 let boxA = null;             // the first corner of a box: { x, y, z, mode: 'place' | 'remove' }
 let hollow = false;
+let boxLift = 0;             // how far the wheel has raised (or lowered) the second corner above what the crosshair is on
 
 const placeCell = (t) => t && (t.ground ? [t.x, 0, t.z] : [t.x + t.nx, t.y + t.ny, t.z + t.nz]);
 const removeCell = (t) => t && (t.ground ? [t.x, 0, t.z] : [t.x, t.y, t.z]);
@@ -107,8 +108,8 @@ function boxCells(a, b) {
 function boxClick(mode) {
   const c = mode === 'place' ? placeCell(target) : removeCell(target);
   if (!c) return;
-  if (!boxA || boxA.mode !== mode) { boxA = { c, mode }; refreshTool(); return; }
-  const cells = boxCells(boxA.c, c);
+  if (!boxA || boxA.mode !== mode) { boxA = { c, mode }; boxLift = 0; refreshTool(); return; }
+  const cells = boxCells(boxA.c, [c[0], c[1] + boxLift, c[2]]);
   edit(cells, mode === 'place' ? selected() : 0);
   boxA = null;
   refreshTool();
@@ -154,7 +155,7 @@ function openFile(file, id, quiet = false) {
   refreshSaved();
   if (d.unknown.length) toast(`Materials this version of the game does not have were left out: ${d.unknown.join(', ')}`, true);
   else if (!quiet) toast(`Opened "${d.meta.name}"`);
-  return true;
+  return { unknown: d.unknown };
 }
 
 function save(asNew = false) {
@@ -200,7 +201,11 @@ function exportFile() {
 function importText(text, fname) {
   let obj;
   try { obj = JSON.parse(text); } catch { toast(`${fname} is not JSON`, true); return; }
-  if (openFile(obj, null)) { setUnsaved(true); toast(`Imported "${obj.name || fname}" — Save to keep it in the list`); }
+  const r = openFile(obj, null);
+  if (!r) return;
+  setUnsaved(true);
+  if (r.unknown.length) toast(`Imported "${obj.name || fname}", but materials this version of the game does not have were left out: ${r.unknown.join(', ')}`, true);
+  else toast(`Imported "${obj.name || fname}" — Save to keep it in the list`);
 }
 
 // Asks twice before throwing away unsaved work: the button says what it will do, and a second click within a few seconds does it.
@@ -287,7 +292,7 @@ function refreshTool() {
   const t = $('tool');
   if (tool === 'block') t.innerHTML = '<b>Block</b> · right place · left remove · <b>B</b> box tool';
   else {
-    const step = boxA ? `second corner to ${boxA.mode === 'place' ? 'fill' : 'clear'} · <b>X</b> drop corner` : 'click a first corner (right fills, left clears)';
+    const step = boxA ? `second corner to ${boxA.mode === 'place' ? 'fill' : 'clear'} · wheel raises it${boxLift ? ` (<b>${boxLift > 0 ? '+' : ''}${boxLift}</b>)` : ''} · <b>X</b> drop corner` : 'click a first corner (right fills, left clears)';
     t.innerHTML = `<b>Box</b> · ${step} · <b>H</b> walls only: <b>${hollow ? 'on' : 'off'}</b> · <b>B</b> block tool`;
   }
 }
@@ -426,10 +431,14 @@ canvas.addEventListener('mousemove', (e) => {
 canvas.addEventListener('wheel', (e) => {
   if (!locked()) return;
   e.preventDefault();
+  // With a box's first corner down, the wheel raises and lowers the second, so a box can be built up off an empty plate.
+  if (tool === 'box' && boxA) { boxLift += e.deltaY < 0 ? 1 : -1; refreshTool(); return; }
   selectSlot(slot + (e.deltaY > 0 ? 1 : -1));
 }, { passive: false });
 document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('flying', locked());
+  // A button or box clicked just before would otherwise keep the keyboard, and Space (up) would press it.
+  if (locked() && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (!locked()) { keys.clear(); held = null; }
 });
 
@@ -439,10 +448,12 @@ window.addEventListener('keydown', (e) => {
   if (typing()) { if (e.key === 'Escape') document.activeElement.blur(); return; }
   const k = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey) {
-    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
-    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
-    if (k === 's') { e.preventDefault(); save(false); return; }
-    // Ctrl is "down" while flying, so whatever else the browser would do with Ctrl and a movement key (bookmark, select all) is held back.
+    // Held keys do not repeat these: a held Ctrl Z is not a hundred undos.
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); if (!e.repeat) undo(); return; }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); if (!e.repeat) redo(); return; }
+    // Ctrl is "down" while flying, so Ctrl S there is going down and back, not saving; and whatever else the browser would do with Ctrl
+    // and a movement key (bookmark, select all) is held back.
+    if (k === 's' && !locked()) { e.preventDefault(); if (!e.repeat) save(false); return; }
     if (locked()) e.preventDefault();
   }
   if (locked()) keys.add(e.code);
@@ -466,7 +477,8 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); held = null; });
 window.addEventListener('beforeunload', (e) => {
   saveDraft();
-  if (unsaved) { e.preventDefault(); e.returnValue = ''; }
+  // Flying, Ctrl W is one slip away from Ctrl and W: ask then too, saved or not.
+  if (unsaved || locked()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 function move(dt) {
@@ -524,7 +536,8 @@ function overlay() {
     }
   }
   if (tool === 'box' && boxA) {
-    const b = (boxA.mode === 'place' ? placeCell(target) : removeCell(target)) || boxA.c;
+    const t = (boxA.mode === 'place' ? placeCell(target) : removeCell(target)) || boxA.c;
+    const b = [t[0], t[1] + boxLift, t[2]];
     const x0 = Math.min(boxA.c[0], b[0]), x1 = Math.max(boxA.c[0], b[0]) + 1;
     const y0 = Math.min(boxA.c[1], b[1]), y1 = Math.max(boxA.c[1], b[1]) + 1;
     const z0 = Math.min(boxA.c[2], b[2]), z1 = Math.max(boxA.c[2], b[2]) + 1;

@@ -17,7 +17,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink); font: 13px/1.4 var(--sans); user-select: none; }
 canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-button { font: inherit; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); padding: 5px 10px; cursor: pointer; }
+button { white-space: nowrap; font: inherit; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--dim); }
 button.primary { background: var(--amber-d); border-color: var(--amber); }
 button.danger:hover { border-color: var(--amber); color: #f2b3ab; }
@@ -174,6 +174,7 @@ body.flying #hint { display: none; }
       <dt><span class="kbd">1</span>–<span class="kbd">9</span>, wheel</dt><dd>recent materials</dd>
       <dt><span class="kbd">B</span></dt><dd>box tool: click two corners</dd>
       <dt><span class="kbd">H</span></dt><dd>box: hollow walls only</dd>
+      <dt>Wheel</dt><dd>box: raise the second corner</dd>
       <dt><span class="kbd">X</span></dt><dd>box: drop the first corner</dd>
       <dt><span class="kbd">E</span> <span class="kbd">Tab</span></dt><dd>search materials</dd>
       <dt><span class="kbd">Ctrl Z</span> <span class="kbd">Ctrl Y</span></dt><dd>undo / redo</dd>
