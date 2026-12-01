@@ -313,7 +313,9 @@ void main(){
   // one piece. Only what is drawn moves; it is as solid as ever to walk into.
   // Broad waves, so the corners of any one face move almost together and the face stays flat; half as much a block from where it is
   // fixed, so it bends there gently instead of folding.
-  if((flags&32)!=0&&uSway>0.&&(aInfo.w&2u)==0u){
+  // (Not a flag: it has its own wave below, from the pole out. This ripple is eased per face next to where cloth is fixed, so on a
+  // flag it pulled the column by the pole and the next one apart along the edge they share.)
+  if((flags&32)!=0&&(flags&64)==0&&uSway>0.&&(aInfo.w&2u)==0u){
     float t=uSwayT,k=min(uSway,1.6)*((aInfo.w&4u)!=0u?.45:1.);
     float r=sin(t*2.1+p.x*.33+p.y*.22+p.z*.29)*.6+sin(t*3.1+p.z*.41-p.x*.19)*.4;
     p.x+=r*.05*k; p.z+=cos(t*1.9+p.z*.31+p.y*.24)*.05*k; p.y+=r*.022*k;
