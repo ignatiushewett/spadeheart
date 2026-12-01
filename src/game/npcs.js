@@ -4,7 +4,7 @@ import { WX, WZ, STREET_Y, WATER_Y, G } from '../shared/constants.js';
 import { xU, zV, ROLES } from '../shared/layout.js';
 import { ITEMS, RUMORS, randomName, buildStock, pickFocus, CITIZENSHIP, papersFor, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from './items.js';
 import { NPC_WEAPON, WARDROBE } from '../engine/actors.js';
-import { isGlass as isGlassId } from '../shared/materials.js';
+import { isGlass as isGlassId, M, MOVING } from '../shared/materials.js';
 import { LORE, COMMON_BARKS, ACTIVITY_BARKS, CONVERSATIONS, CAMP_TALK } from './camplore.js';
 import { MORE_TALK, MORE_BARKS, COMPANION_TALK, COMPANION_BARKS } from './chatter.js';
 for (const k in MORE_TALK) if (CONVERSATIONS[k]) CONVERSATIONS[k].push(...MORE_TALK[k]);
@@ -3368,7 +3368,8 @@ export class NPCs {
       }
       // Still running when you walked away from it. Out of sight, but still counted among those who got out.
       if (n.flee && dp > 340) { g.campSim.state[n.camp].outOfSight = (g.campSim.state[n.camp].outOfSight || 0) + 1; this.list.splice(i, 1); continue; }
-      const hostile = n.kind !== 'follower' && n.kind !== 'wanderer' && (n.camp >= 0 ? angry[n.camp] : onRoad);
+      // In screenshot mode nobody takes any notice of you.
+      const hostile = !g.photoMode && n.kind !== 'follower' && n.kind !== 'wanderer' && (n.camp >= 0 ? angry[n.camp] : onRoad);
       if (n.kind === 'raider') {
         if (dp > 340) {
           // Out of sight, out of the simulation. A bounty's gang is back when you are.
@@ -3865,6 +3866,13 @@ export class NPCs {
     return den ? { cx: den.cx, cz: den.cz } : true;
   }
 
+  // A gate's door as it stands shut, for the chunk shader to lift by rise blocks.
+  gateBox(d, rise) {
+    const half = 5;
+    const x0 = d.horiz ? d.tc - half : d.x0, x1 = d.horiz ? d.tc + half + 1 : d.x0 + 2, z0 = d.horiz ? d.z0 : d.tc - half, z1 = d.horiz ? d.z0 + 2 : d.tc + half + 1;
+    return [x0, d.y0, z0, MOVING[d.mat] || d.mat, x1, d.y1 + 1, z1, rise];
+  }
+
   // Someone out on a motorbike: a lone rider on the road, or one of a raider crew riding together.
   makeRider(kind, x, z, gang) {
     const g = this.g, w = g.world;
@@ -3934,7 +3942,7 @@ export class NPCs {
     if (dp < Math.max(reach, role.sees) + 4 && P.alive && (n.losT = (n.losT || 0) - dt) <= 0) {
       n.losT = .4 + rand() * .3;
       n.canSee = w.los(n.x, n.y + 2.3, n.z, P.x, P.y + 1.8, P.z);
-      if (n.canSee && dp < role.sees * (P.crouch ? .7 : 1) && !n.aggro && !n.calm) this.raiderAlert(n);
+      if (n.canSee && dp < role.sees * (P.crouch ? .7 : 1) && !n.aggro && !n.calm && !g.photoMode) this.raiderAlert(n);
     }
     if (n.aggro && (dp > 130 || !P.alive)) n.aggro = false;
     // How close are the dead? Nothing else matters as much, whatever they think of you.
@@ -4121,7 +4129,7 @@ export class NPCs {
         // Owe them bail and the gate stays shut to you until it is paid. Someone already inside is still let out.
         g.player = Q;
         let owes, lets;
-        try { owes = this.owesBail(c.id); lets = insideNow || (this.admitted(c.id) && !owes); } finally { g.player = P; }
+        try { owes = this.owesBail(c.id); lets = insideNow || !!g.photoMode || (this.admitted(c.id) && !owes); } finally { g.player = P; }
         if (near && !lets && dist < 9 && Q === P && g.time - (this.gateSaid || -99) > 18) {
           this.gateSaid = g.time;
           const watch = st.npcs.find((n) => n.kind === 'sentry');
@@ -4177,7 +4185,8 @@ export class NPCs {
           if (nearCamp && !S.locked) g.ui.gateNote(`${sideName} gate unlocked`, true);
           else g.ui.clearGateNote(gate);
         }
-        let want = gate.evac ? 1 : S.locked || shut ? 0 : gate.admitT > 0 ? 1 : near && lets ? 1 : (dist > 15 || !lets ? 0 : gate.target);
+        // Screenshot mode: every gate opens to you as you come up to it, locked or not.
+        let want = gate.evac ? 1 : g.photoMode && near ? 1 : S.locked || shut ? 0 : gate.admitT > 0 ? 1 : near && lets ? 1 : (dist > 15 || !lets ? 0 : gate.target);
         // Shutting is instant. Opening waits until it is wanted for a moment, and never straight after it shut, so it does not crack
         // open a column and slam again every time the reasons flicker.
         if (want === 1 && gate.target !== 1 && !gate.evac) {
@@ -4195,24 +4204,43 @@ export class NPCs {
         gate.jamT = jam ? (gate.jamT || 0) + dt : 0;
         if (jam && gate.jamT < 1.2) continue;
       }
+      if (gate.lingerT > g.time) g.renderer.movers.push(this.gateBox(d, d.y1 - d.y0 + 1));
+      // Standing open, up in the gatehouse: shaded as it was down in the gateway, so it looks the same block it was all the way up.
+      if (gate.open === 1 && !gate.broken && Math.hypot(P.x - d.cx, P.z - d.cz) < 160) {
+        const b = this.gateBox(d, 0), hgt = d.y1 - d.y0 + 1;
+        g.renderer.movers.push([b[0], b[1] + hgt, b[2], d.mat, b[4], b[5] + hgt, b[6], 0, hgt]);
+      }
       if (gate.open === gate.target) continue;
       const before = gate.open;
       // Heavy: a couple of seconds to drag open, a little less to haul shut, grinding the whole way.
       // Heard only at the gate you are at: from anywhere further off there is no telling which one it was, so there is nothing.
       const atThis = Math.hypot(P.x - d.cx, P.z - d.cz) < 40;
-      if (atThis && (before === 0 || before === 1)) g.audio.gateRumble(d.cx, STREET_Y + 2, d.cz, gate.target > before ? 2.3 : 1.8);
+      if (atThis && (before === 0 || before === 1)) g.audio.gateRumble(d.cx, STREET_Y + 2, d.cz, gate.target > before ? 8.4 : 1.1);
       // The same with the dead on the way: it is as heavy as it is. The watch knows that, which is why they shut it early.
-      gate.open += Math.sign(gate.target - gate.open) * dt * (gate.target > gate.open ? .44 : .56);
+      // Wound up slowly on the winches; let go, it drops under its own weight, faster and faster until it hits the ground.
+      if (gate.target > gate.open) { gate.fallV = 0; gate.open += dt * .12; }
+      else { gate.fallV = Math.min(30, (gate.fallV || 0) + 24 * dt); gate.open -= gate.fallV * dt / (d.y1 - d.y0 + 1); }
       if (gate.target === 1 && gate.open > 1) gate.open = 1;
       if (gate.target === 0 && gate.open < 0) gate.open = 0;
       // The door rises into the gatehouse over it, a row at a time from the bottom, and comes down the same way: open is how many rows of
       // it have gone up. Anyone stood in the opening when it is coming down past head height is pushed out of its way.
       const half = 5, hgt = d.y1 - d.y0 + 1;
       const wasCols = Math.ceil(before * hgt) < 2 ? 0 : 99, cols = Math.ceil(gate.open * hgt) < 2 ? 0 : 99;
-      const wasRows = Math.ceil(before * hgt), rows = Math.ceil(gate.open * hgt);
+      // In the world the door is shut all the time it moves (a moving copy of it), and only up in the gatehouse once it is all the way
+      // open; the chunk shader draws it where it really is.
+      const wasRows = before >= 1 ? hgt : 0, rows = gate.open >= 1 ? hgt : 0;
       // The two at the winches work it as long as it is moving.
       for (const n of st.guards) if (n.post && n.post.winch && n.post.winch.side === d.side && n.post.winch.tc === d.tc && !n.dead) n.crankT = g.time + .4;
-      if (wasRows !== rows) {
+      const moving = gate.open > 0 && gate.open < 1;
+      // Where it has been knocked through, as it stood: the holes are in the door, and they go up and down with it.
+      if (!gate.holes) gate.holes = new Set();
+      if (before === 0 || before === 1) {
+        for (let t = -half; t <= half; t++) for (let row = 0; row < 2; row++) for (let k = 0; k < hgt; k++) {
+          const x = d.horiz ? d.tc + t : d.x0 + row, z = d.horiz ? d.z0 + row : d.tc + t;
+          if (W.get(x, d.y0 + wasRows + k, z) !== d.mat) gate.holes.add(`${t},${row},${k}`);
+        }
+      }
+      if (wasRows !== rows || before === 0 || before === 1 || !moving) {
         // Anyone standing where the door is about to be gets shoved out of its way, back the side they were on. Nobody ends up inside it,
         // or stood on top of it. With no room to be shoved into, they are crushed.
         if (cols < wasCols) H.forRadius(d.cx, d.cz, 8, (i) => {
@@ -4249,12 +4277,17 @@ export class NPCs {
           for (let row = 0; row < 2; row++) for (let y = d.y0; y <= d.y1 + hgt; y++) {
             const x = d.horiz ? d.tc + t : d.x0 + row;
             const z = d.horiz ? d.z0 + row : d.tc + t;
-            const door = y >= d.y0 + rows && y <= d.y1 + rows;
-            W.set(x, y, z, door ? d.mat : y <= d.y1 ? 0 : gate.above.get(`${t},${row},${y}`) || 0, false);
+            const door = y >= d.y0 + rows && y <= d.y1 + rows, hole = door && gate.holes.has(`${t},${row},${y - d.y0 - rows}`);
+            const id = door ? (hole ? 0 : moving ? MOVING[d.mat] || d.mat : d.mat) : y <= d.y1 ? 0 : gate.above.get(`${t},${row},${y}`) || 0;
+            if (W.get(x, y, z) !== id) W.set(x, y, z, id, false);
           }
         }
         if (atThis && (gate.open === 0 || gate.open === 1)) g.audio.simple('gate', d.cx, STREET_Y + 2, d.cz);
       }
+      // On the move its blocks sit a whole row at a time; the chunk shader lifts them the rest of the way, so it slides.
+      if (moving) g.renderer.movers.push(this.gateBox(d, gate.open * hgt));
+      // Just opened: the shut copy is still on screen until its chunk has been built again, so it is still slid up for a moment.
+      else if (gate.open === 1 && before < 1) { gate.lingerT = g.time + .4; g.renderer.movers.push(this.gateBox(d, hgt)); }
     }
     S.openGates = openGates;
   }
@@ -6669,9 +6702,14 @@ export class Jobs {
             j.spawned = true;
             if (got.cx !== undefined) { j.x = got.cx; j.z = got.cz; }
             // A crew that has set up somewhere has been keeping the dead down round it: there are fewer about than usual.
-            g.horde.thinAround(Math.floor(j.x), Math.floor(j.z), 70, .4);
+            g.horde.thinAround(Math.floor(j.x), Math.floor(j.z), 110, .75);
           }
         }
+      }
+      // And they keep them down while they are there: a crew does not sit in the middle of a horde.
+      if (j.type === 'bounty' && j.spawned && d < 320 && ((j.thinT = (j.thinT || 0) - dt)) <= 0) {
+        j.thinT = 6;
+        g.horde.thinAround(Math.floor(j.x), Math.floor(j.z), 100, .3);
       }
       if (j.type === 'hold' && d < 16) {
         j.held += dt;

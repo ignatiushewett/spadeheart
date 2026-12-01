@@ -140,5 +140,18 @@ m('SCORCH', 0x4a443e, 8);
 // Only ever in the far, simplified chunks, never placed: what a hole in a wall or an empty window frame shows from a long way off, the
 // dark of the rooms behind it.
 m('SHADOWED', 0x24272c, 8);
+// What a gate's door or a stall's shutter is made of while it is moving: the same stuff, a copy of it, and never left in the world
+// once it stops. It stays where it started while it moves (the chunk shader slides it, uMovers); everything round it keeps its faces,
+// so the frame, the ground and the gatehouse show as it goes by.
+export const F_MOVER = 128;
+export const MOVING = new Uint8Array(256);
+for (const k of ['CAR_W', 'LOG', 'RUST', 'STEEL', 'STEEL_D', 'TAXI', 'WOOD_D', 'SHUTTER']) {
+  const src = M[k], id = next++;
+  M[`MOVE_${k}`] = id; NAMES[id] = `move_${k.toLowerCase()}`;
+  for (let c = 0; c < 4; c++) PALETTE[id * 4 + c] = PALETTE[src * 4 + c];
+  HP[id] = HP[src];
+  FLAGS[id] = FLAGS[src] | F_MOVER;
+  MOVING[src] = id;
+}
 export const isLoot = (id) => (FLAGS[id] & F_LOOT) !== 0;
 export const isBed = (id) => id === M.BEDROLL || id === M.MATTRESS || id === M.PILLOW || id === M.BLANKET_G || id === M.BLANKET_R || id === M.BLANKET_B || id === M.BLANKET_C;

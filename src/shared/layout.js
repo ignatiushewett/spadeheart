@@ -399,7 +399,7 @@ export function buildLayout(seed = 1609) {
   };
 
   // --- The lie of the land ------------------------------------------------------------------------
-  // The land rises to the north. Mt. Page is a sandstone plateau cut through with gorges, its peak standing out of it, and from its
+  // The land rises to the north. Mt. Page is a broad sandstone plateau, its peak standing out of it, and from its
   // lower slopes a ridge runs east to Trinity Forest: high, broken forest country from the coast road up past Gibson Valley to the northern
   // edge. Weston's farmland lies flat from that ridge to the southern edge, and the coast is a low plain.
   // The farmland: a long run south from Weston, spreading west toward Carver Yard and a little way east, with open country between the
@@ -410,6 +410,15 @@ export function buildLayout(seed = 1609) {
   // The southern border below Carver Yard and Southview: open country rising into wooded hills as it nears the edge of the map, and on
   // past it, west of the fields (it fades out before it reaches them). Strongest right at the border.
   const southHillsK = (x, z) => sstep((z - 3760) / 340) * sstep((1720 - x) / 260) * sstep((x - 380) / 300);
+  // The range from Mt. Page's eastern slopes to Trinity Forest: one long ridge, high the whole way, so the road between Albion and
+  // Weston goes through it by the tunnel rather than over. Kept apart, so the ground laid flat round a settlement does not flatten it
+  // too: it stands up again a little way out from the walls.
+  const ridgeE = (x, z) => {
+    // West of the tunnel it runs behind Concord, clear of its north wall, and on to Mt. Page.
+    // Broad and rounded: a long saddle between the two high ends, sloping away gently on both sides, not a bank with a cliff face.
+    const k = Math.max(sstep(1 - capsule(x, z, 1700, 1990, 2515, 2025) / 340), sstep(1 - capsule(x, z, 2515, 2025, 3740, 1860) / 360)), h = sstep(1 - Math.hypot((x - 2515) / 420, (z - 2075) / 220));
+    return (k > 0 ? k * (42 + 14 * ridged(x, z, .005, .3, 2, 3)) : 0) + 14 * h;
+  };
   const elev0 = (x, z) => {
     let e = 4 + 30 * sstep((2800 - z) / 2500) + 8 * sstep((1800 - x) / 1600);
     e += (fbm2(x * .0028 + 11, z * .0028 + 5, 4) - .45) * 34;
@@ -417,9 +426,8 @@ export function buildLayout(seed = 1609) {
     if (sH > 0) e += sH * (9 + 24 * fbm2(x * .0065 + 5, z * .0065 + 9, 3));
     const mP = pageK(x, z);
     if (mP > 0) {
-      const n = fbm2(x * .0042 + 31, z * .0042 + 17, 3);
-      const gorge = 1 - sstep(Math.abs(n - .5) / .085);
-      e += mP * (64 + 26 * fbm2(x * .009, z * .009, 2) - 58 * gorge);
+      // (No gorges cut into it: from any distance they read as strange slots in the hill.)
+      e += mP * (64 + 26 * fbm2(x * .009, z * .009, 2));
     }
     {
       const dx = x - MT.x, dz = z - MT.z, d = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
@@ -427,19 +435,19 @@ export function buildLayout(seed = 1609) {
       if (d < R) {
         const k = 1 - d / R;
         let cone = 112 * Math.pow(k, 1.5);
-        const gully = Math.abs(Math.sin(ang * 11 + fbm2(d * .012, ang * 2, 2) * 7));
-        cone *= 1 - .22 * (1 - gully) * Math.min(1, k * 3) * (1 - k * .6);
         if (d < 50) cone -= 16 * (1 - (d / 50) ** 2);
         e += cone;
       }
     }
-    e += sstep(1 - capsule(x, z, 1920, 2180, 3740, 1860) / 190) * (34 + 22 * ridged(x, z, .008, .3, 2, 3));
-    e += 30 * sstep(1 - Math.hypot((x - 2515) / 260, (z - 2075) / 120));
     const mT = trinityK(x, z);
     e += mT * (24 + 46 * ridged(x, z, .0065, .69, 2.4, 9));
     e *= 1 - .75 * sstep(1 - lineDist(x, z, GIBSON_ROAD) / 240);
     e += sstep((z - 2450) / 400) * sstep((1750 - x) / 600) * (14 + 34 * ridged(x, z, .006, .35, 2.2, 5));
     e *= 1 - .85 * farmK(x, z);
+    // The range from Mt. Page's eastern slopes to Trinity Forest: one long ridge, high the whole way, so the road between Albion and
+    // Weston goes through it by the tunnel rather than over. Added after the farmland is laid flat, which used to cut it down to a
+    // saddle right where the tunnel runs.
+    e += ridgeE(x, z);
     // Out past the western edge, a long way off: a mountain range running the whole length of the map, north to south. A line of peaks
     // and saddles, lower than Mt. Page, rising out of the hill country beyond the world and never reaching back into it.
     if (x < -120) {
@@ -461,7 +469,8 @@ export function buildLayout(seed = 1609) {
     const e0 = (E8[k8] * (1 - fx) + E8[k8 + 1] * fx) * (1 - fz) + (E8[k8 + CWD] * (1 - fx) + E8[k8 + CWD + 1] * fx) * fz;
     WQ[q] = sstep(dw[i] / 160);
     CQ[q] = sstep((cd - 34) / 260);
-    EQ[q] = e0 * sstep(dw[i] / 220) * (.08 + .92 * sstep((cd - 34) / 320));
+    const r0 = ridgeE(x, z);
+    EQ[q] = ((e0 - r0) * (.08 + .92 * sstep((cd - 34) / 320)) + r0 * (.08 + .92 * sstep((cd - 40) / 320))) * sstep(dw[i] / 220);
     TQ[q] = townId[i] ? 1 : 0;
   }
   const blur = (src, r, passes = 2) => {
@@ -1241,6 +1250,10 @@ export function buildLayout(seed = 1609) {
     if (r() < zone.tall) floors = Math.round(floors * r.range(1.3, 1.8));
     if (zone.towers && thin >= 22 && r() < .12) { floors = r.int(12, 18); style = S.projects; }
     floors = Math.min(40, Math.max(1, floors));
+    // Toward the edge of a city the towers give way to lower blocks, a few storeys less every street out, so it does not stop dead at
+    // a wall of tall ones with open country in front.
+    const edgeD = townEdge[((L.az + L.bz) >> 1) * WX + ((L.ax + L.bx) >> 1)];
+    if (floors > 6 && edgeD < 170) floors = Math.max(3, Math.min(floors, Math.round(4 + edgeD / 8 + r() * 3)));
     if (!zone.house) floors = Math.max(2, Math.min(floors, 2 + Math.floor(count / 12)));
     let tiers = makeTiers(floors, style, r);
     let church = false;
@@ -1251,7 +1264,9 @@ export function buildLayout(seed = 1609) {
       church = true; style = S.graystone; inset = 0;
       tiers = [0, top(3), 6, top(7)];
     } else if (zone.stepped && floors >= 7 && r() < zone.stepped) tiers = [0, top(floors - 2), 4, top(floors)];
-    const fx0 = L.ax + inset, fx1 = L.bx - inset, fz0 = L.az + inset, fz1 = L.bz - inset;
+    // Out toward the edge, the fronts on the north and south sides are not all on one line: each stands a block back, or not.
+    const stag = !zone.house && edgeD < 220;
+    const fx0 = L.ax + inset, fx1 = L.bx - inset, fz0 = L.az + inset + (stag && r() < .5 ? 1 : 0), fz1 = L.bz - inset - (stag && r() < .5 ? 1 : 0);
     if (fx1 - fx0 < 8 || fz1 - fz0 < 8) { turn(zone.house ? G.PARK : G.ALLEY); continue; }
     // A silo is a round-shouldered tin can, not a building with windows: a small one at the back of its lot.
     if (style === S.silo) { const cx = (fx0 + fx1) >> 1, cz = (fz0 + fz1) >> 1; tiers = [0, top(r.int(4, 6))]; addBuilding({ name: '', style, tiers, x0: cx - 5, x1: cx + 5, z0: cz - 5, z1: cz + 5, seed: r() * 4294967296 >>> 0, blank: true }); for (let z = L.az; z <= L.bz; z++) for (let x = L.ax, i = z * WX + x; x <= L.bx; x++, i++) if (label[i] === L.lbl && ground[i] === G.LOT) { if (Math.abs(x - cx) <= 5 && Math.abs(z - cz) <= 5) lot[i] = buildings.length; else { ground[i] = G.DIRT; mark[i] = 0; } } continue; }
@@ -1467,6 +1482,7 @@ export function buildLayout(seed = 1609) {
     }
     // The hills along the southern border below Carver are wooded, in and out of the map.
     k += 1.25 * southHillsK(x, z);
+    k -= 1.3 * sstep(1 - Math.hypot((x - 2400) / 1000, (z - 4250) / 850));
     return Math.max(0, Math.min(1, k));
   };
   const rowB = new Float32Array(QW), rowE = new Float32Array(QW);
@@ -1815,7 +1831,10 @@ export function buildLayout(seed = 1609) {
     const i = cellOf(x, z);
     if (townId[i]) {
       const base = (DISTRICTS[dist[i] - 1] || { zone: Z.village }).zone.dens;
-      return Math.pow(base, 1.25) / Math.pow(100, .25) * (.4 + .9 * sstep(townEdge[i] / 210));
+      // Light for the first blocks in from a town's edge, where its named places and the jobs out to them begin, and building steeply
+      // toward the heart of it: the close quarters of the middle are where the dead are thickest.
+      const inK = sstep(townEdge[i] / 300);
+      return Math.pow(base, 1.25) / Math.pow(100, .25) * (.12 + 1.5 * inK * inK);
     }
     if (ground[i] === G.ROCK) return .6;
     const country = (4 + 8 * (1 - forestAt(x, z)) + (ground[i] === G.FIELD ? 6 : 0)) * .6;

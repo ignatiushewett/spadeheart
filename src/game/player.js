@@ -1,6 +1,6 @@
 // First-person player: movement, voxel collision, weapons, inventory and vitals.
 import { WATER_Y, WX, WZ } from '../shared/constants.js';
-import { M, FLAGS, F_GLASS, isLoot, isBed } from '../shared/materials.js';
+import { M, FLAGS, F_GLASS, isLoot, isBed, F_MOVER } from '../shared/materials.js';
 import { ITEMS, WEAPON_ORDER, BLOCKS, startingGear } from './items.js';
 import { clamp, damp } from '../engine/math.js';
 import { SKIN_TONE_COUNT } from './viewmodel.js';
@@ -305,7 +305,19 @@ export class Player {
     const x0 = Math.floor(x - R), x1 = Math.floor(x + R), z0 = Math.floor(z - R), z1 = Math.floor(z + R);
     const y0 = Math.floor(y), y1 = Math.floor(y + h - .001);
     for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) {
-      if (w.solid(xx, yy, zz)) return true;
+      if (w.solid(xx, yy, zz) && !this.underMover(xx, yy, zz)) return true;
+    }
+    return false;
+  }
+
+  // A gate's door or a shutter on the move is all in its place in the world until it stops, but drawn where it really is: under the
+  // part of it that has gone up, there is room to get through, and you can.
+  underMover(x, y, z) {
+    const id = this.g.world.get(x, y, z);
+    if (!(FLAGS[id] & F_MOVER)) return false;
+    for (const m of this.g.renderer.movers || []) {
+      if (m[3] !== id || x < m[0] || x >= m[4] || z < m[2] || z >= m[6] || y < m[1] || y >= m[5]) continue;
+      return y + 1 <= m[1] + m[7] + .05;
     }
     return false;
   }

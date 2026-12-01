@@ -221,7 +221,7 @@ export class Bikes {
     // Never yours, never one standing in a yard (they come and go with you), never the one being ridden: if there is nothing else to
     // clear, the dozen can wait.
     while (this.list.length > 12) {
-      const i = this.list.findIndex((o) => !o.owned && o !== this.ride && o.yard === undefined && !o.npc);
+      const i = this.list.findIndex((o) => !o.owned && o !== this.ride && o.yard === undefined && o.civ === undefined && !o.npc);
       if (i < 0) break;
       this.list.splice(i, 1);
     }
@@ -260,6 +260,53 @@ export class Bikes {
       const sale = mine.find((b) => b.forSale);
       if (selling && !sale) put(1, true);
       else if (!selling && sale) this.list.splice(this.list.indexOf(sale), 1);
+    }
+  }
+
+  // The citizens' own bikes, stood outside each settlement's gates while you are anywhere near: locked, the keys with whoever owns
+  // them. Every so often one of them comes out, gets on and rides off up the road; when a settlement is evacuated, everyone who has a
+  // bike takes it. Not kept in the save: they are put back whenever you come by.
+  parked(dt) {
+    if ((this.parkT = (this.parkT || 0) - dt) > 0) return;
+    this.parkT = 1.5;
+    const g = this.g, P = g.player, W = g.world;
+    const h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (const c of g.layout.camps) {
+      const s = g.campSim.state[c.id], d = Math.hypot(c.cx - P.x, c.cz - P.z);
+      const mine = this.list.filter((b) => b.civ === c.id);
+      if (d > 260 || !s || (s.status !== 'holding' && !s.evac)) { for (const b of mine) this.list.splice(this.list.indexOf(b), 1); continue; }
+      // Where each one stands: a little way out from a gate, off to one side of it, side on to the wall.
+      if (!s.evac) c.gates.forEach((gd, gi) => {
+        for (let k = 0; k < 2; k++) {
+          const slot = gi * 2 + k;
+          if (h(c.id * 13 + slot, 5) < .3 || mine.some((b) => b.slot === slot)) continue;
+          if (this.bikeOut && this.bikeOut[`${c.id}:${slot}`] > g.time) continue;   // out on it: back later
+          const ox = gd.side === 'W' ? -1 : gd.side === 'E' ? 1 : 0, oz = gd.side === 'N' ? -1 : gd.side === 'S' ? 1 : 0;
+          const out = 7 + h(slot, c.id) * 5, along = (k ? 1 : -1) * (9 + h(c.id, slot) * 4);
+          const x = gd.cx + .5 + ox * out + (gd.horiz ? along : 0), z = gd.cz + .5 + oz * out + (gd.horiz ? 0 : along);
+          const fx = Math.floor(x), fz = Math.floor(z), y0 = W.terrainTop(fx, fz);
+          if (!W.isLoaded(fx, y0, fz) || W.solid(fx, y0 + 1, fz) || W.solid(fx, y0 + 2, fz)) continue;
+          const b = new Bike(x, 0, z, (gd.horiz ? 0 : Math.PI / 2) + (k ? .25 : -.25));
+          b.y = b.sy = this.ground(x, z, y0 + 2);
+          b.civ = c.id; b.slot = slot; b.locked = true;
+          b.look = Math.floor(h(c.id * 3 + slot, 9) * LOOKS.length);
+          this.list.push(b);
+          mine.push(b);
+        }
+      });
+      // Someone heading out on theirs, now and then, so you see them about; everyone at once when the settlement is being left.
+      c.rideT = (c.rideT ?? 20 + Math.random() * 40) - 1.5;
+      const go = s.evac ? mine.find((b) => !b.npc && Math.random() < .5) : c.rideT <= 0 && d < 200 ? mine.find((b) => !b.npc) : null;
+      if (c.rideT <= 0) c.rideT = 45 + Math.random() * 70;
+      if (go && !(go === this.ride)) {
+        const n = g.npcs.makeRider('wanderer', go.x, go.z);
+        n.title = s.evac ? 'Evacuee' : 'Citizen';
+        go.ai = { bias: 0, biasT: 0, lead: null, trail: [], gone: 0 };
+        go.npc = n; n.onBike = go;
+        go.locked = false;
+        (this.bikeOut || (this.bikeOut = {}))[`${c.id}:${go.slot}`] = g.time + 240;
+        delete go.civ;
+      }
     }
   }
 
@@ -473,6 +520,7 @@ export class Bikes {
     const b = this.ride;
     this.traffic(dt);
     this.yards(dt);
+    this.parked(dt);
     for (const o of this.list) if (o !== b && !o.npc) {
       // Rolling on with nobody on it: the same road under it as with you on it, spinning out, slowing, knocking down and smashing
       // through whatever it still has the speed for, until it comes to rest and falls over on its side.

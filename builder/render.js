@@ -1,9 +1,16 @@
 // The builder's renderer: a small one of its own, but drawing the blocks with the game's own mesher, chunk shaders, sky and final
 // colour grade, so a structure looks here as it will in the street. Nothing from the game's Renderer class is used (it wants a whole
 // city behind it); the shaders are imported as they are and every uniform the game would feed them from the world is left neutral.
-import { CHUNK_VS, CHUNK_FS, SHADOW_VS, SHADOW_FS, FS_VS, SKY_FS, COMPOSITE_FS } from '../src/engine/shaders.js';
+import { GRASS_VS, GRASS_FS, CHUNK_VS, CHUNK_FS, SHADOW_VS, SHADOW_FS, FS_VS, SKY_FS, COMPOSITE_FS } from '../src/engine/shaders.js';
 import { makeMesher } from '../src/shared/mesher.js';
-import { PALETTE } from '../src/shared/materials.js';
+import { PALETTE, M, FLAGS, F_LEAF, F_CLOTH, F_GLASS } from '../src/shared/materials.js';
+
+// The game's grass strands on the grass blocks, as in the street: the game's own blade shader, fed a map of where the grass is (one
+// pixel a column: the height of the grass block, which grass, and whether anything is over it), worked out here from the structure.
+const GN = 128;
+const GKIND = new Uint8Array(256);
+GKIND[M.GRASS] = 1; GKIND[M.GRASS2] = 2; GKIND[M.GRASS_DRY] = 3;
+const GSEE = (id) => (FLAGS[id] & (F_LEAF | F_CLOTH | F_GLASS)) !== 0;
 import { CS, WX, STREET_Y } from '../src/shared/constants.js';
 import { mat4, multiply, perspective, ortho, lookAt, invert } from '../src/engine/math.js';
 
@@ -170,6 +177,7 @@ export class BuildRenderer {
     this.gl = gl;
     this.hdr = !!gl.getExtension('EXT_color_buffer_float');
     this.pChunk = compile(gl, CHUNK_VS, CHUNK_FS);
+    this.pGrass = compile(gl, GRASS_VS, GRASS_FS);
     this.pShadow = compile(gl, SHADOW_VS, SHADOW_FS);
     this.pSky = compile(gl, FS_VS, SKY_FS);
     this.pComp = compile(gl, FS_VS, COMPOSITE_FS);
@@ -278,6 +286,71 @@ export class BuildRenderer {
   }
 
   // Gives each sampler in the program its own unit, with the named texture if there is one and a harmless stand-in if not.
+  // Where the grass is: the top grass block of each column with open air (or leaves, canvas, glass) over it.
+  grassMap(vol) {
+    const gl = this.gl;
+    if (!this.texGrass) {
+      this.texGrass = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.texGrass);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      this.grassRgba = new Uint8Array(GN * GN * 4);
+    }
+    if (this.grassFor === vol && this.grassV === vol.version) return;
+    this.grassFor = vol; this.grassV = vol.version;
+    const rgba = this.grassRgba.fill(0);
+    let any = false;
+    for (let z = 0; z < Math.min(GN, vol.sz); z++) for (let x = 0; x < Math.min(GN, vol.sx); x++) {
+      let cover = 0;
+      for (let y = vol.sy - 1; y >= 0; y--) {
+        const id = vol.data[vol.index(x, y, z)];
+        if (!id) continue;
+        if (GKIND[id]) { const o = (z * GN + x) * 4; rgba[o] = y + OY; rgba[o + 1] = GKIND[id]; rgba[o + 2] = cover; any = true; break; }
+        if (GSEE(id)) { cover = 1; continue; }
+        break;
+      }
+    }
+    this.grassAny = any;
+    gl.bindTexture(gl.TEXTURE_2D, this.texGrass);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, GN, GN, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  }
+
+  // The blades, drawn as the game draws them: three grids, each sparser than the last, handing over with distance.
+  drawGrass(vol) {
+    const gl = this.gl;
+    this.grassMap(vol);
+    if (!this.grassAny) return;
+    if (!this.grassVao) {
+      this.grassVao = gl.createVertexArray();
+      gl.bindVertexArray(this.grassVao);
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, 0, .5, 0, -.5, 1, .5, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    const p = this.pGrass;
+    gl.useProgram(p.p);
+    this.frameUniforms(p);
+    this.bindSamplers(p, { uGrassMap: this.texGrass, uPalette: this.texPalette, uShadow: { target: gl.TEXTURE_2D_ARRAY, tex: this.shadowTex } });
+    if (p.u.uGrassMapO) gl.uniform3f(p.u.uGrassMapO, 0, 0, GN);
+    if (p.u.uCamForward) gl.uniform3fv(p.u.uCamForward, this.camForward);
+    if (p.u.uGrassT) gl.uniform1f(p.u.uGrassT, this.time % 6283.18);
+    if (p.u.uSway) gl.uniform1f(p.u.uSway, 1);
+    gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(this.grassVao);
+    for (const [a, b, c, d, space, scale] of [[0, 0, 56, 70, .3, 1], [56, 70, 115, 130, .6, 1.2], [115, 130, 190, 210, 1.2, 1.6]]) {
+      const side = Math.ceil(d * 2 / space);
+      gl.uniform4f(p.u.uBand, a, b, c, d);
+      gl.uniform1f(p.u.uScale, scale);
+      gl.uniform1i(p.u.uSide, side);
+      gl.uniform1f(p.u.uSpace, space);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, side * side);
+    }
+    gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+  }
+
   bindSamplers(prog, named) {
     const gl = this.gl;
     prog.samplers.forEach((s, i) => {
@@ -543,6 +616,11 @@ export class BuildRenderer {
       gl.bindVertexArray(m.vao);
       gl.drawElements(gl.TRIANGLES, m.oq * 6, gl.UNSIGNED_INT, 0);
     }
+    this.drawGrass(vol);
+    p = this.pChunk;
+    gl.useProgram(p.p);
+    this.frameUniforms(p);
+    this.bindSamplers(p, tex);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);

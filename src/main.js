@@ -10,12 +10,13 @@ import { buildLayout, P as PROP, PROP_STRIDE } from './shared/layout.js';
 import { glowLights } from './shared/camps.js';
 import { WX, WZ, CW, CD, STREET_Y, WATER_Y, G, STATUE_LAMPS, FLOOR_H } from './shared/constants.js';
 import { M, HP, isGlass, PALETTE, FLAGS, F_EMISSIVE, F_CRACK, CRACKED, F_LEAF, F_GLASS } from './shared/materials.js';
-import { r2, h2 } from './shared/rng.js';
+import { r2, h2, fbm2 } from './shared/rng.js';
 import { Horde, DIFFICULTY } from './game/horde.js';
 import { Player } from './game/player.js';
 import { NPCs, Jobs } from './game/npcs.js';
 import { Dialogue } from './game/dialogue.js';
 import { CampSim } from './game/campsim.js';
+import { Shutters } from './game/shutters.js';
 import { UI, LOOKS } from './game/ui.js';
 import { Audio2 } from './game/audio.js';
 import { ViewModel } from './game/viewmodel.js';
@@ -169,7 +170,7 @@ class Game {
 
   defaultSettings() {
     return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
-      bob: 1, music: 1, vibrance: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 8 };
+      bob: 1, music: 1, vibrance: 1, grade: 0, gradeAmt: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 8 };
   }
 
   loadSettings() {
@@ -221,7 +222,7 @@ class Game {
     I.toggleAim = !!s.toggleAim;
     I.toggleCrouch = !!s.toggleCrouch;
     this.audio.setVolume(s.volume, s.music ?? 1);
-    if (this.renderer) { this.renderer.brightness = s.brightness ?? 1; this.renderer.vibrance = s.vibrance ?? 1; }
+    if (this.renderer) { this.renderer.brightness = s.brightness ?? 1; this.renderer.vibrance = s.vibrance ?? 1; this.renderer.gradeMode = s.grade | 0; this.renderer.gradeAmt = s.gradeAmt ?? 1; }
   }
 
   setQualityPreset(key) {
@@ -295,6 +296,7 @@ class Game {
     this.jobs = new Jobs(this);
     this.dialogue = new Dialogue(this);
     this.campSim = new CampSim(this);
+    this.shutters = new Shutters(this);
     this.horde.sim = this.campSim;
     this.director = new Director(this);
     this.setupCallbacks();
@@ -862,6 +864,8 @@ class Game {
       this.photoMode = !this.photoMode;
       document.getElementById('hud').classList.toggle('hud-off', this.photoMode);
       this.horde.ignorePlayer = this.photoMode || !!(this.cheats && this.cheats.ignore);
+      // And anyone already after you lets it go.
+      if (this.photoMode) for (const n of this.npcs.list) if (n.aggro) { n.aggro = false; n.calm = true; }
       const b = document.getElementById('dev-photo');
       b.textContent = this.photoMode ? 'Screenshot mode: on' : 'Screenshot mode: off';
       b.classList.toggle('on', this.photoMode);
@@ -1375,7 +1379,7 @@ class Game {
       const a = rand() * 6.283, r = rand() * radius * .8;
       F.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, top: y + 2, t: 0, delay: .1 + rand() * .8, life: big ? 35 + rand() * 40 : 12 + rand() * 20, size: .45 + rand() * .45 * Math.min(1.4, radius / 5) });
     }
-    if (F.length > 32) F.splice(0, F.length - 32);
+    if (F.length > 80) F.splice(0, F.length - 80);
     for (let k = 0; k < removed.length; k += 4 * Math.max(1, Math.floor(removed.length / 4 / 160))) {
       const id = removed[k + 3];
       this.particles.debris(removed[k], removed[k + 1], removed[k + 2], id, 1, radius * 2.8, true);
@@ -1499,11 +1503,11 @@ class Game {
     }
     (this.dustSites || (this.dustSites = [])).push({ x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2, y: ground, t: 0, life: big ? 100 : 8 + Math.min(30, count * .02), rate: Math.min(13, .2 + count * .003), big });
     if (this.dustSites.length > 12) this.dustSites.shift();
-    // Wiring, gas, a stove: a building coming down sometimes starts something. It does not last; there is not much left to burn.
-    if ((big ? rand() < .45 : count > 200 && rand() < .12)) {
-      const n = big ? 1 + Math.floor(rand() * 3) : 1;
-      for (let k = 0; k < n; k++) (this.rubbleFires || (this.rubbleFires = [])).push({ x: x0 + 2 + rand() * Math.max(1, x1 - x0 - 4), z: z0 + 2 + rand() * Math.max(1, z1 - z0 - 4), t: 0, delay: 2 + rand() * 6, life: 40 + rand() * 60, size: .8 + rand() * .8 });
-      if (this.rubbleFires.length > 32) this.rubbleFires.splice(0, this.rubbleFires.length - 32);
+    // Wiring, gas, a stove: a building coming down usually starts something, and the heap smoulders and burns on for minutes.
+    if ((big ? rand() < .85 : count > 200 && rand() < .2)) {
+      const n = big ? 3 + Math.floor(rand() * 4) : 1;
+      for (let k = 0; k < n; k++) (this.rubbleFires || (this.rubbleFires = [])).push({ x: x0 + 2 + rand() * Math.max(1, x1 - x0 - 4), z: z0 + 2 + rand() * Math.max(1, z1 - z0 - 4), t: 0, delay: 2 + rand() * 6, life: 120 + rand() * 120, size: .8 + rand() * .8 });
+      if (this.rubbleFires.length > 80) this.rubbleFires.splice(0, this.rubbleFires.length - 80);
     }
   }
 
@@ -1536,7 +1540,8 @@ class Game {
       const k = Math.min(1, (f.t - f.delay) / 4) * Math.min(1, (f.delay + f.life - f.t) / 10), s = f.size * (.5 + .5 * k);
       for (let q = this.emitN(f, 'fireAcc', 25 * (k + .1), dt); q > 0; q--) fx.fire(f.x + (rand() - .5) * s, f.y, f.z + (rand() - .5) * s, 1.3 * s);
       for (let q = this.emitN(f, 'smokeAcc', 6, dt); q > 0; q--) fx.smoke(f.x + (rand() - .5) * s, f.y + .4, f.z + (rand() - .5) * s, 1.1 * s, .8 * k, .08, .3 * (.4 + k * .6));
-      const fl = .8 + rand() * .3;
+      const ph = f.seed ?? (f.seed = rand() * 100), tt = this.time;
+      const fl = .9 + .07 * Math.sin(tt * 6.3 + ph) * Math.sin(tt * 9.7 + ph * 2.1) + .04 * Math.sin(tt * 2.3 + ph * 3.7);
       this.queueLight(f.x, f.y + 1, f.z, 16, 4 * k * fl, 1.6 * k * fl, .4 * k);
     }
   }
@@ -1557,7 +1562,7 @@ class Game {
         if (rand() < n) {
           const x = d.x0 + rand() * (d.x1 - d.x0), z = d.z0 + rand() * (d.z1 - d.z0);
           if (rand() < .65) fx.dustCloud(x, d.y + 1 + rand() * 3, z, 4 + rand() * 4, .4, 0, 0, .38);
-          else fx.smoke(x, d.y + 2 + rand() * (d.big ? 8 : 3), z, d.big ? 2.4 : 1.4, 0, .3, .16, .45);
+          else fx.smoke(x, d.y + 2 + rand() * (d.big ? 8 : 3), z, d.big ? 2.4 : 1.4, 0, .3, .16, .16);
         }
         n -= 1;
       }
@@ -1904,6 +1909,63 @@ class Game {
     }
   }
 
+  // A tall building coming down takes a bite out of whatever was built against it: the wall on that side torn open in one big ragged
+  // hole, most of its height, the floors behind it broken off at the edge and the rooms open to the air, the wall round the tear
+  // blackened, and fires catching on the broken floors.
+  tearNeighbours(lot, b, base, top) {
+    const W = this.world, L = this.layout, F = this.rubbleFires || (this.rubbleFires = []);
+    const sides = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (const [sx, sz] of sides) {
+      const horiz = sz !== 0, a0 = horiz ? b.x0 : b.z0, a1 = horiz ? b.x1 : b.z1;
+      const edge = sx < 0 ? b.x0 - 1 : sx > 0 ? b.x1 + 1 : sz < 0 ? b.z0 - 1 : b.z1 + 1;
+      // Who is built against this side, and along how much of it.
+      const count = new Map();
+      for (let t = a0; t <= a1; t++) for (let d = 0; d < 3; d++) {
+        const x = horiz ? t : edge + sx * d, z = horiz ? edge + sz * d : t;
+        if (x < 0 || z < 0 || x >= WX || z >= WZ) continue;
+        const n = L.lot[z * WX + x];
+        if (n && n !== lot) { count.set(n, (count.get(n) || 0) + 1); break; }
+      }
+      for (const [n, c] of count) {
+        const nb = L.buildings[n - 1];
+        if (!nb || nb.gone || c < 6 || this.horde.inCamp((nb.x0 + nb.x1) / 2, (nb.z0 + nb.z1) / 2, 10)) continue;
+        // The stretch of this side they share, and the face of theirs that looks onto it.
+        const s0 = Math.max(a0, horiz ? nb.x0 : nb.z0), s1 = Math.min(a1, horiz ? nb.x1 : nb.z1);
+        if (s1 - s0 < 5) continue;
+        const face = sx < 0 ? nb.x1 : sx > 0 ? nb.x0 : sz < 0 ? nb.z1 : nb.z0, inward = sx || sz;
+        const nBase = STREET_Y + (nb.lift || 0), y1 = Math.min(top, 250), mid = (s0 + s1) / 2, half = (s1 - s0) / 2;
+        const seed = n * 7.31, fl = [];
+        for (let y = nBase + 2; y <= y1; y++) {
+          const vy = (y - nBase) / Math.max(1, y1 - nBase);
+          for (let t = s0; t <= s1; t++) {
+            // One big ragged hole: widest a little way up, narrowing toward the top and the bottom, its edge broken up.
+            const across = Math.abs(t - mid) / half;
+            const wob = fbm2(t * .09 + seed, y * .07, 3) - .5, wob2 = fbm2(t * .31 + 3, y * .29 + seed, 2) - .5;
+            const reach = .72 * Math.sin(Math.PI * Math.min(1, vy * 1.05 + .02)) ** .6 + wob * .5 + wob2 * .18;
+            if (across > reach + .12) continue;
+            const deep = across <= reach ? 2 + Math.floor((fbm2(t * .2, y * .2 + seed, 2) + .2) * 4) : 0;
+            for (let dd = 0; dd <= Math.max(deep, 1); dd++) {
+              const x = horiz ? t : face + inward * dd, z = horiz ? face + inward * dd : t;
+              if (x < 0 || z < 0 || x >= WX || z >= WZ || L.lot[z * WX + x] !== n) continue;
+              const id = W.get(x, y, z);
+              if (!id) continue;
+              if (across > reach || dd === deep) { if (rand() < .55) W.set(x, y, z, M.SCORCH); continue; }   // the blackened rim
+              W.set(x, y, z, 0);
+              if (rand() < .02) this.particles.falling(x, y, z, id, rand() * .3, sx * 2, sz * 2);
+              if (dd === deep - 1 && (y - nBase) % FLOOR_H === 1) fl.push([x, y, z]);
+            }
+          }
+        }
+        // Fires on the broken floors, and dust hanging in the hole.
+        for (let k = 0; k < Math.min(26, fl.length); k++) {
+          const q = fl[Math.floor(rand() * fl.length)];
+          F.push({ x: q[0] + .5, z: q[2] + .5, top: q[1] + 1, t: 0, delay: 1 + rand() * 10, life: 150 + rand() * 150, size: .6 + rand() * .8 });
+        }
+        if (F.length > 80) F.splice(0, F.length - 80);
+      }
+    }
+  }
+
   bringDown(lot, b, e) {
     const W = this.world, L = this.layout;
     e.down = true;
@@ -1911,20 +1973,23 @@ class Game {
     for (let k = 1; k < b.tiers.length; k += 2) top = Math.max(top, b.tiers[k] + 10);
     const list = [];
     this.lotFalling = true;
-    for (let y = STREET_Y; y <= Math.min(250, top); y++) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
+    // From the building's own ground floor up. On a hillside it stands on the hill (b.lift blocks of it above the street's level), and
+    // that is ground, not building: taking it with the building left a pit as deep as the rise, and the heap then fell into it.
+    const base = STREET_Y + (b.lift || 0);
+    for (let y = base; y <= Math.min(250, top); y++) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
       if (L.lot[z * WX + x] !== lot) continue;
       const id = W.get(x, y, z);
       if (!id || HP[id] === 255) continue;
       // A few stumps of the ground floor walls are left standing in the heap.
-      if (y <= STREET_Y + 2) {
+      if (y <= base + 2) {
         const edge = x === b.x0 || x === b.x1 || z === b.z0 || z === b.z1;
-        if (edge && ((x * 7 + z * 13 + y * 3) % 5) < 2 + (STREET_Y + 2 - y)) continue;
+        if (edge && ((x * 7 + z * 13 + y * 3) % 5) < 2 + (base + 2 - y)) continue;
       }
       if (W.set(x, y, z, 0)) list.push(x, y, z, id);
     }
     // The trim a block out from its walls belongs to no lot: a roof railing, a cornice, the root of an awning. It goes with the building,
     // which also parts it from the same railing running on along the next roof, so nothing of it is left hanging off the neighbour.
-    for (let y = STREET_Y + 3; y <= Math.min(250, top); y++) for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (let x = b.x0 - 1; x <= b.x1 + 1; x++) {
+    for (let y = base + 3; y <= Math.min(250, top); y++) for (let z = b.z0 - 1; z <= b.z1 + 1; z++) for (let x = b.x0 - 1; x <= b.x1 + 1; x++) {
       if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) continue;
       if (L.lot[z * WX + x] || this.horde.inCamp(x + .5, z + .5, 0)) continue;
       const id = W.get(x, y, z);
@@ -1937,6 +2002,7 @@ class Game {
     this.heapFor = b;
     if (list.length) this.onCollapse(list);
     this.heapFor = null;
+    if (top - base > 26) this.tearNeighbours(lot, b, base, top);
   }
 
   // What a building leaves when it comes down: a mound over its footprint, one to three floors deep depending on how much building
@@ -3238,7 +3304,9 @@ class Game {
     if (!guest) this.guard('director', () => this.director.update(dt));
     if (!guest) this.guard('camps', () => this.campSim.update(dt));
     if (this.cheats && this.cheats.spades && P.scrip < 999999) P.scrip = 999999;
+    this.renderer.movers = [];
     if (!guest) this.guard('people', () => this.npcs.update(dt));
+    if (!guest) this.guard('shutters', () => this.shutters.update(dt));
     if (!guest) this.guard('dogs', () => this.dogs.update(dt));
     if (!guest) this.guard('buildings', () => {
       if ((this.structT = (this.structT || 0) - dt) <= 0) { this.structT = .5; this.checkStructures(); }

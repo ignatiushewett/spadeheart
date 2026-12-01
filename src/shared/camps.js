@@ -1201,7 +1201,8 @@ export function stampCamp(c, ctx) {
       // set a block further out than the wall it sits on, which you can see from the road.
       for (let h = H - 2; h < H; h++) if (YB + h >= oy && YB + h < oy + CS) P(t, YB + h, -1, wallVoxel(wall, t + fixed * 7, h, 0, H));
       for (let row = 2; row <= 4; row++) P(t, YB + hc - 1, row, M.PLANK);
-      if (t % 8 === 0) for (let y = YB; y < YB + hc - 1; y++) P(t, y, 4, M.WOOD_D);
+      // Posts under the walkway, but none by a gate, where the gatehouse and the tower over it stand on their own.
+      if (t % 8 === 0 && !c.gates.some((g) => g.side === sideKey && Math.abs(t - g.tc) < 12)) for (let y = YB; y < YB + hc - 1; y++) P(t, y, 4, M.WOOD_D);
       const clearOfGate = !c.gates.some((g) => g.side === sideKey && Math.abs(t - g.tc) < 9);
       if (clearOfGate && t > a0 + 7 && t < a1 - 7 && t % 3 === 0 && ground[(horiz ? fixed - inward * 3 : t) * WX + (horiz ? t : fixed - inward * 3)] !== G.WATER) {
         for (let y = YB; y < YB + 3; y++) P(t, y, -3, M.LOG);

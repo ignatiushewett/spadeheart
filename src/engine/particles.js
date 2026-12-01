@@ -114,7 +114,7 @@ export class Particles {
     if (this.sn >= SPRITE_CAP - 400) return;
     // Dust from a collapse rolls out slowly and hangs there: a fraction of the push, barely rising, and the wind only nudges it.
     const g = shade * (.9 + rand() * .2), life = 12 + rand() * 12;
-    this.sprite(0, x, y, z, dirX * out * .3 + (rand() - .5) * .3, .06 + rand() * .16, dirZ * out * .3 + (rand() - .5) * .3, size * (.6 + rand() * .4), size * (.1 + rand() * .1),
+    this.sprite(0, x, y, z, dirX * out * .13 + (rand() - .5) * .15, .03 + rand() * .07, dirZ * out * .13 + (rand() - .5) * .15, size * (.6 + rand() * .4), size * (.1 + rand() * .1),
       g, g * .94, g * .85, .3, life);
     const k = (this.sn - 1) * this.SF, S = this.s;
     S[k + 12] = 0; S[k + 18] = .3; S[k + 19] = life; S[k + 20] = 0; S[k + 21] = .3;

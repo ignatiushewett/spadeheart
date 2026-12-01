@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spadeheart Structure Builder</title>
+<title>Spadeheart Builder</title>
 <style>
 @font-face { font-family: Quantico; font-weight: 400; font-display: swap; src: url(../fonts/quantico-400.woff2) format("woff2"); }
 @font-face { font-family: Quantico; font-weight: 700; font-display: swap; src: url(../fonts/quantico-700.woff2) format("woff2"); }
@@ -119,6 +119,10 @@ body.flying #hint { display: none; }
 </aside>
 
 <aside class="panel" id="right">
+  <div class="section">
+    <div class="row"><button id="btn-preview" class="primary" title="Walk round the structure and break it; nothing broken is kept">Preview (P)</button></div>
+    <div class="row"><button id="btn-game" title="Back to the game's title screen (your work is kept as a draft)">&larr; Back to Spadeheart</button></div>
+  </div>
   <div class="section">
     <h2>Structure <span id="unsaved">unsaved changes</span></h2>
     <label class="field" for="name">Name</label>

@@ -231,6 +231,8 @@ export class UI {
     click('m-chars', () => this.openCharacters());
     click('m-continue', () => g.continueGame());
     click('ch-back', () => this.open('menu'));
+    // The structure builder is a page of its own next to the game's (builder/), in the same window.
+    click('m-builder', () => { location.href = 'builder/index.html'; });
     click('m-settings', () => { this.fillSettings?.(); this.open('settings'); });
     click('m-controls', () => this.open('controls'));
     click('ng-back', () => this.open('menu'));
@@ -425,7 +427,7 @@ export class UI {
     const pct = (v) => `${Math.round(v * 100)}%`;
     const shows = {
       view: (v) => `${v}`, scale: pct, cap: (v) => fmt(v), fov: (v) => `${v}`, sens: (v) => v.toFixed(2), volume: pct, music: pct,
-      grain: (v) => (v > 0 ? pct(v) : 'Off'), uiScale: pct, uiAlpha: pct, brightness: pct, vibrance: pct, sway: (v) => (v > 0 ? pct(v) : 'Off'), bob: (v) => (v > 0 ? pct(v) : 'Off'), shake: (v) => (v > 0 ? pct(v) : 'Off'),
+      grain: (v) => (v > 0 ? pct(v) : 'Off'), uiScale: pct, uiAlpha: pct, brightness: pct, vibrance: pct, gradeAmt: pct, sway: (v) => (v > 0 ? pct(v) : 'Off'), bob: (v) => (v > 0 ? pct(v) : 'Off'), shake: (v) => (v > 0 ? pct(v) : 'Off'),
       adsSens: (v) => `×${v.toFixed(2)}`,
     };
     // After any change: what has to happen beyond storing the value.
@@ -435,7 +437,7 @@ export class UI {
       uiScale: () => document.documentElement.style.setProperty('--ui-scale', s.uiScale),
       uiAlpha: () => document.documentElement.style.setProperty('--ui-alpha', s.uiAlpha ?? 1),
       drips: () => { if (!s.drips) g.drips.clear(); },
-      vibrance: () => g.applyLight(), brightness: () => g.applyLight(),
+      vibrance: () => g.applyLight(), brightness: () => g.applyLight(), gradeAmt: () => g.applyLight(),
       view: () => g.applySettings(false), scale: () => g.applySettings(false), motion: () => g.applySettings(false), dof: () => g.applySettings(false),
     };
     // Every range and checkbox carries the name of its setting; they all work the same way.
@@ -469,6 +471,7 @@ export class UI {
       $('s-vsync').addEventListener('change', (e) => { window.desktop.setVsync(e.target.value === 'on'); this.toast('Restart the game for this to take effect.'); });
     }
     $('s-clock').addEventListener('change', (e) => { clock24 = s.clock24 = e.target.value === '24'; g.saveSettings(); });
+    $('s-grade').addEventListener('change', (e) => { s.grade = +e.target.value; g.applyLight(); g.saveSettings(); });
     // Puts every control in step with the settings, for opening the panel and after a reset or a preset.
     const fill = () => {
       for (const el of controls) {
@@ -481,6 +484,7 @@ export class UI {
       $('s-fps').value = String(s.fpsCap);
       clock24 = !!s.clock24;
       $('s-clock').value = clock24 ? '24' : '12';
+      $('s-grade').value = String(s.grade | 0);
       for (const k in after) if (k === 'minimap' || k === 'uiScale' || k === 'uiAlpha' || k === 'chatterNoHud') after[k]();
     };
     this.fillSettings = fill;
@@ -1757,7 +1761,8 @@ export class UI {
         if (e.button !== 0) return;
         e.preventDefault();
         const sx = e.clientX, sy = e.clientY;
-        let moving = false, tx = x, ty = y, ok = true;
+        let moving = false, tx = x, ty = y, ok = true, binned = false;
+        const bin = $('inv-trash');
         const move = (ev) => {
           const dx = ev.clientX - sx, dy = ev.clientY - sy;
           if (!moving && Math.hypot(dx, dy) < 5) return;
@@ -1768,11 +1773,23 @@ export class UI {
           ok = fits(tx, ty, w, h, id) && ty + h <= rows;
           drop.className = `dz-drop on ${ok ? 'ok' : 'bad'}`;
           drop.style.left = `${tx * STEP}px`; drop.style.top = `${ty * STEP}px`; drop.style.width = `${w * STEP - GAP}px`; drop.style.height = `${h * STEP - GAP}px`;
+          // Over the bin: let go and the whole stack goes.
+          const r = bin && bin.getBoundingClientRect();
+          binned = !!r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+          if (bin) bin.classList.toggle('hot', binned);
+          if (binned) drop.className = 'dz-drop';
         };
         const up = () => {
           window.removeEventListener('pointermove', move);
           window.removeEventListener('pointerup', up);
           if (!moving) { P.useItem(id); this.renderInventory(id); return; }
+          if (bin) bin.classList.remove('hot');
+          if (binned) {
+            if (it.type === 'papers' || it.type === 'keys') this.toast('You are keeping those.');
+            else if (id === P.weapon || id === P.armor) this.toast('Take it off before you throw it away.');
+            else { const n = P.count(id); P.remove(id, n); delete pos[id]; this.g.audio.simple('ui'); this.toast(`Threw away ${n > 1 ? `${n.toLocaleString('en-US')} × ` : ''}${it.name}.`); this.renderInventory(); return; }
+            this.renderInventory(id); return;
+          }
           if (ok) { pos[id] = [tx, ty]; this.g.audio.simple('ui'); }
           this.renderInventory(id);
         };

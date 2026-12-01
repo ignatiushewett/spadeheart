@@ -64,8 +64,15 @@ const vec2 WSIZE=vec2(5216.,4096.);
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y); }
+// The lamp map covers the world and nothing past it: read off its edge, the last column would be smeared out for miles, so a
+// settlement on the edge (Fort Vigil) painted long strips of lamplight across the country beyond it at night.
+vec3 cityTex(vec2 xz){
+  vec2 u=xz/WSIZE;
+  if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return vec3(0.);
+  return texture(uCityLight,u).rgb;
+}
 vec3 cityGlow(vec3 wp){
-  vec3 L=texture(uCityLight,wp.xz/WSIZE).rgb;
+  vec3 L=cityTex(wp.xz);
   if(L.r+L.g<.004) return vec3(0.);
   // Light pools at ground level and is gone a few storeys up. Fires breathe a little.
   float h=clamp(1.-(wp.y-12.)/34.,0.,1.);
@@ -232,12 +239,16 @@ vec3 applyFog(vec3 col, vec3 wp){
   float path=abs(x)<.002?1.-x*.5:(1.-exp(-x))/x;
   float low=exp(-K*max(uCam.y-12.,-4.));
   // High ground stands clear of the haze: the top of a mountain shows from the far side of the state.
-  float clearK=mix(1.,.22,smoothstep(40.,170.,wp.y));
-  float amt=1.-exp(-uFogDensity*d*(.24*clearK+.76*low*path));
+  // (Not so clear that the haze stops partway up: it thins on toward the summit.)
+  float clearK=mix(1.,.5,smoothstep(50.,260.,wp.y));
+  // Close to, the haze is as thick as ever; a long way off it builds more slowly, so far ridges and towers can still be made out.
+  float farD=max(d-180.,0.);
+  float dE=d-.45*farD*farD/(farD+500.);
+  float amt=1.-exp(-uFogDensity*dE*(.24*clearK+.76*low*path));
   float sunAmt=pow(max(dot(dir,uSunDir),0.),6.);
   vec3 fog=uFogCol+uSunCol*sunAmt*.05;
   // Lamp-light hangs in the air over the camps. From a distance it is the only thing you can see.
-  fog+=texture(uCityLight,wp.xz/WSIZE).rgb*vec3(.5,.33,.2)*.22*uCityLightK;
+  fog+=cityTex(wp.xz)*vec3(.5,.33,.2)*.22*uCityLightK;
   return mix(col,fog,amt);
 }
 
@@ -274,6 +285,12 @@ uniform int uFlagN;
 uniform float uSwayT;   // the sway's own clock, which runs faster the harder the weather
 uniform float uGrassT;
 uniform float uGrassWave;   // 1 with grass moving in the wind (a setting), 0 for it standing still
+// Blocks on the move (a gate's door, a stall's shutter): each a box, three to a mover, (x0, y0, z0, material), (x1, y1, z1, rise)
+// and (shade, -, -, -). What is in the box, of that material, is drawn rise blocks up, and shaded as if it were shade blocks down:
+// where it was built, so it keeps its own look the whole way and once it comes to rest at the other end.
+uniform vec4 uMovers[48];
+uniform int uMoverN;
+out float vShift;   // how far a sliding block has been moved from where it was built
 out vec3 vWorld;
 out vec3 vNormal;
 out float vAO;
@@ -319,16 +336,36 @@ void main(){
     // Never right down: always a little proud of the path or kerb beside it. Still, unless the wind setting is on.
     p.y+=.05+mix(.09,(.5+.5*sin(ph))*.17,uGrassWave);
   }
+  bool moved=false;
+  float rise=0.;
+  vShift=0.;
+  for(int i=0;i<16;i++){
+    if(i>=uMoverN) break;
+    vec4 a=uMovers[i*3], b=uMovers[i*3+1];
+    if(int(aInfo.x)==int(a.w+.5)&&all(greaterThanEqual(p,a.xyz-.01))&&all(lessThanEqual(p,b.xyz+.01))){
+      // A hair in from the faces either side, so where it slides behind the wall round it the two never fight over the same place.
+      if(abs(b.w)>.001) p.xz+=clamp((a.xz+b.xz)*.5-p.xz,-.03,.03);
+      p.y+=b.w;
+      rise=b.w;
+      vShift=uMovers[i*3+2].x;
+      moved=true;
+      break;
+    }
+  }
   vWorld=p;
   vNormal=NORMALS[aPos.w];
   vAO=float(aInfo.y);
   vSky=float(aInfo.z)/255.;
+  // A sliding door or shutter: its corner shading and sky were baked where it was built, against the ground and the gatehouse, not
+  // where it is now. Its sides are lit as open. Its underside keeps what it had: lit as open it glowed, brighter than any underside round it.
+  if(moved&&abs(rise)>.001&&vNormal.y>-.5) vAO=3.;
   vId=int(aInfo.x);
   vDry=int(aInfo.w&8u);
   gl_Position=uViewProj*vec4(p,1.);
 }`;
 
 export const CHUNK_FS = COMMON + FRAME_UNIFORMS + LIGHTING + /* glsl */`
+in float vShift;
 in vec3 vWorld;
 in vec3 vNormal;
 in float vAO;
@@ -413,7 +450,8 @@ void main(){
   vec3 n=vNormal;
   float dist=length(vWorld-uCam);
   // Per-voxel tone variation gives the surfaces their texture.
-  vec3 vp=floor(vWorld-n*.5+.001);
+  // (From where the block was built: a door or shutter sliding keeps its own shade, not that of each place it passes.)
+  vec3 vp=floor(vWorld-vec3(0.,vShift,0.)-n*.5+.001);
   float hv=hash12(vp.xz+vp.y*17.3);
   float hb=hash12(floor(vp.xz/4.)+floor(vp.y/3.)*7.1);
   col*=.86+.2*hv+.08*hb;
@@ -428,7 +466,7 @@ void main(){
     col*=mix(.76,1.04,streak);
     col*=vec3(.94,.96,.9);
   }
-  float low=smoothstep(26.,12.,vWorld.y);
+  float low=smoothstep(26.,12.,vWorld.y-vShift);
   col*=mix(1.,.84,low);
   col=mix(col,col*vec3(.92,.95,.8),low*.4);
   if((flags&1)!=0&&vId==${M.LAMP}){
@@ -481,7 +519,9 @@ void main(){
       if(bd<4.){ ctr=abs(n.x)>.5?best.zy:abs(n.z)>.5?best.xy:best.xz; reach=3.2; }
       else {
         // Cracked long ago, nobody knows where from: one break to every few blocks of glass, so a pane reads as one cracked window.
-        vec2 cell=floor(fp/3.); seed=hash12(cell+vec2(dot(n,vec3(7.,13.,19.))))*50.;
+        // The normal rounded: interpolated across an angled face it comes out a hair off 1, which sends the hash to another seed pixel by
+        // pixel, and two crack patterns fought each other over the pane.
+        vec2 cell=floor(fp/3.); seed=hash12(cell+vec2(dot(round(n),vec3(7.,13.,19.))))*50.;
         ctr=cell*3.+.9+1.2*vec2(hash12(cell+3.1),hash12(cell+5.7)); reach=2.3;
       }
       vec2 d=fp-ctr;
@@ -727,7 +767,9 @@ vec3 wetTop(vec3 c,vec3 wp,vec3 n,float wet,float dist,float gloss){
   float fr=pow(1.-max(V.y,0.),3.), dk=clamp(uNightGlow,0.,1.);
   float pud=smoothstep(.35,.65,vnoise(wp.xz/7.)*.65+vnoise(wp.xz/2.3)*.35);
   vec3 env=mix(uHorizon,uSkyCol*1.1,clamp(Rf.y*1.4+.15,0.,1.))*(1.-.8*dk)+cityLight(wp)*.8;
-  return c*mix(1.,.58,wet*mix(.7,1.,pud))+env*wet*gloss*(.06+.75*fr)*mix(.55,1.,pud);
+  // The built ground in the rain goes a little darker and greyer with a sheen of the sky on its tops, but no brighter overall: the same
+  // here, a measured blend toward the sky's colour rather than its light added on.
+  return mix(c*mix(1.,.8,wet),env*.3,wet*gloss*(.16+.24*fr)*mix(.6,1.,pud));
 }
 void main(){
   // Voxel chunks replace the proxy column by column as they finish meshing.
@@ -1095,7 +1137,9 @@ vec3 wetTop(vec3 c,vec3 wp,vec3 n,float wet,float dist,float gloss){
   float fr=pow(1.-max(V.y,0.),3.), dk=clamp(uNightGlow,0.,1.);
   float pud=smoothstep(.35,.65,vnoise(wp.xz/7.)*.65+vnoise(wp.xz/2.3)*.35);
   vec3 env=mix(uHorizon,uSkyCol*1.1,clamp(Rf.y*1.4+.15,0.,1.))*(1.-.8*dk)+cityLight(wp)*.8;
-  return c*mix(1.,.58,wet*mix(.7,1.,pud))+env*wet*gloss*(.06+.75*fr)*mix(.55,1.,pud);
+  // The built ground in the rain goes a little darker and greyer with a sheen of the sky on its tops, but no brighter overall: the same
+  // here, a measured blend toward the sky's colour rather than its light added on.
+  return mix(c*mix(1.,.8,wet),env*.3,wet*gloss*(.16+.24*fr)*mix(.6,1.,pud));
 }
 void main(){
   vec2 uv=vWorld.xz/uWorldSize;
@@ -2263,6 +2307,9 @@ void main(){
     vec3 p=uCam+dir*(t+dt*.5);
     float above=max(p.y-12.,0.);
     float hgt=exp(-above*.034);
+    // On the slopes of Mt. Page the banks climb with the ground, on up toward the summit.
+    float onMt=1.-smoothstep(160.,460.,length(p.xz-vec2(1159.,2042.)));
+    hgt=max(hgt,onMt*.75*exp(-above*.0075));
     // Banks of mist have a top and a bottom and lean with the wind. They are not columns.
     vec2 drift=p.xz*.012+uWind*uTime*.02+vec2(p.y*.031,-p.y*.023);
     float n=vnoise(drift)*.6+vnoise(drift*2.7+p.y*.02)*.3+vnoise(drift*6.1)*.1;
@@ -2271,7 +2318,13 @@ void main(){
     // Indoors, under a roof, the air is clear: no bank of mist and no rain spray drifting in through the walls.
     if(uRainMapO.z>0.){
       vec2 rm=(p.xz-uRainMapO.xy)/uRainMapO.z;
-      if(all(greaterThanEqual(rm,vec2(0.)))&&all(lessThan(rm,vec2(1.)))&&p.y<textureLod(uRainMap,rm,0.).r*255.+1.) dens*=.15;
+      // Eased in over a few blocks under the roof, not cut off at it: a hard cut drew the outline of every building in the mist.
+      // Taken over four columns round the point too, so the sides of it are not the straight sides of a building either.
+      if(all(greaterThanEqual(rm,vec2(0.)))&&all(lessThan(rm,vec2(1.)))){
+        float o=1.6/uRainMapO.z, cov=0.;
+        for(int q=0;q<4;q++){ vec2 d=vec2(q==0?o:q==1?-o:0.,q==2?o:q==3?-o:0.); cov+=smoothstep(-1.,4.,textureLod(uRainMap,rm+d,0.).r*255.+1.-p.y); }
+        dens*=mix(1.,.15,cov*.25);
+      }
     }
     if(dens>.00001){
       vec3 L=uFogCol*.9+cityLight(p)*.14;
@@ -2343,7 +2396,8 @@ out vec3 vLit;
 float h(float n){ return fract(sin(n)*43758.5453); }
 // How much light this drop is falling through right now.
 vec3 lightAtDrop(vec3 p){
-  vec3 L=textureLod(uCityLight,p.xz/vec2(5216.,4096.),0.).rgb;
+  vec2 cu=p.xz/vec2(5216.,4096.);
+  vec3 L=any(lessThan(cu,vec2(0.)))||any(greaterThan(cu,vec2(1.)))?vec3(0.):textureLod(uCityLight,cu,0.).rgb;
   L=L*L*5.5*uCityLightK*clamp(1.-(p.y-12.)/34.,0.,1.);
   for(int i=0;i<uLightCount;i++){
     vec3 d=uLightPos[i].xyz-p;
@@ -2558,6 +2612,8 @@ uniform vec3 uFlareData; // sun uv.xy, visibility
 uniform float uAspect;
 uniform float uHurt;
 uniform float uSat;
+uniform int uGradeMode;     // the player's colour grade: 0 the game's own, then the others (see the settings)
+uniform float uGradeAmt;    // how much of it
 uniform float uVibrance;
 uniform float uTime;
 uniform float uFlash;
@@ -2614,6 +2670,7 @@ void main(){
   col*=uExposure;
   col=aces(col);
   col=pow(col,vec3(1./2.2));
+  vec3 raw=col;   // before any grading, for the looks that start from the plain picture
   // Grade: drained and filmic. Teal in the shadows, a sick warm cast up top, deep blacks kept deep.
   float l=dot(col,vec3(.299,.587,.114));
   vec3 grade=mix(vec3(.86,.97,1.03),vec3(1.05,1.,.9),smoothstep(.06,.7,l));
@@ -2643,6 +2700,44 @@ void main(){
   // Soft toe and shoulder.
   col=mix(col,col*col*(3.-2.*col),.42);
   col*=vec3(.965,.995,1.005);   // a shade on the cool side overall
+  // The player's choice of look, over the game's own (0 is the game's own, left as it is). Each is laid over by the strength setting.
+  if(uGradeMode>0){
+    float gl=dot(col,vec3(.299,.587,.114)), rl=dot(raw,vec3(.299,.587,.114));
+    vec3 g=col;
+    if(uGradeMode==1){
+      // Natural: the plain picture with a gentle curve, colours as they are.
+      g=mix(raw,raw*raw*(3.-2.*raw),.3);
+    } else if(uGradeMode==2){
+      // Bleach: hard contrast, colour almost gone, silvery highlights.
+      vec3 b=mix(vec3(gl),col,.38);
+      g=clamp((b-.5)*1.32+.5,0.,1.)*vec3(.97,1.,1.02);
+    } else if(uGradeMode==3){
+      // Golden: late, low sun. Warm and amber through the mids, the shadows a deep brown.
+      g=col*mix(vec3(.88,.8,.7),vec3(1.12,1.02,.8),smoothstep(.05,.75,gl));
+      g=mix(vec3(dot(g,vec3(.299,.587,.114))),g,1.1);
+    } else if(uGradeMode==4){
+      // Winter: cold and blue-grey, colour washed out, a hard steel cast.
+      g=mix(vec3(gl),col,.55)*vec3(.86,.97,1.12)+vec3(0.,.008,.02);
+    } else if(uGradeMode==5){
+      // Noir: black and white, deep blacks and bright whites.
+      float n=clamp((gl-.5)*1.45+.5,0.,1.);
+      g=vec3(n*n*(3.-2.*n));
+    } else if(uGradeMode==6){
+      // Vivid: the colours turned up and a little more contrast.
+      g=mix(vec3(rl),raw,1.35);
+      g=clamp(mix(g,g*g*(3.-2.*g),.35),0.,1.);
+    } else if(uGradeMode==7){
+      // Sepia: an old photograph, faded at the ends.
+      g=vec3(gl)*vec3(1.08,.93,.7)*.94+vec3(.05,.04,.03);
+    } else if(uGradeMode==8){
+      // Toxic: a sickly green haze over everything, yellow in the lights.
+      g=mix(vec3(gl),col,.6)*mix(vec3(.82,1.04,.78),vec3(1.06,1.08,.72),smoothstep(.2,.85,gl));
+    } else if(uGradeMode==9){
+      // Night shift: crushed and cold, a dark blue-green like sodium lamps gone out.
+      g=pow(col,vec3(1.22))*vec3(.82,.95,1.04);
+    }
+    col=clamp(mix(col,g,uGradeAmt),0.,1.);
+  }
   // Vibrance, the player's setting. At 1 the picture is exactly as graded. Above it the duller colours are lifted the most (grey
   // streets and skin more than what is already strong); below it, colour drains out evenly.
   if(uVibrance!=1.){

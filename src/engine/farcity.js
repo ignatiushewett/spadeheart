@@ -165,6 +165,18 @@ export class FarCity {
       };
       const coastOf = (row) => { let e = WX - 1; while (e > 0 && ground[row * WX + e] === G.WATER) e--; return e; };
       const topC = coastOf(0), botC = coastOf(WZ - 1);
+      // The hills behind Esperance: west of it, and on round to the south, a taller range stands up a long way off, almost ringing the
+      // town, its ridge rising and falling along its length. Nothing of it right at the edge of the world.
+      const ESP = [950, 3470];
+      const sst = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+      const rangeH = (x, z, d) => {
+        // Well back from the edge of the map, and broad: a short rise on the near side, and a long one going away behind the crest.
+        const dE = Math.hypot(x - ESP[0], z - ESP[1]), off = dE - 1750;
+        // A long, even crest: a broad top that only rises and falls slowly along its length, not a row of lumps.
+        const ridge = sst(1 - Math.max(0, Math.abs(off) - 300) / (off < 0 ? 600 : 1200));
+        if (ridge <= 0) return 0;
+        return 200 * ridge * sst((1900 - x) / 900) * sst((d - 400) / 700) * (.82 + .3 * vn(x / 1100 + 7, z / 1100 - 2));
+      };
       const skirtH = (x, z) => {
         const cx = Math.max(0, Math.min(WX - 1, x)), cz = Math.max(0, Math.min(WZ - 1, z)), d = Math.hypot(x - cx, z - cz);
         const edgeH = Math.max(0, terr[cz * WX + cx]), k = Math.min(1, d / 500);
@@ -172,7 +184,7 @@ export class FarCity {
         // gap under it; it rises to the height of the trees over the first stretch out.
         // (The woods on it are pictures now, FarTrees, so the ground stays the ground.)
         const lift = -1.5 * (1 - Math.min(1, d / 90));
-        return edgeH * (1 - k * k * (3 - 2 * k)) + (14 + 46 * vn(x / 700, z / 700) + 14 * vn(x / 180 + 3, z / 180)) * k * k * (3 - 2 * k) + lift;
+        return edgeH * (1 - k * k * (3 - 2 * k)) + (14 + 46 * vn(x / 700, z / 700) + 14 * vn(x / 180 + 3, z / 180)) * k * k * (3 - 2 * k) + lift + rangeH(x, z, d);
       };
       const woodC = [srgb(M.LEAF, .75), srgb(M.LEAF2, .75), srgb(M.LEAF, .65)];
       const land = (x, z) => (x < 0 ? true : z < 0 ? x < topC : z >= WZ ? x < botC : false);
@@ -185,6 +197,16 @@ export class FarCity {
         const nx = (a + c - b - e) / 2, nz = (a + b - c - e) / 2, nl = Math.hypot(nx, S, nz);
         const bucket = tverts[Math.max(0, Math.min(tverts.length - 1, Math.floor(z / BUCKET)))];
         quad(bucket, [[x, y(c), z + S], [x + S, y(e), z + S], [x + S, y(b), z], [x, y(a), z]], [nx / nl, S / nl, nz / nl], woodC[Math.floor(h2n(x, z) * 3)], .3);
+      }
+    }
+    // Two radio masts up on the range behind Esperance, tall and thin against the sky, with a red light on top of each.
+    if (this.skirt) {
+      for (const [mx, mz] of [[-820, 2960], [260, 5300]]) {
+        const g = STREET_Y - 1 + this.skirt.height(mx, mz);
+        const bucket = verts[Math.max(0, Math.min(verts.length - 1, Math.floor(mz / BUCKET)))];
+        this.box(bucket, mx - 2, g - 2, mz - 2, mx + 2, g + 90, mz + 2, srgb(M.STEEL_D, 1), quad);
+        this.box(bucket, mx - 1, g + 90, mz - 1, mx + 1, g + 185, mz + 1, srgb(M.STEEL_D, 1), quad);
+        this.box(bucket, mx - 1.5, g + 185, mz - 1.5, mx + 1.5, g + 188, mz + 1.5, srgb(M.NEON_R, 1), quad);
       }
     }
     // Spires and bridges, hand-placed so the silhouette reads.

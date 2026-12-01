@@ -1,11 +1,11 @@
-# Structure builder
+# Builder
 
 A separate page for designing man-made structures (buildings, walls, props) block by block, so they can later be put into the game. It
 runs from the same static server as the game and loads nothing the game needs; the game does not load anything from here.
 
-Open it at `http://localhost:8173/builder/index.html` with the game's server running (`node server.js`, or `Run in Browser.bat`). The
-server only maps `/` to an index page, so the address needs the `index.html` on the end. On the published site it is
-`builder/index.html` next to the game.
+Open it from the game's title screen (Builder), in the desktop app or the browser; Back to Spadeheart, top right, returns
+to the title screen. With the game's server running (`node server.js`, or `Run in Browser.bat`) it is also at
+`http://localhost:8173/builder/`. On the published site it is `builder/` next to the game.
 
 The blocks are drawn with the game's own mesher, chunk shaders, sky and colour grade (`src/shared/mesher.js`, `src/engine/shaders.js`),
 so a structure looks here as it does in the street. The builder imports those files and changes none of them.

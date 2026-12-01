@@ -421,9 +421,12 @@ export class Renderer {
     const ss = (e0, e1, v) => { const k = clamp((v - e0) / (e1 - e0), 0, 1); return k * k * (3 - 2 * k); };
     // Slow ends to the day: a long golden hour going down into a long dusk, and the same back up in the morning. The day itself is
     // just as long; it is the turning from light to dark, and back, that takes its time.
-    const day = ss(-.12, .42, elev);
-    const dusk = ss(.58, .06, Math.abs(elev)) * ss(-.4, -.04, elev);
-    const night = 1 - ss(-.34, .1, elev);
+    // Worked out on the sun's angle, which turns at the same rate all day, not its height, which races through the horizon: the
+    // light goes over from day to dusk to night across three hours or more, not in one.
+    const ang = Math.asin(clamp(elev, -1, 1));
+    const day = ss(-.22, .7, ang);
+    const dusk = ss(.85, .06, Math.abs(ang)) * ss(-.7, -.05, ang);
+    const night = 1 - ss(-.62, .28, ang);
     const mix3 = (a0, b0, k) => [a0[0] + (b0[0] - a0[0]) * k, a0[1] + (b0[1] - a0[1]) * k, a0[2] + (b0[2] - a0[2]) * k];
     // A sun that seldom breaks through, under a low dirty ceiling. After dark there is no fill at all.
     let sunCol = mix3([1.75, 1.66, 1.5], [1.9, .92, .42], dusk);
@@ -452,7 +455,7 @@ export class Renderer {
     s.night = night;
     s.day = day;
     s.fogDensity = (.0021 + night * .0007) * (1 + wet * 1.5 + (this.rain || 0) * 1.2) * (this.fogK || 1);
-    s.cityLightK = ss(.4, -.1, elev);
+    s.cityLightK = ss(.5, -.2, ang);
     s.isSun = elev > -.04;
     this.nightGlow = night;
   }
@@ -560,6 +563,13 @@ export class Renderer {
     if (u.uRunTime) gl.uniform1f(u.uRunTime, (this.runTime || 0) % 10000);
     if (u.uCrackPts) gl.uniform4fv(u.uCrackPts, this.crackPts || (this.crackPts = new Float32Array(64).fill(-1)));
     if (u.uNightGlow) gl.uniform1f(u.uNightGlow, this.nightGlow);
+    if (u.uMovers) {
+      // Each mover: box corner and material, far corner and rise, then the shade offset (the rise itself, unless given).
+      const m = this.movers || [], buf = this.moverBuf || (this.moverBuf = new Float32Array(192)), n = Math.min(16, m.length);
+      for (let i = 0; i < n; i++) { buf.set(m[i].slice(0, 8), i * 12); buf[i * 12 + 8] = m[i].length > 8 ? m[i][8] : m[i][7]; }
+      gl.uniform4fv(u.uMovers, buf);
+      gl.uniform1i(u.uMoverN, n);
+    }
     if (!withLighting) return;
     if (u.uShadow) {
       gl.activeTexture(gl.TEXTURE7);
@@ -1205,6 +1215,8 @@ export class Renderer {
       gl.uniform1f(p.u.uHurt, fx.hurt || 0);
       gl.uniform1f(p.u.uSat, fx.sat ?? .74);
       if (p.u.uVibrance) gl.uniform1f(p.u.uVibrance, this.vibrance ?? 1);
+      if (p.u.uGradeMode) gl.uniform1i(p.u.uGradeMode, this.gradeMode | 0);
+      if (p.u.uGradeAmt) gl.uniform1f(p.u.uGradeAmt, this.gradeAmt ?? 1);
       gl.uniform1f(p.u.uTime, this.time);
       gl.uniform1f(p.u.uFlash, fx.flash || 0);
       if (p.u.uGlare) gl.uniform1f(p.u.uGlare, this.glare || 0);

@@ -115,15 +115,18 @@ function boxClick(mode) {
   refreshTool();
 }
 
-function undo() { if (hist.undo(vol)) setUnsaved(true); else toast('Nothing to undo'); }
-function redo() { if (hist.redo(vol)) setUnsaved(true); else toast('Nothing to redo'); }
+function undo() { endPreview(); if (hist.undo(vol)) setUnsaved(true); else toast('Nothing to undo'); }
+function redo() { endPreview(); if (hist.redo(vol)) setUnsaved(true); else toast('Nothing to redo'); }
 
 // --- Loading and saving ------------------------------------------------------------------
 function currentFile() {
+  // In the preview what is saved is the structure as built, not as knocked about.
+  if (preview) { const d = vol.data; vol.data = preview.data; try { return encode(vol, { name: meta.name.trim() || 'Untitled', description: meta.description, created: meta.created, updated: new Date().toISOString() }); } finally { vol.data = d; } }
   return encode(vol, { name: meta.name.trim() || 'Untitled', description: meta.description, created: meta.created, updated: new Date().toISOString() });
 }
 
 function useVolume(v) {
+  endPreview();
   vol = v;
   hist.clear();
   boxA = null;
@@ -414,6 +417,11 @@ canvas.addEventListener('mousedown', (e) => {
     return;
   }
   e.preventDefault();
+  if (preview) {
+    if (e.button === 0) { smash(target, .7); held = { mode: 'smash', next: performance.now() + 200 }; }
+    else if (e.button === 2) blast(target, 2.7);
+    return;
+  }
   if (e.button === 1) { pickBlock(); return; }
   const mode = e.button === 2 ? 'place' : e.button === 0 ? 'remove' : null;
   if (!mode) return;
@@ -460,6 +468,8 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (/^Digit[1-9]$/.test(e.code)) { selectSlot(+e.code.slice(5) - 1); return; }
   if (e.ctrlKey || e.metaKey) return;
+  if (k === 'p') { if (preview) endPreview(); else startPreview(); return; }
+  if (preview && (k === 'b' || k === 'h' || k === 'x')) return;
   if (k === 'b') { tool = tool === 'box' ? 'block' : 'box'; boxA = null; refreshTool(); }
   else if (k === 'h') { hollow = !hollow; refreshTool(); }
   else if (k === 'x') { boxA = null; refreshTool(); }
@@ -475,13 +485,115 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); held = null; });
+// Back to the game in the same window. The draft is saved on the way out, as on any leaving of the page.
+$('btn-preview').addEventListener('click', () => { if (preview) endPreview(); else { startPreview(); try { canvas.requestPointerLock(); } catch { /* old browsers */ } } });
+$('btn-game').addEventListener('click', () => { location.href = '../index.html'; });
 window.addEventListener('beforeunload', (e) => {
   saveDraft();
   // Flying, Ctrl W is one slip away from Ctrl and W: ask then too, saved or not.
   if (unsaved || locked()) { e.preventDefault(); e.returnValue = ''; }
 });
 
+// --- Preview: on foot, to walk round what was built and knock it about -------------------------------
+// Gravity and solid blocks, and the game's own player: 2.72 high (1.8 crouched, C), .68 across, eyes at 2.45, walking 4.9, sprinting 7.4,
+// crouching 2.5, the same jump and fall, stepping up single blocks. Left click breaks a little, right click blows a
+// hole about the size of a rocket's. Leaving puts every block back as it was built: nothing broken here is saved or undone.
+let preview = null;
+// As src/game/player.js has them.
+const PR = .34, PH = 2.72, PH_CROUCH = 1.8, EYE = 2.45, EYE_CROUCH = 1.5;
+let bodyH = PH;
+function bodyHits(x, y, z, h = bodyH) {
+  for (let by = Math.floor(y); by <= Math.floor(y + h - .01); by++) {
+    if (by < 0) return true;
+    for (let bz = Math.floor(z - PR); bz <= Math.floor(z + PR); bz++)
+      for (let bx = Math.floor(x - PR); bx <= Math.floor(x + PR); bx++) if (vol.get(bx, by, bz)) return true;
+  }
+  return false;
+}
+function startPreview() {
+  if (preview) return;
+  boxA = null; held = null;
+  const p = { x: cam.x, y: Math.max(0, cam.y - EYE), z: cam.z };
+  for (let k = 0; k < 400 && bodyHits(p.x, p.y, p.z); k++) p.y += 1;
+  bodyH = PH;
+  preview = { data: vol.data.slice(), cam: { ...cam }, p, vy: 0, grounded: false, eye: EYE };
+  document.body.classList.add('previewing');
+  $('btn-preview').textContent = 'Stop preview (P)';
+  $('tool').innerHTML = '<b>Preview</b> · walk round it · C crouch · left click break · right click blast · <b>P</b> back to building';
+  toast('Preview: nothing you break is kept');
+}
+function endPreview() {
+  if (!preview) return;
+  const P = preview;
+  preview = null;
+  const idx = [], ids = [];
+  for (let i = 0; i < P.data.length; i++) if (vol.data[i] !== P.data[i]) { idx.push(i); ids.push(P.data[i]); }
+  if (idx.length) vol.apply(Int32Array.from(idx), Uint8Array.from(ids));
+  Object.assign(cam, P.cam);
+  held = null;
+  document.body.classList.remove('previewing');
+  $('btn-preview').textContent = 'Preview (P)';
+  refreshTool();
+}
+function knockOut(cx, cy, cz, rad, rough) {
+  const idx = [];
+  const r = Math.ceil(rad + rough);
+  for (let y = Math.floor(cy) - r; y <= Math.floor(cy) + r; y++) for (let z = Math.floor(cz) - r; z <= Math.floor(cz) + r; z++) for (let x = Math.floor(cx) - r; x <= Math.floor(cx) + r; x++) {
+    if (!vol.get(x, y, z)) continue;
+    const d = Math.hypot(x + .5 - cx, y + .5 - cy, z + .5 - cz);
+    if (d <= rad + (Math.random() - .5) * rough) idx.push(vol.index(x, y, z));
+  }
+  if (idx.length) vol.apply(Int32Array.from(idx), new Uint8Array(idx.length));
+}
+// A hit: the block struck, and now and then a neighbour with it.
+function smash(t, rad) { if (t && !t.ground) knockOut(t.x + .5, t.y + .5, t.z + .5, rad, .5); }
+// A blast: centred a little in front of the face it hit, so it bites a round hole into the wall rather than going off inside it.
+function blast(t, rad) { if (t && !t.ground) knockOut(t.x + .5 + t.nx * .4, t.y + .5 + t.ny * .4, t.z + .5 + t.nz * .4, rad, 1.1); }
+function walk(dt) {
+  const P = preview, p = P.p;
+  let vx = 0, vz = 0;
+  // Crouched with C, and under anything too low to stand up in, as in the game.
+  const crouch = (locked() && keys.has('KeyC')) || bodyHits(p.x, p.y, p.z, PH);
+  bodyH = crouch ? PH_CROUCH : PH;
+  if (locked()) {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    if (keys.has('KeyW')) { vx += sy; vz -= cy; }
+    if (keys.has('KeyS')) { vx -= sy; vz += cy; }
+    if (keys.has('KeyD')) { vx += cy; vz += sy; }
+    if (keys.has('KeyA')) { vx -= cy; vz -= sy; }
+    const l = Math.hypot(vx, vz), sp = crouch ? 2.5 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 7.4 : 4.9;
+    if (l) { vx *= sp / l; vz *= sp / l; }
+    if (keys.has('Space') && P.grounded) { P.vy = 8.6; P.grounded = false; }
+  }
+  P.eye += ((bodyH === PH ? EYE : EYE_CROUCH) - P.eye) * Math.min(1, 14 * dt);
+  // Small steps, so a long frame cannot carry the body through a wall or a floor.
+  const n = Math.max(1, Math.ceil(dt / .016));
+  for (let k = 0; k < n; k++) {
+    const h = dt / n;
+    P.vy = Math.max(-60, P.vy - 26 * h);
+    for (const ax of ['x', 'z']) {
+      const d = (ax === 'x' ? vx : vz) * h;
+      if (!d) continue;
+      const q = { ...p }; q[ax] += d;
+      if (!bodyHits(q.x, q.y, q.z)) p[ax] = q[ax];
+      else if (P.grounded && !bodyHits(q.x, q.y + 1.01, q.z) && !bodyHits(p.x, p.y + 1.01, p.z)) { p.y += 1.01; p[ax] = q[ax]; }
+    }
+    const ny = p.y + P.vy * h;
+    if (!bodyHits(p.x, ny, p.z)) { p.y = ny; P.grounded = false; }
+    else {
+      // Landed: stood on top of the block it came down on.
+      if (P.vy < 0) { P.grounded = true; const top = Math.floor(ny) + 1; if (top <= p.y + .01 && !bodyHits(p.x, top, p.z)) p.y = top; }
+      P.vy = 0;
+    }
+  }
+  const lim = 300;
+  p.x = Math.max(-lim, Math.min(vol.sx + lim, p.x));
+  p.z = Math.max(-lim, Math.min(vol.sz + lim, p.z));
+  cam.x = p.x; cam.y = p.y + P.eye; cam.z = p.z;
+}
+
 function move(dt) {
+  if (preview) { walk(dt); return; }
   if (!locked()) return;
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
   const f = [sy * cp, sp, -cy * cp], r = [cy, 0, sy];
@@ -580,7 +692,8 @@ function frame(now) {
   move(dt);
   const cp = Math.cos(cam.pitch);
   target = vol.raycast(cam.x, cam.y, cam.z, Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp, 180);
-  if (held && tool === 'block' && now >= held.next) {
+  if (held && held.mode === 'smash' && now >= held.next) { smash(target, .7); held.next = now + 200; }
+  else if (held && tool === 'block' && held.mode !== 'smash' && now >= held.next) {
     if (held.mode === 'place') placeBlock(); else removeBlock();
     held.next = now + 120;
   }
@@ -600,7 +713,7 @@ requestAnimationFrame(frame);
 
 // For testing from the console.
 window.__builder = {
-  R, cam, hist, store,
+  R, cam, hist, store, startPreview, endPreview, get preview() { return preview; }, blast, smash,
   get vol() { return vol; },
   get target() { return target; },
   selectMaterial, edit, undo, redo, save, openFile, currentFile, exportFile, importText, newStructure,

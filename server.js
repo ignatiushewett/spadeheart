@@ -10,7 +10,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
-  const file = path.normalize(path.join(ROOT, url === '/' ? 'index.html' : url));
+  // A folder's address opens its index page; without the slash it is sent to it first, so the page's own relative links work.
+  if (!path.extname(url) && !url.endsWith('/') && fs.existsSync(path.join(ROOT, url, 'index.html'))) { res.writeHead(301, { Location: url + '/' }); return res.end(); }
+  const file = path.normalize(path.join(ROOT, url.endsWith('/') ? url + 'index.html' : url));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }

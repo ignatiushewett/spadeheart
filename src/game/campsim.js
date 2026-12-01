@@ -705,9 +705,20 @@ export class CampSim {
     const t = g.tod, day = t > .22 && t < .92;
     this.civT = day ? 14 + Math.random() * 22 : 60 + Math.random() * 70;
     if (!live.length) return;
-    const c = pickFrom(live), [first, ...rest] = this.civPost(c);
+    const c = pickFrom(live);
+    // A settlement deep in a bad operation has little time for the radio: it comes on less, and when it does it is the news.
+    if (Math.random() < this.civGrim(c) * .65) return;
+    const [first, ...rest] = this.civPost(c);
     this.civSend(c, first);
     rest.forEach((m, i) => q.push({ ...m, c, t: 4 + i * 4 + Math.random() * 4 }));
+  }
+
+  // How grim it is at a settlement, 0 to 1: an operation that has run on for days, or a big magnitude.
+  civGrim(c) {
+    const op = this.state[c.id].op;
+    if (!op) return 0;
+    const cl = (v) => Math.max(0, Math.min(1, v));
+    return Math.max(cl(((op.mag || 1) - 1.5) / 4), cl((this.now() - op.start - 1) / 3));
   }
 
   // Big news on the civilian station, from one of the hosts, called out whether or not you listen in.
@@ -887,6 +898,24 @@ export class CampSim {
     }
     if (s.buried > 0 && !own.some((o) => /memorial/.test(o[1]))) relayed.push(`A memorial at sundown for the ones we lost. ${name()} is reading the names.`);
 
+    // Late in an operation, or a bad one: no stalls selling and no chat, only the news, read like a bulletin.
+    const grim = this.civGrim(c);
+    if (grim > .3) {
+      const op = s.op, mag = Math.round(op.mag || 1);
+      const news = [
+        `This is a bulletin from the command post. The attack is still coming, magnitude ${mag}. Stay off the streets unless you are on a job.`,
+        'The stalls are shut until this is over. Nobody is selling, so please do not knock.',
+        'If you are on the wall, the clinic is taking the wounded at the back door. Everyone else, stay inside.',
+        `Latest from the wall: ${Math.round(s.guards)} guards still on it. The ${side()} side is taking the worst of it.`,
+        'The kitchen is feeding the wall crews first. Families, there will be soup at the church after dark.',
+        'We are keeping this station on as long as we can. Bulletins on the hour.',
+        'The gates stay shut. Nobody in and nobody out until the command post says so.',
+        `${op.folkLost + op.guardsLost} dead since this started. We will read the names when it is over.`,
+        'Runners, check in with the town hall between trips. They need to know who is still out.',
+      ];
+      if (Math.random() < .15 && !recent.slice(-4).some((n) => n.topic === 'weather')) return [{ who: h1, text: this.civWeather(), topic: 'weather' }];
+      return [{ who: Math.random() < .7 ? h1 : h2, text: fresh(news), topic: 'news' }];
+    }
     // Mostly the hosts. The weather is not read twice in a row.
     const r = Math.random(), lastWeather = recent.slice(-4).some((n) => n.topic === 'weather');
     if (r < .2 && !lastWeather) return [{ who: h1, text: this.civWeather(), topic: 'weather' }];

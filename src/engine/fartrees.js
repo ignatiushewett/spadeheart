@@ -84,7 +84,9 @@ export class FarTrees {
           const d = out(jx, jz);
           if (d < Math.max(d0, 3) || d >= d1 || !skirt.land(jx, jz)) continue;
           const clump = skirt.noise(jx / 160 + 9, jz / 160 - 4) + skirt.noise(jx / 47, jz / 47) * .35;
-          if (clump < .42 + h(jx, jz) * .2) continue;
+          // Thinner south of Arnhem, where the fields go on past the edge.
+          const open = Math.max(0, 1 - Math.hypot((jx - 2400) / 1000, (jz - 4250) / 850));
+          if (clump < .42 + h(jx, jz) * .2 + open * open * (3 - 2 * open) * .55) continue;
           const seed = Math.floor(h(jx * 3, jz * 5) * 1e4), size = 1 + seed % 3, base = STREET_Y - 1 + skirt.height(Math.round(jx), Math.round(jz));
           let w, ht, pic, leaf;
           if (seed % 5 < 2) {

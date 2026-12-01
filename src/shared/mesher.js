@@ -2,7 +2,7 @@
 // Vertex layout (8 bytes): x,y,z,normal | id,ao,sky,lift (bit 0 on a grass block's top edge: the shader raises it in the wind;
 // bit 1 on leaves meshed for distance, which hold still)
 import { CS, WX, WZ, STREET_Y, G } from './constants.js';
-import { FLAGS, F_GLASS, F_LEAF, F_CLOTH, F_FLAG, M, PANE } from './materials.js';
+import { FLAGS, F_GLASS, F_LEAF, F_CLOTH, F_FLAG, F_MOVER, M, PANE } from './materials.js';
 
 const P = CS + 2;
 const PP = P * P;
@@ -111,12 +111,17 @@ export function makeMesher(L) {
         const wx = ox + x, wz = oz + z;
         if (wx < 0 || wz < 0 || wx >= WX || wz >= WZ) continue;
         const i = wz * WX + wx;
-        if (!lot[i] || edge[i] !== 0) continue;
-        const top = height[i];
+        if (!lot[i]) continue;
+        // Every outside wall, not only the ones on the lot's edge: a tower stepped back above its lower floors has its upper walls well
+        // inside the lot, and with nothing behind them at this distance an empty frame there showed the sky straight through. So
+        // plugged wherever the wall is outside at that height (a neighbouring column lower than it), on the edge or not.
+        const top = height[i], wx0 = wx > 0 ? height[i - 1] : 0, wx1 = wx < WX - 1 ? height[i + 1] : 0;
+        const wz0 = wz > 0 ? height[i - WX] : 0, wz1 = wz < WZ - 1 ? height[i + WX] : 0;
+        const open = edge[i] === 0 ? 0 : Math.min(wx0, wx1, wz0, wz1);
         for (let y = -1; y <= CS; y++) {
-          const k = (x + 1) + (y + 1) * P + (z + 1) * PP;
+          const k = (x + 1) + (y + 1) * P + (z + 1) * PP, wy = oy + y;
           // The dark of the room behind, not a pane catching the sky: from far off a hole or an empty frame reads as a hole.
-          if (data[k] === 0 && oy + y < top && oy + y >= STREET_Y) data[k] = M.SHADOWED;
+          if (data[k] === 0 && wy < top && wy >= STREET_Y && wy >= open) data[k] = M.SHADOWED;
         }
       }
     }
@@ -155,6 +160,8 @@ export function makeMesher(L) {
               }
             } else {
               vis = nb === 0 || (nbG && !selfG) || (selfG && nbG && (PANE[nb] || nb) !== (PANE[id] || id));
+              // A door on the move hides nothing and is hidden by nothing: it is drawn somewhere else along its way.
+              if (!vis && nb !== id && ((FLAGS[nb] | FLAGS[id]) & F_MOVER)) vis = true;
               // Leaves and crops can be walked into, so with your head in one you are looking at everything round it from the inside:
               // the faces of the leaves next to it, the branch it grows off, the ground under a crop. Those are drawn, not culled.
               if (!vis && (FLAGS[nb] & F_LEAF) && !(TREE_LEAF[nb] && TREE_LEAF[id])) vis = true;
