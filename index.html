@@ -603,7 +603,8 @@ body.talking.reading-contract::before { height: 0; }
 #dialog-panel .panel-head { border-bottom: 0; padding: 12px 20px 2px; flex-wrap: wrap; }
 #dialog-panel .panel-body { padding: 4px 20px 14px; }
 #dlg-text { font-size: 18px; line-height: 1.5; margin: 0 0 12px; min-height: 3em; font-family: var(--talk); }
-#dlg-standing { color: var(--amber); font-size: 12px; font-family: var(--mono); }
+#dlg-standing { display: none; }
+#dlg-name, #dlg-role { font-family: var(--talk); }
 /* What you can say, the way Fallout lays it out: every line in one numbered column, the whole of what you would say, the way out last. */
 .dlg-opts { display: flex; flex-direction: column; align-items: stretch; gap: 1px; max-height: 36vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .dlg-opts button { text-align: left; padding: 5px 10px; min-height: 30px; font: 16px/1.35 var(--talk); border-left: 2px solid transparent; }
