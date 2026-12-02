@@ -114,7 +114,7 @@ export function planCamp(def, id, r, ground) {
     return true;
   };
   // Parts you can walk under or across say so; everything else is solid to the people who live here.
-  const OPEN = { hallchurch: 1, crops: 1, court: 1, graves: 1, bigtent: 1, cloister: 1, firepit: 1, table: 1, mechyard: 1, clinic: 1, bar: 1, lamp: 1, lights: 1, flag: 1, school: 1, range: 1, laundry: 1, garden: 1, kitchen: 1, nest: 1, well: 1 };
+  const OPEN = { canopy: 1, hallchurch: 1, crops: 1, court: 1, graves: 1, bigtent: 1, cloister: 1, firepit: 1, table: 1, mechyard: 1, clinic: 1, bar: 1, lamp: 1, lights: 1, flag: 1, school: 1, range: 1, laundry: 1, garden: 1, kitchen: 1, nest: 1, well: 1 };
   const add = (t, x0, z0, x1, z1, h, extra = {}) => {
     c.parts.push({ t, x0, z0, x1, z1, h, ...extra });
     reserve(x0, z0, x1, z1);
@@ -570,7 +570,11 @@ export function planCamp(def, id, r, ground) {
       sig('graves', 30, 20, 44, 56, 3, { n: 60 });
       break;
     case 'garvey':
-      sig('court', 38, 22, 26, -60, 6);
+      {
+        // The court, with a little firing range on its west half; the walls and posts on it are kept clear by anyone walking across.
+        const at = sig('court', 38, 22, 26, -60, 6, { range: true });
+        if (at) for (const [a, b] of courtRangeCells()) block(at.x + a, at.z + b, at.x + a, at.z + b);
+      }
       sig('smokers', 22, 7, -24, 46, 4);
       sig('tank', 9, 9, 50, 40, 18);
       break;
@@ -972,11 +976,45 @@ export function planCamp(def, id, r, ground) {
     }
   }
 
+  // A shelter on the square: a stretch of patched tarp on log posts along the side of the square across from the hall (or the church
+  // that serves as one), its open front to the fire, a step higher at the back. Somewhere to stand out of the rain and watch the square.
+  // No post stands in a lane.
+  const hallSide = (() => {
+    const h = c.hall || c.parts.find((q) => q.t === 'hallchurch');   // (Carver Yard's is the old church)
+    if (!h) return 'N';
+    const hx = (h.x0 + h.x1) / 2 - px, hz = (h.z0 + h.z1) / 2 - pz;
+    return Math.abs(hx) > Math.abs(hz) ? (hx < 0 ? 'W' : 'E') : (hz < 0 ? 'N' : 'S');
+  })();
+  {
+    let x0, x1, z0, z1;
+    const front = { W: 'W', E: 'E', N: 'N', S: 'S' }[hallSide];   // the tarp's open front faces back toward the hall, over the fire
+    if (hallSide === 'W') { x0 = px + PW - 8; x1 = px + PW - 2; z0 = pz - 12; z1 = pz + 14; }
+    else if (hallSide === 'E') { x0 = px - PW + 2; x1 = px - PW + 8; z0 = pz - 12; z1 = pz + 14; }
+    else if (hallSide === 'N') { x0 = px - 14; x1 = px + 14; z0 = pz + PD - 8; z1 = pz + PD - 2; }
+    else { x0 = px - 14; x1 = px + 14; z0 = pz - PD + 2; z1 = pz - PD + 8; }
+    const onLane = (x, z) => lanes.some((l) => x >= l.x0 - AV - 1 && x <= l.x1 + AV + 1 && z >= l.z0 - AV - 1 && z <= l.z1 + AV + 1);
+    const along = (a, b) => { const o = []; for (let k = a; k < b; k += 7) o.push(k); o.push(b); return o; };
+    const posts = [];
+    if (front === 'N' || front === 'S') { for (const x of along(x0, x1)) for (const z of [z0, z1]) if (!onLane(x, z)) posts.push([x, z]); }
+    else for (const z of along(z0, z1)) for (const x of [x0, x1]) if (!onLane(x, z)) posts.push([x, z]);
+    for (const [x, z] of posts) block(x, z, x, z);
+    add('canopy', x0, z0, x1, z1, 7, { posts, front, cols: def.tentCols || [M.CANVAS, M.TENT_W, M.CANVAS] });
+  }
+
   // The alarm post: out on the plaza where everyone can hear it. The first spot with nothing in the way and nobody's business on it.
   // Placed last, and with no dice, so it cannot move anything else in the camp.
   c.post = { x: px + .5, y: YB + 8.5, z: pz + .5 };
-  for (const [dx, dz] of [[18, 13], [21, 7], [-20, 8], [18, -8], [-18, -8], [12, 17], [-22, 12], [22, -3], [-22, -3]]) {
-    const x = px + dx, z = pz + dz;
+  // First choice: just out in front of the hall, by one end of it, where the people who run the place can get to it.
+  const byHall = [];
+  const hallAt = c.hall || c.parts.find((q) => q.t === 'hallchurch');
+  if (hallAt) {
+    const h = hallAt;
+    if (hallSide === 'W') byHall.push([h.x1 + 3, h.z0 + 3], [h.x1 + 3, h.z1 - 3]);
+    else if (hallSide === 'E') byHall.push([h.x0 - 3, h.z0 + 3], [h.x0 - 3, h.z1 - 3]);
+    else if (hallSide === 'N') byHall.push([h.x0 + 3, h.z1 + 3], [h.x1 - 3, h.z1 + 3]);
+    else byHall.push([h.x0 + 3, h.z0 - 3], [h.x1 - 3, h.z0 - 3]);
+  }
+  for (const [x, z] of [...byHall, ...[[18, 13], [21, 7], [-20, 8], [18, -8], [-18, -8], [12, 17], [-22, 12], [22, -3], [-22, -3]].map(([dx, dz]) => [px + dx, pz + dz])]) {
     let clear = inR(x - 1, z - 1) && inR(x + 1, z + 1);
     for (let b = z - 1; clear && b <= z + 1; b++) for (let a = x - 1; a <= x + 1; a++) {
       if (solid[(a - r.x0) + (b - r.z0) * W] || ground[b * WX + a] === G.WATER) clear = false;
@@ -1273,11 +1311,42 @@ export function stampCamp(c, ctx) {
   }
 }
 
+// A little firing range on one half of a basketball court: a plain concrete backstop along the long side with three target boards in
+// front of it, and well back from them a firing line of three makeshift sandbag nests, each a ring of bags open at the back, piled
+// one or two high where they happened to land. Cells relative to the court's corner (x0, z0).
+const COURT_RANGE = {
+  wall: [2, 18, 1],                          // x from, x to, z: the backstop, five high, sandbagged along its foot
+  targets: [[6, 4], [10, 4], [14, 4]],      // each a board on two legs: cream, a red middle
+  line: 17,                                  // z of the front of the nests: thirteen back from the boards
+};
+// One nest, round the shooter at (cx, line + .5): a curved front of three, the sides coming back two each, open behind.
+const rangeNest = (cx, L) => [[cx - 1, L], [cx, L], [cx + 1, L], [cx - 2, L + 1], [cx + 2, L + 1], [cx - 2, L + 2], [cx + 2, L + 2]];
+export const courtRangeCells = () => {
+  const R = COURT_RANGE, out = [];
+  for (const [x, z] of R.targets) out.push([x - 1, z], [x + 1, z]);
+  for (let x = R.wall[0]; x <= R.wall[1]; x++) out.push([x, R.wall[2]], [x, R.wall[2] + 1]);
+  for (const [x] of R.targets) out.push(...rangeNest(x, R.line));
+  return out;
+};
+
 function stampPart(p, c, box, put, car, letterAt) {
   const { x0, x1, z0, z1, h } = p;
   const w = x1 - x0 + 1;
   const cxm = (x0 + x1) >> 1, czm = (z0 + z1) >> 1;
   switch (p.t) {
+    case 'canopy': {
+      // The tarp: patches of the camp's canvas a few blocks across, a step higher at the back than over the front, a hem hanging
+      // along the open front, and a log post holding it up at each corner and along both edges.
+      const cols = p.cols, fr = p.front || 'N', deep = fr === 'N' || fr === 'S' ? z1 - z0 : x1 - x0;
+      const fromFront = (x, z) => (fr === 'N' ? z - z0 : fr === 'S' ? z1 - z : fr === 'W' ? x - x0 : x1 - x);
+      const roofAt = (x, z) => YB + 5 + (fromFront(x, z) > deep / 2 ? 1 : 0);
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        put(x, roofAt(x, z), z, cols[h2(Math.floor(x / 3) * 7 + 3, Math.floor(z / 3) * 11 + 5) % cols.length]);
+        if (fromFront(x, z) === 0 && (x + z) % 2 === 0) put(x, roofAt(x, z) - 1, z, cols[(h2(x, z) >> 3) % cols.length]);
+      }
+      for (const [x, z] of p.posts) for (let y = YB; y < roofAt(x, z); y++) put(x, y, z, M.LOG);
+      break;
+    }
     case 'flood': {
       // A pole off the side of the tower and a bank of lamps looking out.
       const cx = x0 + 1, cz = z0 + 1;
@@ -1554,6 +1623,11 @@ function stampPart(p, c, box, put, car, letterAt) {
         for (let d = 1; d <= depth; d++) for (let y = YB; y < YB + 4; y++) T(l, d, y, y === YB + 3 && d === depth ? S.post : S.wall);
       }
       for (let l = 1; l < lenL; l++) for (let y = YB; y < YB + 4; y++) T(l, depth, y, S.wall);
+      // A floor inside, not the bare ground: boards under most, steel in a container, concrete in a garage, gravel in a yard.
+      if (style !== 'clinic') {
+        const fl = { kiosk: M.WOOD_FLOOR, container: M.STEEL_D, garage: M.CONCRETE, yard: M.GRAVEL }[style] || M.PLANK;
+        for (let l = 0; l <= lenL; l++) for (let d = 0; d <= depth; d++) T(l, d, G0, fl);
+      }
       // The roof.
       const roofTo = depth;
       for (let l = 0; l <= lenL; l++) for (let d = 0; d <= roofTo; d++) T(l, d, YB + 4, l % 2 ? RA : RB);
@@ -1633,6 +1707,9 @@ function stampPart(p, c, box, put, car, letterAt) {
       // A way in for whoever keeps the stall: a narrow doorway toward the back of one side, a step in front of the stock, out into the
       // gap next door.
       { const l = (sd >> 2) % 2 ? 0 : lenL; for (let y = YB; y < YB + 3; y++) T(l, back - 1, y, 0); }
+      // A cot on the floor in front of the shelf at the back, at the far end from that doorway: where the stall keeper sleeps when the
+      // shutter is down. (stallBed works out the same place for the game.)
+      if (style !== 'clinic' && depth >= 4) { const b = stallBed(p, x0, z0, x1, z1); T(b.pl, depth - 2, YB, M.PILLOW); T(b.ml, depth - 2, YB, M.MATTRESS); T(b.fl, depth - 2, YB, M.MATTRESS); }
       break;
     }
     case 'goods': {
@@ -2161,6 +2238,26 @@ function stampPart(p, c, box, put, car, letterAt) {
         box(a + s, YB + 4, czm - 1, a + s, YB + 5, czm + 1, M.TENT_W);
         put(a + s * 2, YB + 4, czm, M.CAR_R);
       }
+      if (p.range) {
+        const R = COURT_RANGE;
+        // The backstop: one plain wall of poured concrete, five high, and a row of sandbags along its foot.
+        const wz = z0 + R.wall[2];
+        box(x0 + R.wall[0], YB, wz, x0 + R.wall[1], YB + 4, wz, M.CONCRETE_D);
+        box(x0 + R.wall[0], YB, wz + 1, x0 + R.wall[1], YB, wz + 1, M.SANDBAG);
+        // The targets: a board three blocks square on a pair of legs, cream with the middle painted red.
+        for (const [a, b] of R.targets) {
+          const tx = x0 + a, tz = z0 + b;
+          for (const lx of [tx - 1, tx + 1]) box(lx, YB, tz, lx, YB + 1, tz, M.WOOD_D);
+          box(tx - 1, YB + 2, tz, tx + 1, YB + 4, tz, M.AD_CREAM);
+          put(tx, YB + 3, tz, M.AD_RED);
+        }
+        // The nests: a ring of bags round each shooter, open at the back, a second bag on top here and there, never on the one in the
+        // middle of the front, which is where the gun rests.
+        for (const [tx] of R.targets) rangeNest(tx, R.line).forEach(([a, b], k) => {
+          put(x0 + a, YB, z0 + b, M.SANDBAG);
+          if (k !== 1 && h2(x0 + a, z0 + b + 31) % 3) put(x0 + a, YB + 1, z0 + b, M.SANDBAG);
+        });
+      }
       break;
     }
     case 'keep': {
@@ -2194,4 +2291,17 @@ function stampPart(p, c, box, put, car, letterAt) {
       break;
     }
   }
+}
+
+// The cot in a stall (see the stall in stampPart): pillow and mattress in front of the back shelf, at the end away from the keeper's
+// side door, and where a sleeper's feet go on it (lying back from there the way they face, head on the pillow).
+export function stallBed(p, x0, z0, x1, z1) {
+  const face = p.face || 'S', hz = face === 'E' || face === 'W', lenL = hz ? z1 - z0 : x1 - x0, depth = hz ? x1 - x0 : z1 - z0;
+  const door0 = ((h2(x0, z0) >> 2) % 2) !== 0;   // the side door at l = 0
+  // Three blocks long, pillow and two of mattress: a person lying down is taller than two.
+  const pl = door0 ? lenL - 1 : 1, ml = door0 ? lenL - 2 : 2, fl = door0 ? lenL - 3 : 3, d = depth - 2;
+  const at = (l, dd) => [hz ? (face === 'E' ? x1 - dd : x0 + dd) : x0 + l, hz ? z0 + l : (face === 'S' ? z1 - dd : z0 + dd)];
+  const [hx, hz2] = at(pl, d), [mx, mz] = at(ml, d), [fx, fz] = at(fl, d);
+  const ux = mx - hx, uz = mz - hz2;   // from the pillow toward the foot
+  return { pl, ml, fl, x: fx + .5 + ux * .45, z: fz + .5 + uz * .45, yaw: Math.atan2(ux, uz) };
 }

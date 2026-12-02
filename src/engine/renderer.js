@@ -75,7 +75,8 @@ export class Renderer {
     this.pWater = P(SH.WATER_VS, SH.WATER_FS, 'water');
     this.pSky = P(SH.FS_VS, SH.SKY_FS, 'sky');
     this.pActor = P(SH.ACTOR_VS, SH.ACTOR_FS, 'actor');
-    this.pActorShadow = P(SH.ACTOR_SHADOW_VS, SH.SHADOW_FS, 'actorShadow');
+    // The people's shadows are drawn by the same vertex shader that draws them, so they take the same pose (uDepthOnly).
+    this.pActorShadow = P(SH.ACTOR_VS, SH.SHADOW_FS, 'actorShadow');
     this.pCube = P(SH.CUBE_VS, SH.CUBE_FS, 'cube');
     this.pSprite = P(SH.SPRITE_VS, SH.SPRITE_FS, 'sprite');
     this.pBox = P(SH.BOX_VS, SH.BOX_FS, 'box');
@@ -669,8 +670,11 @@ export class Renderer {
         far.drawShadow(gl, this.tmpPlanes);
       }
       if (i === 0 && actors) {
-        this.pActorShadow.use();
-        gl.uniformMatrix4fv(this.pActorShadow.u.uMat, false, this.shadowMats[0]);
+        const pa = this.pActorShadow.use();
+        this.frameUniforms(pa, false);
+        gl.uniform1i(pa.u.uDepthOnly, 1);
+        gl.uniformMatrix4fv(pa.u.uShadowOverride, false, this.shadowMats[0]);
+        if (pa.u.uVariants && actors.variantTex) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, actors.variantTex); gl.uniform1i(pa.u.uVariants, 5); gl.activeTexture(gl.TEXTURE0); }
         actors.drawShadow(gl);
       }
     }

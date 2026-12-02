@@ -442,7 +442,14 @@ export class ActorRenderer {
     this.variantTex = buildVariantTexture(gl);
   }
 
-  reset() { this.near.n = 0; this.mid.n = 0; this.far.n = 0; this.dog.n = 0; }
+  reset() { this.near.n = 0; this.mid.n = 0; this.far.n = 0; this.dog.n = 0; this.shadowOnly = 0; }
+
+  // You, for your shadow only: the last of the near ones, left out when the people are drawn and put in when their shadows are.
+  pushShadowOnly(x, y, z, yaw, phase, state, variant, extra) {
+    if (this.near.n >= this.near.cap) return;
+    this.push(0, x, y, z, yaw, phase, state, variant, extra);
+    this.shadowOnly = 1;
+  }
 
   // A dog: the same instance layout as a person, its own mesh, and bit 22 of extra so the shader poses it as one.
   pushDog(x, y, z, yaw, phase, state, variant, extra = 0) {
@@ -487,9 +494,10 @@ export class ActorRenderer {
     gl.uniform1i(p.u.uVariants, 5);
     if (this.factions && p.u.uFactions) gl.uniform3fv(p.u.uFactions, this.factions);
     for (const m of [...this.lods, this.dog]) {
-      if (!m.n) continue;
+      const n = m === this.near ? m.n - (this.shadowOnly || 0) : m.n;
+      if (!n) continue;
       gl.bindVertexArray(m.vao);
-      gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, m.n);
+      gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, n);
       renderer.stats.draws++;
       renderer.stats.tris += m.n * m.count / 3;
     }

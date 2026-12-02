@@ -41,20 +41,17 @@ export function makeMesher(L) {
 
   let still = 0;   // set while meshing at distance: the leaves there are merged into big faces and must not sway apart
   let atRef = null; // the voxels of the chunk being meshed, for pinning cloth
-  // Cloth stays fixed wherever it touches something solid that is not cloth (a pole, a wall, the ground), moves half as much a block
-  // further out, and only fully where it hangs free: it never pulls away from what holds it up, and never folds sharply next to it.
-  // Returns the vertex bits: 2 held still, 4 held to half.
+  // Cloth stays fixed wherever it touches something solid that is not cloth (a pole, a wall, the ground), and moves freely elsewhere:
+  // it never pulls away from what holds it up. Only the eight blocks round a corner are looked at, which every chunk that shares that
+  // corner can see. (It used to ease cloth to half a block further out too, but that looked two blocks out, past the one block of
+  // padding a chunk has, so the two chunks either side of a border disagreed about the same corner and tore the cloth open along it.)
+  // Returns the vertex bits: 2 held still.
   const pinned = (px, py, pz) => {
-    let near = false;
-    for (let dz = -2; dz <= 1; dz++) for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 1; dx++) {
-      const qx = px + dx, qy = py + dy, qz = pz + dz;
-      if (qx < -1 || qy < -1 || qz < -1 || qx > CS || qy > CS || qz > CS) continue;   // past the padding round the chunk
-      const id = atRef(qx, qy, qz);
-      if (!id || (FLAGS[id] & F_CLOTH)) continue;
-      if (dx >= -1 && dx <= 0 && dy >= -1 && dy <= 0 && dz >= -1 && dz <= 0) return 2;
-      near = true;
+    for (let dz = -1; dz <= 0; dz++) for (let dy = -1; dy <= 0; dy++) for (let dx = -1; dx <= 0; dx++) {
+      const id = atRef(px + dx, py + dy, pz + dz);
+      if (id && !(FLAGS[id] & F_CLOTH)) return 2;
     }
-    return near ? 4 : 0;
+    return 0;
   };
   // dry: the face looks out into a pane of glass (a window sill, the frame round it), so no rain reaches it whatever is beyond.
   function quad(t, x, y, z, ax, du, dv, n, id, ao, sky, dry = 0) {

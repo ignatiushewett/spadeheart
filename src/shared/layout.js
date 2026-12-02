@@ -387,7 +387,7 @@ export function buildLayout(seed = 1609) {
     sheep: around(3200, 3720, 150, 104),       // Providence, out among the fields
     tompkins: around(4300, 1400, 70, 128),      // Dayton Exchange: the old cannery lots in south Dayton, one block back from the shore, against the avenue
     morning: around(2870, 945, 138, 92),      // Mercy, on the north side at the head of the valley
-    garvey: around(1740, 3350, 128, 96),      // Carver Yard: the old mill village in the valley below Esperance, where a new life starts
+    garvey: around(1855, 3360, 128, 96),      // Carver Yard: the old mill village in the valley below Esperance, where a new life starts (out east of the woods)
     tryon: around(560, 1150, 90, 124),         // St. Brigid's: the stone parish in the Westmoor tenements, on Albion's west side
   };
   // The walls stand a block further out than the plots above: the yard inside and the walkway get the room.

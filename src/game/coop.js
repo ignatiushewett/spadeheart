@@ -65,7 +65,7 @@ const jsonPacket = (m) => { const b = enc.encode(JSON.stringify(m)); const out =
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // Player weapons as the body model draws them (see NPC_WEAPON in actors.js).
-const BODY_WEAPON = { pistol: 1, revolver: 1, rifle: 2, rocket: 2, shotgun: 3, smg: 4, deer: 5, hunting: 5, lmg: 6, crowbar: 8, sledge: 8, axe: 11 };
+export const BODY_WEAPON = { pistol: 1, revolver: 1, rifle: 2, rocket: 2, shotgun: 3, smg: 4, deer: 5, hunting: 5, lmg: 6, crowbar: 8, sledge: 8, axe: 11 };
 const ITEM_ID = new Map(Object.entries(ITEMS).map(([k, v]) => [v, k]));
 const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const bodyVariant = (id) => WARDROBE.civ[0] + (hashId(id) % WARDROBE.civ[1]);

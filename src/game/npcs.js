@@ -790,7 +790,7 @@ export class NPCs {
     let best = null, bd = 1e12;
     for (let k = 0; k < 7; k++) {
       const v = c.vendors[Math.floor(rand() * c.vendors.length)];
-      if (v === n.stall || v.browse.every((p) => p.by)) continue;
+      if (v === n.stall || v.browse.every((p) => p.by) || (this.g.shutters && this.g.shutters.closedStall(c, v.x, v.z))) continue;
       const d = (v.x - ox) ** 2 + (v.z - oz) ** 2;
       if (d < bd) { bd = d; best = v; }
     }
@@ -815,7 +815,8 @@ export class NPCs {
 
   // Hanging around near a stall, for when there is no room at the counter itself.
   marketSpot(c) {
-    const v = c.vendors.length ? pickOf(c.vendors) : null;
+    const open = this.g.shutters ? c.vendors.filter((q) => !this.g.shutters.closedStall(c, q.x, q.z)) : c.vendors;
+    const v = open.length ? pickOf(open) : null;
     const p = v ? pickOf(v.browse) : c.spots.market;
     return { x: p.x + (rand() - .5) * 7, z: p.z + (rand() - .5) * 7, kind: 'market' };
   }
@@ -1036,6 +1037,16 @@ export class NPCs {
         return;
       }
       t.t -= dt;
+      // Wandered into a stall (in at the keeper's side door, or squeezed past the counter): back out in front of it, and off to something else.
+      if ((this.frameN + n.tick) % 20 === 0) for (const p of c.parts) {
+        if (p.t !== 'stall' || n.x <= p.x0 + .3 || n.x >= p.x1 + .7 || n.z <= p.z0 + .3 || n.z >= p.z1 + .7) continue;
+        const f = p.face || 'S';
+        if (f === 'S') n.z = p.z1 + 2.2; else if (f === 'N') n.z = p.z0 - 1.2; else if (f === 'E') n.x = p.x1 + 2.2; else n.x = p.x0 - 1.2;
+        n.path = null; t.t = 0;
+        break;
+      }
+      // Their stall has shut its shutter: nothing to look at, so they move on.
+      if ((t.kind === 'browse' || t.kind === 'shop') && n.stall && this.g.shutters && (this.frameN + n.tick) % 30 === 0 && this.g.shutters.closedStall(c, n.stall.x, n.stall.z)) t.t = 0;
       n.state = POSE[t.kind] ?? 0;
       if (n.speakT > 0) { n.speakT -= dt; if (n.state !== 5) n.state = 4; }
       // Stood waiting in a panic: arms going, head turning, never quite still.
@@ -4123,7 +4134,8 @@ export class NPCs {
         // In co-op, whichever player is nearest this gate, by their own papers and bail.
         const Q = g.coop ? g.coop.nearestPlayer(d.cx, d.cz) : P;
         const dist = Math.hypot(Q.x - d.cx, Q.z - d.cz);
-        const near = dist < 11 && Math.abs(Q.y - STREET_Y) < 5;
+        // It is slow to wind up, so the watch starts on it well before you get there.
+        const near = dist < 24 && Math.abs(Q.y - STREET_Y) < 5;
         // Anyone caught inside gets shown the way out. Nobody gets shown the way in without papers.
         const insideNow = Q.x > c.x0 && Q.x < c.x1 && Q.z > c.z0 && Q.z < c.z1;
         // Owe them bail and the gate stays shut to you until it is paid. Someone already inside is still let out.
@@ -4186,7 +4198,7 @@ export class NPCs {
           else g.ui.clearGateNote(gate);
         }
         // Screenshot mode: every gate opens to you as you come up to it, locked or not.
-        let want = gate.evac ? 1 : g.photoMode && near ? 1 : S.locked || shut ? 0 : gate.admitT > 0 ? 1 : near && lets ? 1 : (dist > 15 || !lets ? 0 : gate.target);
+        let want = gate.evac ? 1 : g.photoMode && near ? 1 : S.locked || shut ? 0 : gate.admitT > 0 ? 1 : near && lets ? 1 : (dist > 30 || !lets ? 0 : gate.target);
         // Shutting is instant. Opening waits until it is wanted for a moment, and never straight after it shut, so it does not crack
         // open a column and slam again every time the reasons flicker.
         if (want === 1 && gate.target !== 1 && !gate.evac) {
@@ -4667,6 +4679,8 @@ export class NPCs {
     }
     if (n.walk && !(n.busyT > 0) && !n.threat && !(n.aim > 0)) { this.walkSentryBeat(n, dt, dp); return; }
     if (n.kind === 'named' && n.part && n.part.id === 'reverend' && n.camp >= 0 && this.g.layout.camps[n.camp].spots.pulpit) { this.reverendStep(n, dt, dp); return; }
+    if (n.kind === 'vendor' && n.role === 'bar' && this.barkeep(n, dt, dp)) return;
+    if (n.kind === 'vendor' && n.role !== 'bar' && this.shutIn(n, dt)) return;
     if (n.kind === 'vendor' || n.kind === 'boss' || n.kind === 'clerk' || n.kind === 'named' || n.kind === 'sentry') {
       if (n.busyT > 0 || n.threat) {
         // There is a fight on. They keep their eyes on it, and only look elsewhere once it has moved on.
@@ -4679,6 +4693,50 @@ export class NPCs {
     if (n.kind === 'follower') { this.updateFollower(n, dt, dp); return; }
     if (n.kind === 'wanderer') { this.updateWanderer(n, dt, dp); return; }
     if (n.squad) this.updatePatrol(n, dt, dp);
+  }
+
+  // A stall keeper whose shutter is down is asleep on the cot behind it; once it goes up they are back at the counter.
+  shutIn(n, dt) {
+    const g = this.g, c = g.layout.camps[n.camp];
+    if (!c || !g.shutters) return false;
+    const home = n.shutHome || (n.shutHome = { x: n.x, z: n.z, yaw: n.baseYaw ?? n.yaw });
+    const st = g.shutters.closedStall(c, home.x, home.z);
+    if (st && !n.threat && !(n.busyT > 0)) {
+      n.x = st.bed.x; n.z = st.bed.z; n.y = STREET_Y + 1; n.yaw = st.bed.yaw; n.state = 7; n.closedShop = true;
+      return true;
+    }
+    if (n.closedShop) { n.closedShop = false; n.x = home.x; n.z = home.z; n.y = STREET_Y; n.yaw = home.yaw; n.state = 0; }
+    return false;
+  }
+
+  // Behind the bar: a little way along it now and then, to the bottles on the back wall or to wipe down the counter, or just stood
+  // there; each of the two keeps to their own end. Come up to the counter and they stop what they are doing and serve you.
+  barkeep(n, dt, dp) {
+    const g = this.g, P = g.player, bar = g.layout.camps[n.camp] && g.layout.camps[n.camp].bar;
+    if (!bar || n.busyT > 0 || n.threat || n.aim > 0 || n.inConvo || dp < 4.5) {
+      if (n.inConvo || dp < 4.5) n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
+      n.state = n.aim > 0 ? 3 : 0;
+      return !!bar;
+    }
+    const H = n.barHome || (n.barHome = { x: n.x, z: n.z, yaw: n.baseYaw ?? n.yaw });
+    const ax = bar.keep2.x - bar.keep.x, az = bar.keep2.z - bar.keep.z, al = Math.hypot(ax, az) || 1;
+    const B = n.bt || (n.bt = { t: 1 + rand() * 6, want: 0, act: 0 });
+    if ((B.t -= dt) <= 0) {
+      B.t = 4 + rand() * 9;
+      B.want = (rand() - .5) * 5;
+      const q = rand();
+      B.act = q < .4 ? 1 : q < .75 ? 2 : 0;   // the bottles behind, the counter in front, or nothing much
+    }
+    const tx = H.x + ax / al * B.want, tz = H.z + az / al * B.want, dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+    if (d > .08) {
+      const st = Math.min(d, 1.3 * dt);
+      n.x += dx / d * st; n.z += dz / d * st;
+      n.yaw = Math.atan2(dx, dz); n.phase += st * 2.1; n.state = .7;
+      return true;
+    }
+    n.yaw = B.act === 1 ? H.yaw + Math.PI : H.yaw;
+    n.state = B.act ? 6 : 0;
+    return true;
   }
 
   // Nine in the morning until five: the service.

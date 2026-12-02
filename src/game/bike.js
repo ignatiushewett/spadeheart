@@ -301,7 +301,10 @@ export class Bikes {
       if (go && !(go === this.ride)) {
         const n = g.npcs.makeRider('wanderer', go.x, go.z);
         n.title = s.evac ? 'Evacuee' : 'Citizen';
-        go.ai = { bias: 0, biasT: 0, lead: null, trail: [], gone: 0 };
+        // Off out of the gate it stands by and away up the country, a couple of hundred blocks, then on further the same way.
+        const gd = c.gates[Math.floor(go.slot / 2)] || c.gates[0], ox = gd.side === 'W' ? -1 : gd.side === 'E' ? 1 : 0, oz = gd.side === 'N' ? -1 : gd.side === 'S' ? 1 : 0, far = 170 + Math.random() * 120, lat = (Math.random() - .5) * 160;
+        go.ai = { bias: 0, biasT: 0, lead: null, trail: [], gone: 0, from: [go.x, go.z], goal: [gd.cx + ox * far + (gd.horiz ? lat : 0), gd.cz + oz * far + (gd.horiz ? 0 : lat)] };
+        go.yaw = Math.atan2(ox, -oz);
         go.npc = n; n.onBike = go;
         go.locked = false;
         (this.bikeOut || (this.bikeOut = {}))[`${c.id}:${go.slot}`] = g.time + 240;
@@ -863,7 +866,8 @@ export class Bikes {
           const cx = b.x + Math.sin(h) * d, cz = b.z - Math.cos(h) * d, x = Math.floor(cx), z = Math.floor(cz);
           if (x < 2 || z < 2 || x >= WX - 2 || z >= WZ - 2) { s -= 4; continue; }
           const gr = L.ground[z * WX + x];
-          s += gr === G.ROAD ? 2 : gr === G.WALK || gr === G.PLAZA ? .2 : -1.2;
+          // (Someone setting off from a settlement is happy on the dirt round it, not just the road.)
+          s += gr === G.ROAD ? 2 : gr === G.WALK || gr === G.PLAZA ? .2 : gr === G.WATER ? -6 : ai.goal ? -.25 : -1.2;
           // Anything standing in the road (a wreck, a bus, a barricade): the whole width of the bike has to clear it, and the
           // nearer it is the more it matters.
           const y = Math.floor(b.y), rxh = Math.cos(h), rzh = Math.sin(h);
@@ -873,11 +877,15 @@ export class Bikes {
           }
         }
         s -= Math.abs(a) * 1.1;
+        // Going somewhere: the way toward it counts for a lot, so they ride out and away instead of round in circles.
+        if (ai.goal) { const gx = ai.goal[0] - b.x, gz = ai.goal[1] - b.z, gl = Math.hypot(gx, gz) || 1; s += (Math.sin(h) * gx - Math.cos(h) * gz) / gl * 7; }
         s += a * ai.bias * .8;
         if (s > best) { best = s; ba = a; }
       }
       // Nowhere ahead worth riding: round, and back the way it came.
-      want = best < 0 ? b.yaw + Math.PI * .9 * (ai.bias || 1) : b.yaw + ba;
+      // Somewhere further on once they get there, the same way.
+      if (ai.goal && Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 25) { const dx = ai.goal[0] - ai.from[0], dz = ai.goal[1] - ai.from[1]; ai.from = ai.goal; ai.goal = [ai.goal[0] + dx + (Math.random() - .5) * 120, ai.goal[1] + dz + (Math.random() - .5) * 120]; }
+      want = best < 0 && !ai.goal ? b.yaw + Math.PI * .9 * (ai.bias || 1) : b.yaw + ba;
       const sharp = Math.abs(ba);
       ai.target = (n.kind === 'raider' ? 20 : 17.5) - sharp * 9;
       if (best < 0) ai.target = 4;

@@ -31,14 +31,14 @@ import { Bikes } from './game/bike.js';
 import { Director } from './game/director.js';
 import { LORE } from './game/camplore.js';
 import { damp } from './engine/math.js';
-import { Coop } from './game/coop.js';
+import { Coop, BODY_WEAPON } from './game/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
 const rand = Math.random;
 // The timeout keeps boot moving in a background tab, where animation frames stop.
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 120); });
 const DAY_SECONDS = 1500;
-const GARVEY_V = 5;        // which build of Carver Yard a save's edits belong to
+const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
 const CAMPS_V = 4;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes, St. Brigid's; 4: a deeper bar)
 const MAP_V = 4;           // where the settlements stand (2: B.S.R.C., St. Brigid's, Fort Vigil, Providence and the Docks moved; 3: and again, with Triage and Dayton Exchange; 4: Concord)
@@ -2432,6 +2432,8 @@ class Game {
     // Garvey was rebuilt. Damage inside its wall belongs to buildings that are gone, and nobody should wake up inside a new one.
     const rebuilt = s.garvey !== GARVEY_V, yard = this.layout.camps.find((k) => k.key === 'garvey');
     let edits = rebuilt ? this.world.dropEditsIn(s.edits, yard.x0 + 2, yard.z0 + 2, yard.x1 - 2, yard.z1 - 2) : s.edits;
+    // And it moved east (build 6): whatever was dug or built where it used to stand, or where it stands now, is gone with it.
+    if (rebuilt) edits = this.world.dropEditsIn(edits, 1600, 3240, yard.x1 + 12, yard.z1 + 12);
     // The mountain and Fort Vigil moved south. Anything dug or built out there in an older save was in ground that is not where it
     // was, so it goes, and so does any damage the fort had: it is a new wall.
     const moved = (s.west || 0) !== WEST_V || (s.mapV || 1) !== MAP_V, A = WEST_AREA;
@@ -2917,7 +2919,11 @@ class Game {
   loop(now) {
     this.schedule();
     // Keeps its own clock, so a limit that does not divide evenly into the screen's refresh still averages out right.
-    const cap = this.settings.fpsCap;
+    // Paused, or on a menu, it is held to sixty whatever the setting: with V-Sync off in the desktop app nothing else holds it, and a
+    // paused frame costs next to nothing, so it ran at thousands a second, flooding the card and making the menu stutter. (Loading
+    // keeps its pace: it does its work a frame at a time.)
+    const idle = this.state === 'menu' || (this.state === 'play' && !!this.ui.modal && !LIVE_MODALS.has(this.ui.modal) && !this.coop);
+    const cap = idle ? Math.min(this.settings.fpsCap || 60, 60) : this.settings.fpsCap;
     if (cap) {
       const gap = 1000 / cap;
       if (now < (this.nextFrameAt || 0) - 1) return;
@@ -3691,6 +3697,21 @@ class Game {
     this.horde.fillInstances(r.camPos, r.camForward, asp, cam.fov);
     if (this.state === 'play' || this.state === 'menu') { this.npcs.draw(); this.dogs.draw(this.actors); }
     if (this.coop && this.state === 'play') this.coop.draw();
+    // Your own shadow: your body, drawn only into the shadow map, posed the way a co-op partner sees you: walking in step with you,
+    // the gun you hold up and aimed where you aim it, swinging, crouched, sat, on the bike, or arms out in a fall.
+    if (this.state === 'play' && P.alive) {
+      const sp = Math.hypot(P.vx || 0, P.vz || 0), moving = sp > .6, it = P.weapon ? ITEMS[P.weapon] : null;
+      this.shadowPhase = ((this.shadowPhase || 0) + Math.min(9, sp) * dt * 2.1) % 6283;
+      const ready = !!it && it.type === 'gun' && (P.ads > .3 || P.fireCd > 0);
+      const aim = ready ? Math.max(0, Math.min(63, Math.round(((P.pitch || 0) + .8) / 1.2 * 63))) : 42;
+      const extra = (BODY_WEAPON[P.weapon] || 0) * 2 + aim * 32768 + (ready ? 2097152 : 0);
+      // Walking or running, the one gait (quicker the faster you go): the chase pose is the dead's, arms out and swinging.
+      const st = this.bikes.ride ? 5.5 : P.sitting ? 5 : P.swing > 0 ? 2 : !P.onGround && (P.vy || 0) < -7 ? 8 : moving ? .7 : 0;
+      // Crouched: the same figure, let down into the ground by the height you lose, so its shadow is as short as you are. (The kneeling
+      // pose read as a fall.)
+      const sink = P.sitting ? 1 : P.crouch && !this.bikes.ride ? 2.72 - 1.8 : 0;
+      this.actors.pushShadowOnly(P.x, P.y - sink, P.z, Math.PI - P.yaw, this.shadowPhase, st, 0, extra);
+    }
     this.actors.upload(gl);
 
     // Focus pulls to whatever is under the crosshair.

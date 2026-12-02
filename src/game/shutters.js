@@ -4,6 +4,7 @@
 // has been shot through keeps its holes, up or down.
 import { STREET_Y } from '../shared/constants.js';
 import { M, MOVING } from '../shared/materials.js';
+import { stallBed } from '../shared/camps.js';
 
 const YB = STREET_Y;
 const SPEED = .7;   // of the way down, a second
@@ -28,7 +29,7 @@ export class Shutters {
         const x = hz ? (face === 'E' ? p.x1 : p.x0) : p.x0 + l, z = hz ? p.z0 + l : (face === 'S' ? p.z1 : p.z0);
         cells.push([x, z]);
       }
-      list.push({ i, cells, down: 0, target: 0, holes: new Set(), cx: (p.x0 + p.x1) / 2, cz: (p.z0 + p.z1) / 2 });
+      list.push({ i, cells, down: 0, target: 0, holes: new Set(), cx: (p.x0 + p.x1) / 2, cz: (p.z0 + p.z1) / 2, p, bed: p.style !== 'clinic' ? stallBed(p, p.x0, p.z0, p.x1, p.z1) : null });
     });
     this.byCamp.set(c.id, list);
     return list;
@@ -42,6 +43,9 @@ export class Shutters {
     const t = g.tod, shut = .8 + r * .1, opens = .2 + h2(st.i, c.id) * .06;
     const night = t > shut || t < opens;
     if (night && r < .22) return true;
+    // Rain: a very few shut in a shower, a few more in a downpour.
+    const rain = g.weather ? g.weather.rain || 0 : 0;
+    if (rain > .08 && h2(st.i * 13 + 5, c.id + 3) < rain * .26) return true;
     const grim = g.campSim.civGrim ? g.campSim.civGrim(c) : 0;
     if (s.op && h2(st.i * 7, c.id) < .12 + grim * .85) return true;
     return !!s.locked && r < .5;
@@ -55,7 +59,14 @@ export class Shutters {
       if (Math.hypot(P.x - mx, P.z - mz) > Math.max(c.x1 - c.x0, c.z1 - c.z0) * .5 + 160) continue;
       for (const st of this.stallsOf(c)) {
         if (!W.isLoaded(st.cells[0][0], YB, st.cells[0][1])) continue;
-        st.target = this.wantDown(c, st) ? 1 : 0;
+        // Each stall keeps its own time: whatever the reason, it waits its own while before it goes up or down, so they never move
+        // together. The first time a stall is seen it is simply as it should be, with no show of them all shutting at once.
+        const want = this.wantDown(c, st) ? 1 : 0;
+        if (!st.init) { st.init = true; st.target = st.down = want; if (want) this.place(st, false); }
+        else if (want !== st.target) {
+          st.waitT = (st.waitT ?? 2 + h2(st.i * 5 + 1, c.id * 3 + Math.floor(g.day)) * 28) - dt;
+          if (st.waitT <= 0) { st.target = want; st.waitT = undefined; }
+        } else st.waitT = undefined;
         const before = st.down;
         if (before !== st.target) {
           // Rolling up: whatever was shot out of it stays shot out.
@@ -74,6 +85,15 @@ export class Shutters {
         }
       }
     }
+  }
+
+  // The stall a vendor stands in, if its shutter is all the way down: and its cot, for them to sleep on behind it.
+  closedStall(c, x, z) {
+    for (const st of this.stallsOf(c)) {
+      const p = st.p;
+      if (x >= p.x0 - .5 && x <= p.x1 + 1.5 && z >= p.z0 - .5 && z <= p.z1 + 1.5) return st.down === 1 && st.bed ? st : null;
+    }
+    return null;
   }
 
   // Which of its blocks are missing, as it stands fully down.

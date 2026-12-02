@@ -291,6 +291,7 @@ uniform float uGrassWave;   // 1 with grass moving in the wind (a setting), 0 fo
 uniform vec4 uMovers[48];
 uniform int uMoverN;
 out float vShift;   // how far a sliding block has been moved from where it was built
+out float vMoveUnder;   // 1 on the underside of a sliding block
 out vec3 vWorld;
 out vec3 vNormal;
 out float vAO;
@@ -300,6 +301,7 @@ flat out int vDry;   // looks out into a pane of glass: the rain never gets to i
 const vec3 NORMALS[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
 void main(){
   vec3 p=vec3(aPos.xyz)+uOrigin;
+  vMoveUnder=0.;
   // Leaves and standing crops move in the air: each corner on its own slow loop, worked out from where it is, so faces that share a
   // corner move together and nothing opens up between them. Harder in a wind.
   int flags=int(texelFetch(uPalette,ivec2(int(aInfo.x),0),0).a*255.+.5);
@@ -360,7 +362,9 @@ void main(){
   vSky=float(aInfo.z)/255.;
   // A sliding door or shutter: its corner shading and sky were baked where it was built, against the ground and the gatehouse, not
   // where it is now. Its sides are lit as open. Its underside keeps what it had: lit as open it glowed, brighter than any underside round it.
-  if(moved&&abs(rise)>.001&&vNormal.y>-.5) vAO=3.;
+  // Sliding: lit as open at the corners, and an underside gets its sky worked out where it is now, in the pixel shader.
+  vMoveUnder=moved&&abs(rise)>.001&&vNormal.y<-.5?1.:0.;
+  if(moved&&abs(rise)>.001) vAO=vMoveUnder>.5?1.5:3.;
   vId=int(aInfo.x);
   vDry=int(aInfo.w&8u);
   gl_Position=uViewProj*vec4(p,1.);
@@ -371,6 +375,7 @@ in float vShift;
 in vec3 vWorld;
 in vec3 vNormal;
 in float vAO;
+in float vMoveUnder;
 in float vSky;
 flat in int vId;
 flat in int vDry;
@@ -383,6 +388,22 @@ uniform sampler2D uBlood;
 uniform vec3 uBloodO;
 layout(location=0) out vec4 outCol;
 const float AO_CURVE[4]=float[4](.42,.62,.82,1.);
+// The sky light of a sliding block's underside where it is now, worked out the way the mesher works it out for every face when it is
+// built (how many of the columns round the cell under it are open to the sky at that height), from the rain map's column heights.
+// Built lying on the street, its own says it is shut in under the ground, and it glowed with every lamp's indoor light.
+float moverSky(vec3 wp){
+  if(uRainMapO.z<=0.) return .5;
+  float wy=wp.y-1.;
+  vec2 c=floor(wp.xz)+.5;
+  float open=0.;
+  for(int i=0;i<7;i++){
+    vec2 o=i==0?vec2(0.):i==1?vec2(-4.,0.):i==2?vec2(4.,0.):i==3?vec2(0.,-4.):i==4?vec2(0.,4.):i==5?vec2(-2.,-2.):vec2(2.,2.);
+    vec2 rm=(c+o-uRainMapO.xy)/uRainMapO.z;
+    float top=textureLod(uRainMap,rm,0.).r*255.+1.;
+    if(wy>=top) open+=i==0?2.:1.;
+  }
+  return open/8.;
+}
 // Is the air on this side of the face out under the sky? The rain map knows, near the camera. Further off, the face's own sky light will do.
 float underSky(vec3 p,float fallback){
   if(uRainMapO.z<=0.) return fallback;
@@ -446,6 +467,7 @@ float blowIn(vec3 p){
   return best;
 }
 void main(){
+  float skyE=vMoveUnder>.5?moverSky(vWorld):vSky;
   vec4 pal=texelFetch(uPalette,ivec2(vId,0),0);
   int flags=int(pal.a*255.+.5);
   vec3 col=pow(pal.rgb,vec3(2.2));
@@ -584,8 +606,8 @@ void main(){
   // Rain: walls darken where it runs, and the ground goes dark and glossy, puddled in its low spots.
   float wetUp=0.,wetSide=0.;
   float outside=0.;
-  if(uWet>.003&&vSky>.04&&vDry==0){
-    float fb=smoothstep(.25,.5,vSky);
+  if(uWet>.003&&skyE>.04&&vDry==0){
+    float fb=smoothstep(.25,.5,skyE);
     outside=underSky(vWorld+n*.5,fb);
     if(outside<.5&&abs(n.y)<.5) outside=wallOutside(vWorld,n,fb);
     else if(outside<.5&&n.y>.5) outside=blowIn(vWorld+n*.5);
@@ -642,7 +664,7 @@ void main(){
       }
     }
   }
-  vec3 c=shade(col,vWorld,n,vSky,ao,dist);
+  vec3 c=shade(col,vWorld,n,skyE,ao,dist);
   if(bloodGloss>0.){
     vec3 v=normalize(uCam-vWorld);
     float f=pow(1.-max(v.y,0.),3.);
@@ -1264,6 +1286,11 @@ void main(){
   // Never reflecting the ground: a wave tilted far enough to look under the horizon shows the horizon instead.
   r.y=max(r.y,.002);
   vec3 skyR=mix(uHorizon,uSkyCol,clamp(r.y*1.3,0.,1.));
+  // Far out the sea is still the sea: never all mirror at that low angle, and what it mirrors a shade duller than the sky itself,
+  // so it reads as a darker, bluer band under the horizon rather than more sky.
+  float far2=smoothstep(250.,1400.,dist);
+  f=min(f,mix(1.,.62,far2));
+  skyR*=mix(1.,.72,far2);
   // The sun's glitter: a tight point close in, spread into a softer path far off where the waves are too small to carry it.
   float sp=mix(320.,70.,farK);
   float sun=pow(max(dot(r,uSunDir),0.),sp)*mix(18.,5.,farK)+pow(max(dot(r,uSunDir),0.),40.)*.25;
@@ -1274,7 +1301,9 @@ void main(){
   float drift=vn(p*.05+uTime*vec2(.05,.022))*vn(p*.17-uTime*vec2(.03,.075));
   c+=(uSkyCol*.34+uHorizon*.1)*smoothstep(.2,.62,drift)*(.25+.75*smoothstep(.1,1.,h))*.11*nearWater;
   if(uWaterBeamN>0)c+=beamsOnWater(vWorld,r,h)*(.35+f*.65);
-  outCol=vec4(applyFog(c,vWorld),.93);
+  // And the haze over open water is a little thinner than over land, so the line where it meets the sky can be made out.
+  vec3 fc=applyFog(c,vWorld);
+  outCol=vec4(mix(fc,c,.5*far2),.93);
 }`;
 
 // --- Sky -----------------------------------------------------------------------------
@@ -1633,7 +1662,8 @@ void main(){
   vWorld=wp;
   // A touch inside the surface: right on it, floor() lands either side of a whole cell at random, and the pattern shimmers.
   vLocal=aPos-aNormal*.05; vLocalN=aNormal;
-  gl_Position=uViewProj*vec4(wp,1.);
+  // Into the shadow map, posed exactly as drawn: walking, crouched, aiming, whatever they are doing, so the shadow does it too.
+  gl_Position=(uDepthOnly==1?uShadowOverride:uViewProj)*vec4(wp,1.);
   if(hide) gl_Position=vec4(2.,2.,2.,1.);
 }`;
 
