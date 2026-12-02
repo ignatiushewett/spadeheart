@@ -1481,6 +1481,27 @@ class Game {
     if (built > 30) this.collapseDust(list, built);
   }
 
+  // A collapse the host saw, played out for a guest: the blocks falling (a sample of them), the leaning, the noise, the shake and the dust.
+  // Nothing in the world changes here: the host's edits do that.
+  playCollapse(list, count, big) {
+    if (!list.length) return;
+    let sx = 0, sy = 0, sz = 0, y0 = 1e9;
+    for (let k = 1; k < list.length; k += 4) if (list[k] < y0) y0 = list[k];
+    const la = rand() * 6.283, tilt = .1 + rand() * .12;
+    this.collapseLean = { x: Math.cos(la), z: Math.sin(la), t: tilt, y0 };
+    for (let k = 0; k < list.length; k += 4) {
+      sx += list[k]; sy += list[k + 1]; sz += list[k + 2];
+      const v = tilt * 3 * Math.sqrt(Math.max(0, list[k + 1] - y0));
+      this.particles.falling(list[k], list[k + 1], list[k + 2], list[k + 3], rand() * .4, Math.cos(la) * v + (rand() - .5) * 1.3, Math.sin(la) * v + (rand() - .5) * 1.3);
+    }
+    const m = list.length / 4;
+    sx /= m; sy /= m; sz /= m;
+    this.audio.collapse(sx, sy, sz, Math.min(1, count / 1500));
+    const dist = Math.hypot(this.player.x - sx, this.player.z - sz);
+    this.player.shake = Math.min(1.4, this.player.shake + Math.min(1, count / 800) * 60 / (dist + 20));
+    if (count > 30) { const was = this.heapFor; this.heapFor = big ? {} : null; try { this.collapseDust(list, count); } finally { this.heapFor = was; } }
+  }
+
   // A collapse throws up a cloud: a wall of dust rolling out over the ground from where it came down, and then a haze that hangs over
   // the wreck for a while after. A whole building smokes for a minute and a half; anything smaller for half a minute.
   collapseDust(list, count) {

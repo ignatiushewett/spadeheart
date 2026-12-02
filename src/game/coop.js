@@ -63,6 +63,7 @@ const INST = 22, SNAP_HEAD = 14, PER_PACKET = Math.floor((1200 - SNAP_HEAD) / IN
 const enc = new TextEncoder(), dec = new TextDecoder();
 const jsonPacket = (m) => { const b = enc.encode(JSON.stringify(m)); const out = new Uint8Array(b.length + 1); out[0] = P_JSON; out.set(b, 1); return out; };
 const r2 = (v) => Math.round(v * 100) / 100;
+const EDIT_CHUNK = 24000;   // numbers to a message of edits (four to a block): well under a megabyte
 
 // Player weapons as the body model draws them (see NPC_WEAPON in actors.js).
 export const BODY_WEAPON = { pistol: 1, revolver: 1, rifle: 2, rocket: 2, shotgun: 3, smg: 4, deer: 5, hunting: 5, lmg: 6, crowbar: 8, sledge: 8, axe: 11 };
@@ -557,6 +558,20 @@ export class Coop {
       }
       return out;
     });
+    // Something coming down: the guests near it get the fall itself (a sample of the blocks, how many there were, and whether it was a
+    // whole building), and play it out themselves. What is left standing still comes to them as edits.
+    const onCol = G.onCollapse;
+    this.hook(G, 'onCollapse', function (list) {
+      const big = !!this.heapFor, out = onCol.call(this, list), n = list.length / 4;
+      if (n > 8) {
+        const step = Math.max(1, Math.floor(n / 4000)), l = [];
+        for (let k = 0; k < list.length; k += 4 * step) l.push(list[k], list[k + 1], list[k + 2], list[k + 3]);
+        for (const p of g.peers.values()) {
+          if (p.welcomed && p.pose && p.player !== G.player && Math.hypot(p.pose.x - l[0], p.pose.z - l[2]) < 400) g.send(p.id, { t: 'col', l, n, big });
+        }
+      }
+      return out;
+    });
     // What a guest would see and hear of the fight round them.
     const rec = (k, args, n) => {
       if (this.fxOut.length > 900 || (this.quiet && (k === 'k' || k === 't'))) return;
@@ -921,6 +936,7 @@ export class Coop {
     }
     if (!this.inGame) return;
     if (m.t === 'e') this.applyEdits(m.e);
+    else if (m.t === 'col' && Array.isArray(m.l)) g.playCollapse(m.l, +m.n || m.l.length / 4, !!m.big);
     else if (m.t === 'fx') this.playFx(m.l);
     else if (m.t === 'w') this.worldState(m);
     else if (m.t === 'hurt') { if (g.player.alive) { this.nextBy = m.by ? String(m.by).slice(0, 30) : null; g.player.damage(m.d, m.x ?? null, m.z ?? null, m.k || 'bite'); } }
@@ -1458,7 +1474,9 @@ export class Coop {
     if ((this.snapT -= dt) <= 0) {
       this.snapT = 1 / SNAP_HZ;
       for (const p of this.peers.values()) if (p.welcomed && p.pose) this.sendSnapshot(p);
-      if (this.editsOut.length) { this.sendAll({ t: 'e', e: this.editsOut }); this.editsOut = []; }
+      // In pieces: a building coming down is tens of thousands of blocks, more than one message may carry (the relay and Steam both
+      // refuse anything over a megabyte), and all of it was lost; the guests saw it standing, or half of it.
+      if (this.editsOut.length) { const E = this.editsOut; for (let i = 0; i < E.length; i += EDIT_CHUNK) this.sendAll({ t: 'e', e: E.slice(i, i + EDIT_CHUNK) }); this.editsOut = []; }
       if (this.fxOut.length) {
         for (const p of this.peers.values()) {
           if (!p.welcomed) continue;
@@ -1660,7 +1678,7 @@ export class Coop {
     const g = this.g, P = g.player, H = g.horde;
     // Sent at once, as they happen.
     if (this.shots.length) { this.sendHost({ t: 'fire', w: this.shotW, o: this.shotO, r: this.shots }); this.shots = []; }
-    if (this.outEdits.length) { this.sendHost({ t: 'edits', e: this.outEdits }); this.outEdits = []; }
+    if (this.outEdits.length) { const E = this.outEdits; for (let i = 0; i < E.length; i += EDIT_CHUNK) this.sendHost({ t: 'edits', e: E.slice(i, i + EDIT_CHUNK) }); this.outEdits = []; }
     if ((this.poseT -= dt) <= 0) { this.poseT = 1 / POSE_HZ; this.net.send(this.hostId, this.writePose(this.poseOf(P)), false); }
     // The character, for the host to keep: in the save, and for the people of the city to deal with.
     if (!this.talkingRemote && (this.charT -= dt) <= 0) this.sendChar();
