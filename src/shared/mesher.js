@@ -171,15 +171,24 @@ export function makeMesher(L) {
             }
             if (vis) {
               const sx = x + nx, sy = y + ny, sz = z + nz;
+              // The underside of a door or shutter on the move is lit as it will be once it is all the way up: from the layer at the top of
+              // its column, where its underside comes to rest, with the moving door itself not in the way. Shut in the gateway while it
+              // moves, it would otherwise be lit as if pressed to the street (no sky, dark corners) and the lamps' indoor light took it.
+              let sl = sy;
+              const mover = ny < 0 && (FLAGS[id] & F_MOVER);
+              if (mover) { let t = y; while (t + 1 <= CS && at(x, t + 1, z) === id) t++; sl = t; }
               // AO from the 8 neighbours around the face.
-              const s = (du, dv) => solidAO(sx + ux * du + vx * dv, sy + uy * du + vy * dv, sz + uz * du + vz * dv) ? 1 : 0;
+              const s = (du, dv) => {
+                const q = at(sx + ux * du + vx * dv, sl + uy * du + vy * dv, sz + uz * du + vz * dv);
+                return q !== 0 && !(FLAGS[q] & F_GLASS) && !(mover && (FLAGS[q] & F_MOVER)) ? 1 : 0;
+              };
               const c0 = s(-1, 0), c1 = s(1, 0), c2 = s(0, -1), c3 = s(0, 1);
               const ao = (e1, e2, cn) => (e1 && e2) ? 0 : 3 - (e1 + e2 + cn);
               const a0 = ao(c0, c2, s(-1, -1)), a1 = ao(c1, c2, s(1, -1)), a2 = ao(c1, c3, s(1, 1)), a3 = ao(c0, c3, s(-1, 1));
               // Sky term: fraction of nearby columns that are open above this face. The side of grass beside a path is lit as its top
               // is: the strip of it that shows when the wind lifts it is above the ground beside it, not down in it.
               const lip = !lod && ny === 0 && WAVE[id];
-              const wy = oy + sy + (lip ? 1 : 0);
+              const wy = oy + sl + (lip ? 1 : 0);
               let open = 0;
               if (wy >= topAt(ox, oz, sx, sz)) open += 2;
               if (wy >= topAt(ox, oz, sx - 4, sz)) open++;

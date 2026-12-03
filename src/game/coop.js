@@ -7,7 +7,7 @@
 // None of this runs unless a co-op game is going: the main game and the sandbox never set game.coop, and every hook into them checks it.
 import { CW, CD, WY, WX, WZ, STREET_Y } from '../shared/constants.js';
 import { ITEMS, START_CAMP, CAMP_START } from './items.js';
-import { WARDROBE, HUMAN_VARIANT_START } from '../engine/actors.js';
+import { WARDROBE, HUMAN_VARIANT_START, lookVariant, LOOK_ARMOR, LOOK_HEAD } from '../engine/actors.js';
 import { CREW_GUN_NAMES } from './npcs.js';
 import { Player } from './player.js';
 import { setUiRoot } from './ui.js';
@@ -59,17 +59,17 @@ const COL = CW * CD;
 
 // Packets: the first byte says what follows.
 const P_JSON = 1, P_SNAP = 2, P_POSE = 3;
-const INST = 22, SNAP_HEAD = 14, PER_PACKET = Math.floor((1200 - SNAP_HEAD) / INST);
+const INST = 24, SNAP_HEAD = 14, PER_PACKET = Math.floor((1200 - SNAP_HEAD) / INST);
 const enc = new TextEncoder(), dec = new TextDecoder();
 const jsonPacket = (m) => { const b = enc.encode(JSON.stringify(m)); const out = new Uint8Array(b.length + 1); out[0] = P_JSON; out.set(b, 1); return out; };
 const r2 = (v) => Math.round(v * 100) / 100;
 const EDIT_CHUNK = 24000;   // numbers to a message of edits (four to a block): well under a megabyte
 
 // Player weapons as the body model draws them (see NPC_WEAPON in actors.js).
-export const BODY_WEAPON = { pistol: 1, revolver: 1, rifle: 2, rocket: 2, shotgun: 3, smg: 4, deer: 5, hunting: 5, lmg: 6, crowbar: 8, sledge: 8, axe: 11 };
+export const BODY_WEAPON = { pistol: 1, revolver: 1, rifle: 2, rocket: 2, shotgun: 3, smg: 4, deer: 5, hunting: 5, lmg: 6, crowbar: 13, sledge: 14, axe: 11 };
 const ITEM_ID = new Map(Object.entries(ITEMS).map(([k, v]) => [v, k]));
 const hashId = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-const bodyVariant = (id) => WARDROBE.civ[0] + (hashId(id) % WARDROBE.civ[1]);
+export const bodyVariant = (id) => WARDROBE.civ[0] + (hashId(id) % WARDROBE.civ[1]);
 const wrapPi = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
 // Collects what the host's own drawing code would put on screen, round one point, so the same code that draws the city for the host
@@ -748,7 +748,7 @@ export class Coop {
       P.swing = it.rate * .58;
       P.swingDur = it.rate * .58;
       G.audio.simple('swing');
-      const o = P.eyePos(), f = P.forward();
+      const [o, f] = P.aim();
       c.sendHost({ t: 'melee', w: ITEM_ID.get(it) || P.weapon, o: o.map(r2), f: f.map((v) => Math.round(v * 1000) / 1000) });
     });
     // A grenade or a rocket going off: the host blows the hole, and the blast comes back as sights and sounds.
@@ -1121,7 +1121,8 @@ export class Coop {
   talk() {
     const P = this.g.player;
     this.sendChar();
-    this.sendHost({ t: 'talk', o: P.eyePos().map(r2), f: P.forward().map((v) => Math.round(v * 1000) / 1000) });
+    const [o, f] = P.aim();
+    this.sendHost({ t: 'talk', o: o.map(r2), f: f.map((v) => Math.round(v * 1000) / 1000) });
   }
 
   sendChar() {
@@ -1227,6 +1228,7 @@ export class Coop {
     const g = this.g, ui = this.hostUI || g.ui;
     g.campSim.logNews({ kind: 'crew', who: 'You', mine: true, text });
     ui.radio(name, text, 'Private Frequency', 'sent');
+    if (g.thirdPerson && g.selfAnchor) g.ui.floatSay(g.selfAnchor, text, 4.5);
   }
 
   // Another player's words: a call on the group's frequency, and over their head for anyone near enough to hear.
@@ -1360,35 +1362,42 @@ export class Coop {
   poseOf(P) {
     const it = P.weapon ? ITEMS[P.weapon] : null, moving = Math.hypot(P.vx, P.vz) > .6;
     const ready = !!it && it.type === 'gun' && (P.ads > .3 || P.fireCd > 0);
-    return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, alive: P.alive, moving, crouch: !!P.crouch, sit: !!P.sitting && P.alive, ready, swing: P.swing > 0, w: BODY_WEAPON[P.weapon] || 0, hp: Math.max(0, Math.round(P.health)) };
+    return { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, alive: P.alive, moving, crouch: !!P.crouch, sit: !!P.sitting && P.alive, ready, swing: P.swing > 0 && P.swingDur ? Math.max(.01, 1 - P.swing / P.swingDur) : 0, w: BODY_WEAPON[P.weapon] || 0, hp: Math.max(0, Math.round(P.health)), look: P.lookOf(0) };
   }
 
   writePose(q) {
-    const b = new Uint8Array(24), v = new DataView(b.buffer);
+    const b = new Uint8Array(27), v = new DataView(b.buffer), L = q.look || {};
     b[0] = P_POSE;
     v.setFloat32(1, q.x, true); v.setFloat32(5, q.y, true); v.setFloat32(9, q.z, true); v.setFloat32(13, q.yaw, true); v.setFloat32(17, q.pitch, true);
     b[21] = (q.alive ? 1 : 0) | (q.moving ? 2 : 0) | (q.crouch ? 4 : 0) | (q.ready ? 8 : 0) | (q.swing ? 16 : 0) | (q.sit ? 32 : 0);
     b[22] = q.w; b[23] = Math.min(255, q.hp);
+    b[24] = Math.round(Math.min(1, q.swing || 0) * 255);
+    b[25] = (L.camp || 0) | (Math.max(0, LOOK_ARMOR.indexOf(L.armor || null)) << 4) | (Math.max(0, LOOK_HEAD.indexOf(L.head || null)) << 6);
+    b[26] = (L.pack ? 1 : 0) | (((L.skin ?? -1) + 1) << 1);
     return b;
   }
 
   readPose(b) {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength), f = b[21];
-    return { x: v.getFloat32(1, true), y: v.getFloat32(5, true), z: v.getFloat32(9, true), yaw: v.getFloat32(13, true), pitch: v.getFloat32(17, true), alive: !!(f & 1), moving: !!(f & 2), crouch: !!(f & 4), sit: !!(f & 32), ready: !!(f & 8), swing: !!(f & 16), w: b[22], hp: b[23], t: performance.now() };
+    return { x: v.getFloat32(1, true), y: v.getFloat32(5, true), z: v.getFloat32(9, true), yaw: v.getFloat32(13, true), pitch: v.getFloat32(17, true), alive: !!(f & 1), moving: !!(f & 2), crouch: !!(f & 4), sit: !!(f & 32), ready: !!(f & 8), swing: b.length > 24 ? b[24] / 255 : (f & 16 ? .5 : 0), w: b[22], hp: b[23], t: performance.now(),
+      look: b.length > 26 ? { camp: b[25] & 15, armor: LOOK_ARMOR[(b[25] >> 4) & 3], head: LOOK_HEAD[(b[25] >> 6) & 3], pack: !!(b[26] & 1), skin: (b[26] >> 1) - 1 } : null };
   }
 
   // A player's body, as the people of the city are drawn. Facing: a player's yaw points along (sin, -cos), a body's along (sin, cos).
   pushBody(A, id, d, q) {
-    const st = !q.alive ? 10 + Math.min(60, this.g.time - (d.downAt ?? this.g.time)) : q.sit ? 5 : q.moving ? .7 : 0;
+    let st = !q.alive ? 10 + Math.min(60, this.g.time - (d.downAt ?? this.g.time)) : q.sit ? 5 : q.moving ? .7 : 0;
+    // A blow with something in the hand, as the people of the city swing one.
+    if (q.alive && !q.sit && q.swing > 0 && q.w >= 8) st = 9 + (.06 + q.swing * .94) * .99;
     // Sat down: drawn the way the people of the city sit, on the seat rather than stood on top of it. (A seated player is up on the
     // block; a seated body has its feet at the foot of it.)
     const y = q.sit && q.alive ? d.y - 1 : d.y;
     const aim = q.ready ? Math.max(0, Math.min(63, Math.round((q.pitch + .8) / 1.2 * 63))) : 42;
-    const extra = q.w * 2 + aim * 32768 + (q.ready ? 2097152 : 0) + Math.min(7, Math.round((d.wet || 0) * 8)) * 4096;
-    if (A.add) A.push(0, d.x, y, d.z, Math.PI - d.yaw, d.phase, st, bodyVariant(id), extra);
+    const L = q.look, look = L ? lookVariant(bodyVariant(id), L.camp, L.armor, L.head, L.pack, L.skin ?? -1) : bodyVariant(id);
+    const extra = q.w * 2 + aim * 32768 + (q.ready ? 2097152 : 0) + Math.min(7, Math.round((d.wet || 0) * 8)) * 4096 + (L ? L.camp : 0) * 64;
+    if (A.add) A.push(0, d.x, y, d.z, Math.PI - d.yaw, d.phase, st, look, extra);
     else {
       const cam = this.g.renderer.camPos, dx = d.x - cam[0], dz = d.z - cam[2];
-      A.push(dx * dx + dz * dz < 50 * 50 ? 0 : 1, d.x, y, d.z, Math.PI - d.yaw, d.phase, st, bodyVariant(id), extra);
+      A.push(dx * dx + dz * dz < 50 * 50 ? 0 : 1, d.x, y, d.z, Math.PI - d.yaw, d.phase, st, look, extra);
     }
   }
 
@@ -1543,8 +1552,8 @@ export class Coop {
         b[o + 7] = d[k + 8];
         v.setFloat32(o + 8, d[k + 4], true);
         v.setFloat32(o + 12, d[k + 5], true);
-        v.setUint16(o + 16, d[k + 6], true);
-        v.setFloat32(o + 18, d[k + 7], true);
+        v.setUint32(o + 16, d[k + 6], true);
+        v.setFloat32(o + 20, d[k + 7], true);
       }
       this.net.send(peer.id, b, false);
     }
@@ -1566,7 +1575,7 @@ export class Coop {
         const o = SNAP_HEAD + j * INST;
         list.push({
           x: ox + w.getInt16(o, true) / 32, y: w.getInt16(o + 2, true) / 32, z: oz + w.getInt16(o + 4, true) / 32, yaw: p[o + 6] / 256 * 6.283185,
-          kind: p[o + 7], phase: w.getFloat32(o + 8, true), state: w.getFloat32(o + 12, true), variant: w.getUint16(o + 16, true), extra: w.getFloat32(o + 18, true),
+          kind: p[o + 7], phase: w.getFloat32(o + 8, true), state: w.getFloat32(o + 12, true), variant: w.getUint32(o + 16, true), extra: w.getFloat32(o + 20, true),
         });
       }
     }
@@ -1986,7 +1995,7 @@ export class Coop {
 
   // Another player in front of you and near enough to read: their name, the way the city's people are shown, with nothing to press.
   playerInView(P) {
-    const o = P.eyePos(), f = P.forward(), a = f[0] * f[0] + f[2] * f[2];
+    const [o, f] = P.aim(), a = f[0] * f[0] + f[2] * f[2];
     if (a < 1e-5) return null;
     const hit = this.g.world.raycast(o[0], o[1], o[2], f[0], f[1], f[2], 4.6);
     let best = null, bt = hit ? hit.dist : 4.6;

@@ -1001,7 +1001,9 @@ export class Bikes {
       };
       const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
       const SKIN = hex((SKIN_TONES[P.skin] || SKIN_TONES[1])[0]);
-      const SLEEVE = [.22, .21, .18], CUFF = [.15, .14, .12], GLOVE = [.12, .1, .08], JEANS = [.22, .25, .32], BOOT = [.17, .12, .09];
+      // In what your body has on, when it is known.
+      const bc = P.bodyCols, c01 = (c, k = 1) => [c[0] / 255 * k, c[1] / 255 * k, c[2] / 255 * k];
+      const SLEEVE = bc ? c01(bc.shirt) : [.22, .21, .18], CUFF = bc ? c01(bc.shirt, .72) : [.15, .14, .12], GLOVE = [.12, .1, .08], JEANS = bc ? c01(bc.pants) : [.22, .25, .32], BOOT = bc ? c01(bc.shoes) : [.17, .12, .09];
       const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
       const off = (p, s, u, f) => [p[0] + rx * s + fx * f, p[1] + u, p[2] + rz * s + fz * f];
       for (const side of [-1, 1]) {

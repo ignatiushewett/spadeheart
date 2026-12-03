@@ -5,11 +5,18 @@ import { makeRng } from '../shared/rng.js';
 const STRIDE = 8; // floats per instance
 export const SLOT = { SKIN: 0, SHIRT: 1, SHIRT2: 2, PANTS: 3, SHOES: 4, HAIR: 5, HAT: 6, VEST: 7, EYE: 8, MOUTH: 9, GUN: 10, WOOD: 11, BLADE: 12, MIL: 13, PACK: 14, BAND: 15 };
 export const HUMAN_VARIANT_START = 192;
+// Rows past the fixed ones, dressed while the game runs: a player's own clothes with whatever they have on over them. An instance asks
+// for one by its look, packed into the variant above the row (see lookVariant), and is given the row dressed that way.
+const DRESS_ROW0 = 336, DRESS_ROWS = 16;
+export const LOOK_ARMOR = [null, 'jacket', 'riot', 'tactical'], LOOK_HEAD = [null, 'helmet', 'cap'];
+// A player's look as a variant: their own row underneath, then the settlement whose colours they wear (its index + 1, or 0), armour, headgear
+// and a pack. Plain numbers, so it goes over the network as it is.
+export const lookVariant = (base, camp, armor, head, pack, skin = -1) => base + 512 * (1 + (camp & 15) + 16 * Math.max(0, LOOK_ARMOR.indexOf(armor)) + 64 * Math.max(0, LOOK_HEAD.indexOf(head)) + (pack ? 256 : 0) + 512 * (skin >= 0 && skin < 7 ? skin + 1 : 0));
 // heavy, medium and light are armour for the watch, by how far out they work: the pair in front of each gate, the patrols, and the
 // people on the gates and walls. Only how they look: what armour actually does is the same for all of them.
 export const WARDROBE = { civ: [192, 16], mil: [208, 16], scrap: [224, 8], raider: [232, 8], med: [240, 16], heavy: [256, 16], medium: [272, 16], light: [288, 16], grease: [304, 8], clergy: [312, 4], qz: [316, 8], L_reyes: [324, 1], L_wen: [325, 1], L_okafor: [326, 1], L_whitaker: [327, 1], L_halloran: [328, 1], L_rat: [329, 1], L_brandt: [330, 1], L_loretta: [331, 1], L_finch: [332, 1] };
 // Carried weapons, drawn from the actor mesh. The id travels in the instance data.
-export const NPC_WEAPON = { pistol: 1, rifle: 2, shotgun: 3, smg: 4, sniper: 5, lmg: 6, crossbow: 7, bat: 8, machete: 9, katana: 10, axe: 11, spear: 12 };
+export const NPC_WEAPON = { pistol: 1, rifle: 2, shotgun: 3, smg: 4, sniper: 5, lmg: 6, crossbow: 7, bat: 8, machete: 9, katana: 10, axe: 11, spear: 12, crowbar: 13, sledge: 14 };
 const SCALE = .1;
 
 function buildMesh(gl, build, instanceCap) {
@@ -126,8 +133,11 @@ const weaponParts = (box) => {
   g(W.bat, .9, -1, .1, 8, 1, Wd); g(W.bat, .6, 8, .2, 12.6, .85, Wd);
   g(W.machete, .16, .5, -.1, 10.2, 1.2, Bl); g(W.machete, .5, 10.2, .2, 12.8, .9, Wd);
   g(W.katana, .16, -2.5, .2, 9.6, .8, Bl); g(W.katana, .8, 9.6, -.1, 10, 1.1); g(W.katana, .46, 10, .25, 13, .75);
-  g(W.axe, .46, 0, .3, 13, .8, Wd); g(W.axe, .22, -.2, .8, 2.4, 3.2, Bl); g(W.axe, .3, .3, -.5, 1.9, .3, Bl);
+  g(W.axe, .46, -.6, .3, 13.6, .8, Wd); g(W.axe, .62, -.5, .1, 2, 1, G); g(W.axe, .42, -.3, 1, 2.2, 2.2, G); g(W.axe, .26, -.75, 2.2, 2.75, 3.4, Bl);
+  g(W.axe, .36, .1, -.8, 1.4, .1, G); g(W.axe, .22, .4, -1.5, 1.1, -.8, G);
   g(W.spear, .36, -9, .35, 16, .71, Wd); g(W.spear, .2, -12.5, .2, -9, .86, Bl);
+  g(W.crowbar, .3, -.4, .32, 12.6, .64); g(W.crowbar, .3, -1, .32, -.4, 1.7); g(W.crowbar, .3, -.4, 1.3, .7, 1.7); g(W.crowbar, .22, .7, 1.36, 1.1, 1.64, Bl); g(W.crowbar, .26, 12.6, .36, 13.5, .6);
+  g(W.sledge, .5, .9, .3, 13.4, .85, Wd); g(W.sledge, .58, 11.6, .26, 13.4, .89, G); g(W.sledge, 1.3, -1.4, -.95, .9, 2.1, G); g(W.sledge, 1.36, -1.5, -.6, -1.4, 1.75, Bl);
 };
 
 // Same weapons, coarser, for the middle distance.
@@ -145,8 +155,10 @@ const weaponPartsMid = (box) => {
   g(W.bat, 1, -1, 0, 12.6, 1, Wd);
   g(W.machete, .4, .5, -.1, 12.8, 1.2, Bl);
   g(W.katana, .4, -2.5, .1, 13, .9, Bl);
-  g(W.axe, .6, -.2, .2, 13, 3, Wd);
+  g(W.axe, .5, -.6, .25, 13.6, .85, Wd); g(W.axe, .5, -.75, .85, 2.75, 3.4, Bl); g(W.axe, .4, .1, -1.4, 1.4, .25, G);
   g(W.spear, .5, -12.5, .2, 16, .8, Wd);
+  g(W.crowbar, .4, -1, .3, 13.5, .7); g(W.crowbar, .4, -1, .7, -.4, 1.7); g(W.crowbar, .4, -.4, 1.3, .8, 1.7);
+  g(W.sledge, .6, .9, .25, 13.4, .9, Wd); g(W.sledge, 1.3, -1.4, -.95, .9, 2.1, G);
 };
 
 const bodyDetail = (part, box) => {
@@ -180,6 +192,9 @@ const bodyDetail = (part, box) => {
   part(-4, 25, -4, 4, 29, 4, 156, () => SLOT.HAT);
   part(-3, 29, -3, 3, 30, 3, 156, () => SLOT.HAT);
   part(-3, 13, -4, 3, 20, -2, 0, () => SLOT.PACK);
+  // Long sleeves, for rows that have them (flag 2): over each forearm down to the wrist, just proud of it.
+  box(-7.14, 12.4, -1.14, -3.86, 15.9, 2.14, 159, SLOT.SHIRT);
+  box(3.86, 12.4, -1.14, 7.14, 15.9, 2.14, 159, SLOT.SHIRT);
   // A faction armband on each sleeve, just proud of the arm on every side so it never z-fights.
   box(-7.2, 17, -1.2, -3.8, 19, 2.2, 2, SLOT.BAND);
   box(3.8, 17, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);
@@ -248,8 +263,8 @@ const dogBody = (part, box) => {
 
 // One row per variant. Rows below HUMAN_VARIANT_START are infected.
 function buildVariantTexture(gl) {
-  const W = 16, H = 336;
-  const tex = new Uint8Array(W * H * 4);
+  const W = 16, H = 336, HT = DRESS_ROW0 + DRESS_ROWS;
+  const tex = new Uint8Array(W * HT * 4);
   const rng = makeRng(90210);
   const SKINS = [[230, 190, 160], [200, 150, 115], [150, 100, 70], [100, 68, 48], [70, 48, 36]];
   const TEES = [[150, 40, 40], [40, 70, 130], [60, 110, 70], [190, 180, 160], [70, 70, 80], [170, 120, 50], [120, 60, 120], [30, 30, 34]];
@@ -426,10 +441,10 @@ function buildVariantTexture(gl) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, HT, 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  return t;
+  return { t, data: tex };
 }
 
 export class ActorRenderer {
@@ -439,10 +454,69 @@ export class ActorRenderer {
     this.far = buildMesh(gl, bodyFar, 60000);
     this.lods = [this.near, this.mid, this.far];
     this.dog = buildMesh(gl, dogBody, 400);
-    this.variantTex = buildVariantTexture(gl);
+    const vt = buildVariantTexture(gl);
+    this.variantTex = vt.t;
+    this.variantData = vt.data;
+    this.gl = gl;
+    this.dressed = new Map();     // look -> { row, used }
+    this.campGear = [];           // per settlement: the wardrobe [first row, count] its colours are drawn from
+    this.frameN = 0;
   }
 
-  reset() { this.near.n = 0; this.mid.n = 0; this.far.n = 0; this.dog.n = 0; this.shadowOnly = 0; }
+  // The row for a look, dressing one if none is: the least lately used of the spare rows goes to it.
+  lookRow(v) {
+    let e = this.dressed.get(v);
+    if (!e) {
+      let row = -1, oldest = Infinity, oldKey = null;
+      const taken = new Set();
+      for (const [k, d] of this.dressed) { taken.add(d.row); if (d.used < oldest) { oldest = d.used; oldKey = k; row = d.row; } }
+      for (let r = DRESS_ROW0; r < DRESS_ROW0 + DRESS_ROWS; r++) if (!taken.has(r)) { row = r; oldKey = null; break; }
+      if (oldKey !== null) this.dressed.delete(oldKey);
+      e = { row, used: 0 };
+      this.dressed.set(v, e);
+      this.dress(row, v);
+    }
+    e.used = this.frameN;
+    return e.row;
+  }
+
+  // Their own skin, hair and face from the row underneath, always. Over that, in order: the clothes their settlement wears (from that
+  // settlement's own wardrobe, so they look like its people), whatever armour they have on, what is on their head, and a pack.
+  dress(row, v) {
+    const D = this.variantData, W = 16, out = new Uint8Array(W * 4);
+    const base = v & 511, code = Math.floor(v / 512) - 1;
+    const camp = code & 15, armor = LOOK_ARMOR[(code >> 4) & 3], head = LOOK_HEAD[(code >> 6) & 3], pack = (code & 256) !== 0, skin = ((code >> 9) & 7) - 1;
+    const from = (r, slot) => { const k = (slot + r * W) * 4; out[slot * 4] = D[k]; out[slot * 4 + 1] = D[k + 1]; out[slot * 4 + 2] = D[k + 2]; out[slot * 4 + 3] = D[k + 3]; };
+    const put = (slot, c) => { out[slot * 4] = c[0]; out[slot * 4 + 1] = c[1]; out[slot * 4 + 2] = c[2]; out[slot * 4 + 3] = 255; };
+    for (let k = 0; k < W; k++) from(base, k);
+    if (skin >= 0 && this.skinTones && this.skinTones[skin]) { put(SLOT.SKIN, this.skinTones[skin]); }
+    // Everyday clothes: no hat, nothing strapped on. Long sleeves (flag 2), as your arms are in first person.
+    let flags = 2;
+    const gear = camp > 0 && this.campGear[camp - 1];
+    if (gear) {
+      const g = gear[0] + (base * 7 + camp * 3) % gear[1];
+      for (const k of [SLOT.SHIRT, SLOT.SHIRT2, SLOT.PANTS, SLOT.SHOES, SLOT.HAT, SLOT.VEST, SLOT.PACK]) from(g, k);
+      flags = 2 | (D[(SLOT.GUN + g * W) * 4 + 3] & (1 | 8 | 16 | 32));
+    }
+    // Armour as it looks: a leather jacket open over the shirt, riot kit near black and padded out, a plate carrier over it all.
+    if (armor === 'jacket') { put(SLOT.SHIRT, [62, 44, 32]); put(SLOT.VEST, [50, 36, 27]); flags &= ~(8 | 16); }
+    else if (armor === 'riot') { put(SLOT.SHIRT, [36, 38, 44]); put(SLOT.VEST, [27, 29, 33]); flags |= 8 | 16; }
+    else if (armor === 'tactical') { put(SLOT.VEST, [56, 60, 44]); flags |= 8 | 16; }
+    // On the head: a helmet like the watch wear, or a cap; with neither, whatever the colours came with, if anything.
+    if (head === 'helmet') { put(SLOT.HAT, [62, 68, 50]); flags |= 1 | 32; }
+    else if (head === 'cap') { put(SLOT.HAT, [44, 52, 70]); flags = (flags | 1) & ~32; }
+    if (pack) flags |= 4; else flags &= ~4;
+    flags |= 2;
+    out[SLOT.GUN * 4 + 3] = flags;
+    D.set(out, row * W * 4);
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.variantTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, W, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  reset() { this.frameN++; this.near.n = 0; this.mid.n = 0; this.far.n = 0; this.dog.n = 0; this.shadowOnly = 0; }
 
   // You, for your shadow only: the last of the near ones, left out when the people are drawn and put in when their shadows are.
   pushShadowOnly(x, y, z, yaw, phase, state, variant, extra) {
@@ -461,6 +535,7 @@ export class ActorRenderer {
   }
 
   push(lod, x, y, z, yaw, phase, state, variant, extra) {
+    if (variant > 511) variant = this.lookRow(variant);
     let m = this.lods[lod];
     if (m.n >= m.cap) {
       if (lod >= 2) return;

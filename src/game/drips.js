@@ -78,6 +78,8 @@ export class Drips {
       if (dx * dx + dz * dz > 18 * 18) continue;
       drop(n.x, n.y, n.z, n.kid ? 1.5 : 2.2, n.wet, n.yaw || 0);
     }
+    const B = g.selfBody, P = g.player;
+    if (B && (g.tpDist || 0) > .6 && P.alive && B.wet > (B.underRoof ? .45 : .2)) drop(P.x, P.y - B.sink, P.z, 2.2, B.wet, Math.PI - B.yaw);
     // The dead are as wet as the weather makes anyone out in it, and none of them are ever indoors by choice.
     const soak = Math.min(1, Math.max(w.rain * 1.4, w.wet * .5));
     if (soak > .2) H.forRadius(cam.x, cam.z, 16, (i) => {

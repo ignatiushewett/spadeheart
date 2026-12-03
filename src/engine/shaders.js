@@ -362,9 +362,10 @@ void main(){
   vSky=float(aInfo.z)/255.;
   // A sliding door or shutter: its corner shading and sky were baked where it was built, against the ground and the gatehouse, not
   // where it is now. Its sides are lit as open. Its underside keeps what it had: lit as open it glowed, brighter than any underside round it.
-  // Sliding: lit as open at the corners, and an underside gets its sky worked out where it is now, in the pixel shader.
-  vMoveUnder=moved&&abs(rise)>.001&&vNormal.y<-.5?1.:0.;
-  if(moved&&abs(rise)>.001) vAO=vMoveUnder>.5?1.5:3.;
+  // Sliding: its sides lit as open at the corners (they were built against the frame). Its underside keeps what the mesher gave it,
+  // which is already the light where it comes to rest.
+  vMoveUnder=0.;
+  if(moved&&abs(rise)>.001&&vNormal.y>-.5) vAO=3.;
   vId=int(aInfo.x);
   vDry=int(aInfo.w&8u);
   gl_Position=uViewProj*vec4(p,1.);
@@ -467,7 +468,7 @@ float blowIn(vec3 p){
   return best;
 }
 void main(){
-  float skyE=vMoveUnder>.5?moverSky(vWorld):vSky;
+  float skyE=vSky;
   vec4 pal=texelFetch(uPalette,ivec2(vId,0),0);
   int flags=int(pal.a*255.+.5);
   vec3 col=pow(pal.rgb,vec3(2.2));
@@ -1423,7 +1424,8 @@ void main(){
   bool human=vVariant>=192;
   bool hide=false;
   // The helmet (bone 7) and the cap (bone 6) are both the hat: one or the other, by the flag. Posed the same way from here on.
-  if(wpn==15){ if((flags&32)==0) hide=true; }
+  // 15 on the forearm's bone is instead a long sleeve, for rows with flag 2.
+  if(wpn==15){ if(bone==9?(flags&2)==0:(flags&32)==0) hide=true; }
   else if(bone==6&&(flags&32)!=0) hide=true;
   if(vSlot==6&&(flags&1)==0) hide=true;            // hat
   if(vSlot==14&&(flags&4)==0) hide=true;           // backpack
@@ -1433,8 +1435,11 @@ void main(){
   vec3 p=aPos, n=aNormal;
   // Heavy armour fills the chest out: wider, and deeper front to back.
   if((flags&16)!=0&&bone==0&&vSlot!=14&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
+  // Right-handed: posed as a mirror image and mirrored back at the end, so the arm that carries is the right one (see below).
+  bool rightHand=human&&!dog;
+  if(rightHand){ p.x=(wpn>0&&wpn<15)?1.1-p.x:-p.x; n.x=-n.x; }
   if(!dog){
-  float seed=float(variant)*.37;
+  float seed=float(vVariant)*.37;
   float swing=sin(phase);
   // States: 0 idle, .7 walk, 1 chase, 2 attack, 3 aim, 4 talk, 5 sit, 5.5 riding a motorbike, 6 work, 6.5 work kneeling, 7 asleep,
   // 8 falling, 10+ dead.
@@ -1453,10 +1458,12 @@ void main(){
   float wind=chop?smoothstep(0.,.3,cf)*(1.-smoothstep(.3,.5,cf)):0.;
   float hit=chop?smoothstep(.28,.5,cf)*(1.-smoothstep(.62,1.,cf)):0.;
   // Shin and forearm parts are their own bones, but they follow the leg or arm they hang from.
-  float sideX=aPos.x<0.?-1.:1.;
+  float sideX=p.x<0.?-1.:1.;
   int limb=bone==7?4:(bone==8?5:(bone==9?(sideX<0.?2:3):bone));
   bool upper=limb==2||limb==3;
   bool twoHand=weapon>=2&&weapon<=7;
+  // Swung in both hands: a bat, an axe, a sledgehammer.
+  bool twoMelee=human&&(weapon==8||weapon==11||weapon==14);
   // Long guns held properly in both hands: across the chest with the muzzle up and left while carried, brought in to the middle of
   // the body and level when aimed, the left hand on the gun both times. Worked out against these arms and these guns.
   // With a lit torch on the gun they carry it up and ready, so the light comes from where they are looking, not from out in front of a lowered gun.
@@ -1478,6 +1485,7 @@ void main(){
       else if(asleep){ B=rotX(limb==4?.08:-.08); joint=limb==4?.2:.34; }
       // Down on one knee: the other foot planted in front, its thigh out level, the kneeling shin flat along the ground behind.
       else if(kneel){ if(limb==4){ B=rotX(-1.45); joint=1.5; } else { B=rotX(.12); joint=1.6; } }
+      else if(chop&&!walking){ float st2=twoMelee?1.:.6; if(limb==4){ B=rotX((-.34*hit+.08*wind)*st2)*rotZ(.07); joint=(.3*hit+.04)*st2; } else { B=rotX((.24*hit-.04*wind)*st2)*rotZ(-.07); joint=(.1+.1*hit)*st2; } }
       else {
         float amp=human?(walking?.62:0.):(state>=.5?.78:.42);
         B=rotX(s*amp);
@@ -1515,14 +1523,16 @@ void main(){
       }
       // The swing: up and back over the shoulder, then down hard and across, and back to guard. The other arm comes up to fend.
       if(chop){
-        if(limb==3){ raise=-.35-2.3*wind+1.55*hit*(1.-wind)-.4*hit; inward=-.08-.35*hit; }
-        else { raise=-.75; inward=.3; }
+        float r3=-.35-2.3*wind+1.55*hit*(1.-wind)-.4*hit;
+        if(limb==3){ raise=r3; inward=-.08-(twoMelee?.5:.35)*hit-(twoMelee?.25:0.)*wind; }
+        else if(twoMelee){ raise=r3+.12; inward=.5+.2*hit+.1*wind; }
+        else { raise=-.75-.3*hit; inward=.3+.15*hit; }
       }
       B=rotX(raise+sway)*rotZ(inward);
       // Elbows: hands come up to whatever they are doing. The gun hand stays locked to the gun.
       if(human){
         if(held) joint=limb==3?(aiming?1.1:.4):lh.z;
-        else if(chop) joint=limb==3?.9*wind+.15:1.1;
+        else if(chop) joint=limb==3?.9*wind+.15:(twoMelee?.9*wind+.3:1.1);
         else if(limb==3&&weapon>0) joint=0.;
         else if(aimArms&&!freeArm) joint=.12;
         else if(asleep) joint=.1;
@@ -1598,7 +1608,7 @@ void main(){
     // Upper body only: tilting the legs as well would lift a foot off the ground.
     if(walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(phase)*.02)*rotX(.04); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
     // Into the swing with the whole body: turned away and leaning back on the wind-up, then over and round on the blow.
-    if(chop&&limb!=4&&limb!=5){ mat3 W=rotY(-.45*wind+.55*hit)*rotX(-.12*wind+.32*hit); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
+    if(chop&&limb!=4&&limb!=5){ float k2=twoMelee?1.2:1.; mat3 W=rotY((-.45*wind+.55*hit)*k2)*rotX((-.14*wind+.36*hit)*k2); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
   }
   // Forward lean and shamble bob for the infected; survivors stand up straight.
   // Coming down, a body pitches forward or back a little, whichever way it left the ledge.
@@ -1656,6 +1666,7 @@ void main(){
     if(state==7.) p.y-=.3;
     if(moving) p.y+=abs(sw)*.035;
   }
+  if(rightHand){ p.x=-p.x; n.x=-n.x; }
   float cy=cos(iPos.w), sy=sin(iPos.w);
   vec3 wp=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iPos.xyz;
   vNormal=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy);
@@ -1779,10 +1790,12 @@ layout(location=4) in vec4 iAnim;
 uniform mat4 uMat;
 void main(){
   float cy=cos(iPos.w), sy=sin(iPos.w);
-  vec3 wp=vec3(aPos.x*cy+aPos.z*sy,aPos.y,-aPos.x*sy+aPos.z*cy)+iPos.xyz;
+  int wpn=int(aBone.x+.5)/10;
+  vec3 a=aPos;
+  if(wpn>0&&wpn<15&&int(iAnim.z+.5)%512>=192) a.x-=1.1;   // in the right hand
+  vec3 wp=vec3(a.x*cy+a.z*sy,a.y,-a.x*sy+a.z*cy)+iPos.xyz;
   gl_Position=uMat*vec4(wp,1.);
   // Optional gear never casts, and only the carried weapon does.
-  int wpn=int(aBone.x+.5)/10;
   int slot=int(aBone.y+.5);
   if((wpn>0&&wpn!=((int(iAnim.w+.5)>>1)&15))||slot==6||slot==14||slot==15) gl_Position=vec4(2.,2.,2.,1.);
 }`;

@@ -4,7 +4,7 @@ import { FarHorde } from './engine/farhorde.js';
 import { Renderer, QUALITY } from './engine/renderer.js';
 import { World } from './engine/world.js';
 import { FarCity, buildCityMap } from './engine/farcity.js';
-import { ActorRenderer } from './engine/actors.js';
+import { ActorRenderer, WARDROBE, lookVariant } from './engine/actors.js';
 import { Particles } from './engine/particles.js';
 import { buildLayout, P as PROP, PROP_STRIDE } from './shared/layout.js';
 import { glowLights } from './shared/camps.js';
@@ -19,7 +19,7 @@ import { CampSim } from './game/campsim.js';
 import { Shutters } from './game/shutters.js';
 import { UI, LOOKS } from './game/ui.js';
 import { Audio2 } from './game/audio.js';
-import { ViewModel } from './game/viewmodel.js';
+import { ViewModel, SKIN_TONES } from './game/viewmodel.js';
 import { START_CAMP, CITIZENSHIP, papersFor, ITEMS, rollLoot, rollZombieDrop, CAMP_START, randomName, SURVIVAL_TIERS } from './game/items.js';
 import { STYLES } from './shared/layout.js';
 import { Weather } from './game/weather.js';
@@ -31,7 +31,7 @@ import { Bikes } from './game/bike.js';
 import { Director } from './game/director.js';
 import { LORE } from './game/camplore.js';
 import { damp } from './engine/math.js';
-import { Coop, BODY_WEAPON } from './game/coop.js';
+import { Coop, BODY_WEAPON, bodyVariant } from './game/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
 const rand = Math.random;
@@ -279,6 +279,9 @@ class Game {
     await this.world.initWorkers(Math.max(2, Math.min(8, cores - 2)));
     console.log(`workers ${(performance.now() - tw) | 0} ms`);
     this.actors = new ActorRenderer(gl);
+    // Each settlement's colours: the most its own of the clothes its people wear (not the plain clothes, not the watch's armour).
+    this.actors.skinTones = SKIN_TONES.map((t) => [(t[0] >> 16) & 255, (t[0] >> 8) & 255, t[0] & 255]);
+    this.actors.campGear = this.layout.camps.map((c) => { const kinds = (c.wardrobe || ['civ']).filter((k) => k !== 'heavy' && k !== 'medium'); return WARDROBE[kinds.find((k) => k !== 'civ') || 'civ']; });
     this.particles = new Particles(gl, this.world);
     this.rainMap = new RainMap(this.world);
     this.renderer.rainMap = this.rainMap;
@@ -2233,6 +2236,7 @@ class Game {
 
   // --- Game flow ---------------------------------------------------------------------------------------
   enterMenu() {
+    this.thirdPerson = false; this.tpDist = 0;
     if (!this.menuSeen) { this.menuSeen = true; console.log(`title screen at ${performance.now() | 0} ms`); }
     this.state = 'menu';
     if (this.far && this.far.horde) this.far.horde.show = false;
@@ -3383,6 +3387,39 @@ class Game {
     cam.z = e[2] + (rand() - .5) * shake;
     cam.yaw = P.yaw + P.kickX;
     cam.pitch = P.pitch + P.kickY;
+    if (this.state === 'play' && P.alive && !(this.coop && this.coop.net && !this.coop.host)) P.checkColours(dt);
+    // Third person (V): the camera behind you and a little over your right shoulder, closer in while you aim, and never through a
+    // wall: it comes in to whatever is between it and your head. It eases in and out rather than jumping.
+    if (this.input.pressed.KeyV && !this.ui.modal && this.state === 'play') { this.thirdPerson = !this.thirdPerson; this.tpSnap = false; this.ui.toast(this.thirdPerson ? 'Third person' : 'First person'); }
+    // Into your eyes the moment you aim, and back out over the shoulder the moment you let go: quick both ways, not the slow ease of
+    // switching with V.
+    const tpIn = P.aiming || this.ui.modal === 'dialog' || this.ui.modal === 'trade';
+    const tpWant = this.thirdPerson && P.alive && this.state === 'play' && !tpIn ? 3.1 : 0;
+    if (tpIn) this.tpSnap = true;
+    this.tpDist = damp(this.tpDist || 0, tpWant, this.tpSnap ? 26 : 10, dt);
+    if (!tpIn && Math.abs(this.tpDist - tpWant) < .03) this.tpSnap = false;
+    if (this.tpDist < .02) this.tpDist = tpWant ? this.tpDist : 0;
+    if (this.tpDist > .05) {
+      const cp = Math.cos(cam.pitch), fx = Math.sin(cam.yaw) * cp, fy = Math.sin(cam.pitch), fz = -Math.cos(cam.yaw) * cp;
+      const rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw), side = Math.min(1, this.tpDist / 1.2) * 1.05, up = Math.min(1, this.tpDist / 1.2) * .4;
+      // It trails you a little: a moment behind as you set off, drifting in after you as you stop, and softer over a jump or a step up.
+      // Your head bob is not passed on to it. Never more than a short way behind, and none of it once the camera is back in your eyes.
+      const tgt = [P.x, P.y + P.eye + P.eyeSmooth, P.z];
+      let pv = this.tpPivot;
+      if (!pv || Math.hypot(tgt[0] - pv[0], tgt[1] - pv[1], tgt[2] - pv[2]) > 4) pv = this.tpPivot = tgt.slice();
+      pv[0] = damp(pv[0], tgt[0], 11, dt); pv[2] = damp(pv[2], tgt[2], 11, dt); pv[1] = damp(pv[1], tgt[1], 8, dt);
+      const lx = pv[0] - tgt[0], lz = pv[2] - tgt[2], ll = Math.hypot(lx, lz);
+      if (ll > .6) { pv[0] = tgt[0] + lx / ll * .6; pv[2] = tgt[2] + lz / ll * .6; }
+      pv[1] = Math.max(tgt[1] - .8, Math.min(tgt[1] + .8, pv[1]));
+      const k = Math.min(1, this.tpDist / 1.5), b = [e[0] + (pv[0] - e[0]) * k, e[1] + (pv[1] - e[1]) * k, e[2] + (pv[2] - e[2]) * k];
+      // From the head out to the shoulder, then back along the line of sight, each stopped short of anything solid.
+      let ox = b[0] + rx * side, oy = b[1] + up, oz = b[2] + rz * side;
+      const sh = this.world.raycast(b[0], b[1], b[2], rx, 0, rz, side + .3, F_GLASS | F_LEAF);
+      if (sh && sh.dist < side + .3) { ox = b[0] + rx * Math.max(0, sh.dist - .3); oz = b[2] + rz * Math.max(0, sh.dist - .3); }
+      const hit = this.world.raycast(ox, oy, oz, -fx, -fy, -fz, this.tpDist + .4, F_GLASS | F_LEAF);
+      const d = hit ? Math.max(.25, Math.min(this.tpDist, hit.dist - .35)) : this.tpDist;
+      cam.x = ox - fx * d; cam.y = oy - fy * d; cam.z = oz - fz * d;
+    } else this.tpPivot = null;
     cam.roll = (Math.cos(P.bob) * .004 * P.bobAmt) + (P.alive ? 0 : Math.min(.7, P.deadT * .45)) + (rand() - .5) * shake * .3 + (this.bikes.ride ? this.bikes.ride.lean * .6 : 0);
     const base = this.settings.fov * Math.PI / 180 * .72;
     const it = P.weapon ? ITEMS[P.weapon] : null;
@@ -3721,17 +3758,60 @@ class Game {
     // Your own shadow: your body, drawn only into the shadow map, posed the way a co-op partner sees you: walking in step with you,
     // the gun you hold up and aimed where you aim it, swinging, crouched, sat, on the bike, or arms out in a fall.
     if (this.state === 'play' && P.alive) {
-      const sp = Math.hypot(P.vx || 0, P.vz || 0), moving = sp > .6, it = P.weapon ? ITEMS[P.weapon] : null;
-      this.shadowPhase = ((this.shadowPhase || 0) + Math.min(9, sp) * dt * 2.1) % 6283;
-      const ready = !!it && it.type === 'gun' && (P.ads > .3 || P.fireCd > 0);
-      const aim = ready ? Math.max(0, Math.min(63, Math.round(((P.pitch || 0) + .8) / 1.2 * 63))) : 42;
-      const extra = (BODY_WEAPON[P.weapon] || 0) * 2 + aim * 32768 + (ready ? 2097152 : 0);
+      const B = this.selfBody || (this.selfBody = { phase: 0, moving: false, readyT: 0, sink: 0, pitch: 0, yaw: P.yaw });
+      const sp = Math.hypot(P.vx || 0, P.vz || 0), it = P.weapon ? ITEMS[P.weapon] : null;
+      // Nothing flips back and forth from one frame to the next: walking starts above a pace and stops only well below it, a gun once
+      // raised (aiming, or a shot) stays up a moment after, and a crouch or a seat lets the figure down and up again over a fraction of
+      // a second rather than in one jump.
+      B.moving = B.moving ? sp > .35 : sp > .9;
+      B.phase = (B.phase + Math.min(9, sp) * dt * 2.1) % 6283;
+      const raised = !!it && it.type === 'gun' && (P.ads > .3 || P.fireCd > 0);
+      B.readyT = raised ? 1 : Math.max(0, B.readyT - dt);
+      const ready = B.readyT > 0;
+      B.pitch += ((P.pitch || 0) - B.pitch) * Math.min(1, dt * 14);
+      const aim = ready ? Math.max(0, Math.min(63, Math.round((B.pitch + .8) / 1.2 * 63))) : 42;
+      const map = this.rainMap, top = map ? map.at(P.x, P.z) : -1, open = top < 0 || top < P.y + 2.2, wantWet = open && !P.sitting ? this.weather.rain : 0;
+      B.wet = B.wet === undefined ? wantWet : B.wet + (wantWet - B.wet) * Math.min(1, dt / (wantWet > B.wet ? 18 : open ? 160 : 35));
+      B.underRoof = !open;
+      const lit = P.flashlight ? 1024 : 0;
+      const extra = (BODY_WEAPON[P.weapon] || 0) * 2 + lit + Math.min(7, Math.round(B.wet * 8)) * 4096 + aim * 32768 + (ready ? 2097152 : 0);
       // Walking or running, the one gait (quicker the faster you go): the chase pose is the dead's, arms out and swinging.
-      const st = this.bikes.ride ? 5.5 : P.sitting ? 5 : P.swing > 0 ? 2 : !P.onGround && (P.vy || 0) < -7 ? 8 : moving ? .7 : 0;
+      // Aiming in, stood still: the shouldered stance, gun up to the eye. On the move it is the walk with the gun held up.
+      const aimIn = ready && P.ads > .4 && !B.moving;
+      const wid = BODY_WEAPON[P.weapon] || 0, blow = P.swing > 0 && P.swingDur ? 1 - P.swing / P.swingDur : -1;
+      const st = this.bikes.ride ? 5.5 : P.sitting ? 5 : blow >= 0 && wid >= 8 ? 9 + (.06 + blow * .94) * .99 : P.swing > 0 ? 2 : !P.onGround && (P.vy || 0) < -7 ? 8 : aimIn ? 3 : B.moving ? .7 : 0;
+      // Which way the body faces. In first person, and on a bike, the way you look. In third person it has a mind of its own: it turns
+      // to face the way it is walking, holds its heading when you stop and look round it, and swings back round to the crosshair only
+      // when there is a gun up or a blow being struck; all of it at a person's pace of turning, not snapped.
+      const tpOn = (this.tpDist || 0) > .6 && !this.bikes.ride;
+      let want = B.yaw;
+      if (!tpOn || ready || P.swing > 0 || P.sitting) want = P.yaw;
+      else if (B.moving) want = Math.atan2(P.vx, -P.vz);
+      let dy = want - B.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      B.yaw = !tpOn ? want : B.yaw + dy * Math.min(1, dt * (ready ? 14 : 7));
       // Crouched: the same figure, let down into the ground by the height you lose, so its shadow is as short as you are. (The kneeling
       // pose read as a fall.)
-      const sink = P.sitting ? 1 : P.crouch && !this.bikes.ride ? 2.72 - 1.8 : 0;
-      this.actors.pushShadowOnly(P.x, P.y - sink, P.z, Math.PI - P.yaw, this.shadowPhase, st, 0, extra);
+      const sinkTo = P.sitting ? 1 : P.crouch && !this.bikes.ride ? 2.72 - 1.8 : 0;
+      B.sink += (sinkTo - B.sink) * Math.min(1, dt * 12);
+      // Dressed as the others in a group see you (the same outfit, from who you are), or from your name on your own.
+      // What you have on over them: your settlement's colours and its armband, armour, a helmet or a cap, a pack.
+      const L = P.lookOf(bodyVariant(String(this.coop && this.coop.net ? this.coop.net.selfId : (P.charName || 'player'))));
+      const look = lookVariant(L.base, L.camp, L.armor, L.head, L.pack, P.skin);
+      // The colours you are dressed in, for your arms in first person and on the bike, so they are the ones your body has.
+      {
+        const row = this.actors.lookRow(look), D = this.actors.variantData, px = (slot) => { const k = (slot + row * 16) * 4; return [D[k], D[k + 1], D[k + 2]]; };
+        const sh = px(1), flags = D[(10 + row * 16) * 4 + 3], sl = (flags & 8) && L.armor === 'riot' ? px(7) : sh;
+        P.sleeveCol = (sl[0] << 16) | (sl[1] << 8) | sl[2];
+        P.bodyCols = { shirt: sl, pants: px(3), shoes: px(4) };
+      }
+      // Up a step the way your view goes up it, eased rather than in one jump.
+      const by = P.y + (P.eyeSmooth || 0) - B.sink;
+      this.actors.pushShadowOnly(P.x, by, P.z, Math.PI - B.yaw, B.phase, st, look, extra + L.camp * 64);
+      // Something for your own words to hang over.
+      this.selfAnchor = Object.assign(this.selfAnchor || { name: P.charName || 'You', self: true, dead: false, kid: false }, { x: P.x, y: by, z: P.z, yaw: Math.PI - B.yaw, state: P.sitting ? 5 : 0 });
+      if ((this.tpDist || 0) > .6) this.actors.shadowOnly = 0;   // third person: you, drawn
     }
     this.actors.upload(gl);
 
@@ -3789,7 +3869,7 @@ class Game {
       // Noticeable in a drizzle, stronger in a downpour, by day only, and weaker indoors.
       rainTint: (this.weather.rain > .04 ? .3 + .45 * Math.min(1, Math.max(0, (this.weather.rain - .2) / .7)) : this.weather.rain / .04 * .3) * (1 - this.renderer.sky.night),   // the grey-blue light of a wet day comes in through the windows too: no less of it indoors
     };
-    const drawVM = isPlay && P.alive && !this.photoMode && !this.wakeFx && !this.bikes.ride && modal !== 'dialog' && !(P.ads > .85 && P.weapon && ITEMS[P.weapon].scope);
+    const drawVM = isPlay && P.alive && !this.photoMode && !this.wakeFx && !this.bikes.ride && modal !== 'dialog' && !((this.tpDist || 0) > .05) && !(P.ads > .85 && P.weapon && ITEMS[P.weapon].scope);
     r.post(drawVM ? (g) => this.viewModel.draw(g, r, P, paused ? 0 : dt) : null, fx);
     r.lightCount = 0;
     r.spotN = 0;

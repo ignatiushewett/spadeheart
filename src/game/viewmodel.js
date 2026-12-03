@@ -182,7 +182,9 @@ const FLASH = [
 export const SKIN_TONES = [[0xbd9a84, 0x9b7c68], [0xa5826c, 0x866955], [0x876549, 0x6c503a], [0x5f4432, 0x4b3527], [0x412e22, 0x332418]];
 let SKIN = SKIN_TONES[1][0], SKIN_D = SKIN_TONES[1][1];
 export const SKIN_TONE_COUNT = SKIN_TONES.length;
-const GLOVE = 0x1f1a15, GLOVE_L = 0x2e271f, SLEEVE = 0x38362f, SLEEVE_D = 0x24221d;
+const GLOVE = 0x1f1a15, GLOVE_L = 0x2e271f;
+// Sleeves: by default a dark work jacket; set to whatever your body has on (see setHands), so your arms match the you others see.
+let SLEEVE = 0x38362f, SLEEVE_D = 0x24221d;
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 // From the wrist to the elbow: a good thick sleeve, plain and square like everyone else's arms in this city, with a cuff where it meets the hand.
@@ -276,8 +278,12 @@ function bothHands(id, x, y, z, w, h, len = .1) {
   return { right, left };
 }
 
-function buildHands(tone) {
+function buildHands(tone, sleeve) {
   [SKIN, SKIN_D] = SKIN_TONES[tone] || SKIN_TONES[1];
+  if (sleeve >= 0) {
+    SLEEVE = sleeve;
+    SLEEVE_D = (Math.round(((sleeve >> 16) & 255) * .72) << 16) | (Math.round(((sleeve >> 8) & 255) * .72) << 8) | Math.round((sleeve & 255) * .72);
+  } else { SLEEVE = 0x38362f; SLEEVE_D = 0x24221d; }
   return {
     crowbar: toolHands('crowbar', .03, .028, .028, 1.55),
     axe: toolHands('axe', .03, .036, .036, 1.6, .29),
@@ -392,11 +398,12 @@ export class ViewModel {
   }
 
   // Built for whoever is holding the thing, and again if that turns out to be somebody new.
-  setHands(gl, tone) {
+  setHands(gl, tone, sleeve = -1) {
     this.handTone = tone;
+    this.handSleeve = sleeve;
     const drop = (m) => { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); } };
     for (const k in this.hands) { drop(this.hands[k].right); drop(this.hands[k].left); drop(this.hands[k].pinch); }
-    const hands = buildHands(tone);
+    const hands = buildHands(tone, sleeve);
     for (const k in hands) this.hands[k] = { right: buildVAO(gl, hands[k].right), left: hands[k].left.length ? buildVAO(gl, hands[k].left) : null, pinch: hands[k].pinch ? buildVAO(gl, hands[k].pinch) : null };
   }
 
@@ -483,7 +490,7 @@ export class ViewModel {
     const id = player.weapon;
     const m = id && this.models[id];
     if (!m || !player.alive) return;
-    if (this.handTone !== player.skin) this.setHands(gl, player.skin);
+    if (this.handTone !== player.skin || this.handSleeve !== (player.sleeveCol ?? -1)) this.setHands(gl, player.skin, player.sleeveCol ?? -1);
     this.t += dt;
     const pose = POSES[id] || POSES.pistol;
     const ads = player.ads;

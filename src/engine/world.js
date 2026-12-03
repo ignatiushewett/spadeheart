@@ -602,7 +602,9 @@ export class World {
   }
 
   // DDA voxel raycast. Returns null or {x,y,z,id,nx,ny,nz,dist}.
+  // skipGlass: true for glass, or a mask of block flags to pass through.
   raycast(ox, oy, oz, dx, dy, dz, maxDist, skipGlass = false) {
+    const skip = skipGlass === true ? F_GLASS : (skipGlass || 0);
     let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
     const tdx = dx !== 0 ? Math.abs(1 / dx) : 1e9, tdy = dy !== 0 ? Math.abs(1 / dy) : 1e9, tdz = dz !== 0 ? Math.abs(1 / dz) : 1e9;
@@ -612,7 +614,7 @@ export class World {
     let nx = 0, ny = 0, nz = 0, t = 0;
     while (t <= maxDist) {
       const id = this.get(x, y, z);
-      if (id && !(skipGlass && (FLAGS[id] & F_GLASS))) return { x, y, z, id, nx, ny, nz, dist: t };
+      if (id && !(FLAGS[id] & skip)) return { x, y, z, id, nx, ny, nz, dist: t };
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = 0; nz = 0; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; nx = 0; ny = -sy; nz = 0; }
       else { z += sz; t = tz; tz += tdz; nx = 0; ny = 0; nz = -sz; }

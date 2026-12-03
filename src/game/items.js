@@ -47,6 +47,10 @@ export const ITEMS = {
   jacket: { name: 'Leather Jacket', type: 'armor', armor: .14, value: 90, weight: 3, desc: 'Bites have to work for it. 14% protection.' },
   riot: { name: 'Riot Gear', type: 'armor', armor: .3, value: 420, weight: 7, desc: 'Albion police surplus. 30% protection.' },
   tactical: { name: 'Plate Carrier', type: 'armor', armor: .45, value: 1200, weight: 10, desc: 'Guard issue with ceramic plates. 45% protection.' },
+  // Worn for how you look, and nothing else: use one to put it on or take it off.
+  colours: { name: 'Settlement Colours', type: 'wear', wear: 'gear', value: 0, weight: .5, desc: 'The clothes and armband your settlement\'s people wear. They mark you as one of them. Use to put them on or take them off. For looks only.' },
+  helmet: { name: 'Combat Helmet', type: 'wear', wear: 'head', value: 160, weight: 1.4, desc: 'Army issue, the kind the watch wear on the walls. Use to put it on or take it off. For looks only: it stops nothing.' },
+  cap: { name: 'Ball Cap', type: 'wear', wear: 'head', value: 12, weight: .1, desc: 'Keeps the rain out of your eyes. Use to put it on or take it off.' },
   // Upgrades
   flashlight: { name: 'Flashlight', type: 'tool', value: 38, weight: .4, desc: 'Press F to switch it on. Batteries are the least of your problems.' },
   bike_keys: { name: 'Motorbike Keys', type: 'keys', value: 3400, weight: .05, stack: true, desc: 'To the motorbike that was standing in the mechanic\'s yard. Use them to find out where it is. E to get on, F for the headlamp.' },
@@ -128,8 +132,8 @@ export function rollZombieDrop(lootMul = 1) {
 
 // Stock rebuilt each in-game day: [item, chance, min, max].
 export const VENDOR_STOCK = {
-  general: [['flashlight', .9, 1, 3], ['beans', 1, 4, 10], ['water', 1, 4, 10], ['bandage', 1, 3, 8], ['ammo_pistol', 1, 40, 120], ['ammo_shell', .8, 8, 24], ['block_wood', 1, 120, 300], ['block_conc', .8, 60, 180], ['crowbar', .9, 1, 1], ['grenade', .5, 1, 3], ['backpack', .4, 1, 1], ['jacket', .5, 1, 1], ['whiskey', .6, 1, 3], ['pistol', .6, 1, 1]],
-  arms: [['ammo_pistol', 1, 80, 200], ['ammo_shell', 1, 24, 60], ['ammo_rifle', 1, 60, 180], ['ammo_rocket', .5, 1, 3], ['grenade', 1, 3, 8], ['dynamite', .9, 2, 5], ['pistol', 1, 1, 1], ['revolver', .8, 1, 1], ['shotgun', .9, 1, 1], ['smg', .7, 1, 1], ['rifle', .7, 1, 1], ['deer', .7, 1, 1], ['hunting', .6, 1, 1], ['lmg', .25, 1, 1], ['rocket', .2, 1, 1], ['riot', .6, 1, 1], ['tactical', .25, 1, 1], ['axe', .7, 1, 1], ['sledge', .7, 1, 1], ['block_steel', .7, 36, 120]],
+  general: [['flashlight', .9, 1, 3], ['beans', 1, 4, 10], ['water', 1, 4, 10], ['bandage', 1, 3, 8], ['ammo_pistol', 1, 40, 120], ['ammo_shell', .8, 8, 24], ['block_wood', 1, 120, 300], ['block_conc', .8, 60, 180], ['crowbar', .9, 1, 1], ['grenade', .5, 1, 3], ['backpack', .4, 1, 1], ['jacket', .5, 1, 1], ['cap', .6, 1, 2], ['whiskey', .6, 1, 3], ['pistol', .6, 1, 1]],
+  arms: [['ammo_pistol', 1, 80, 200], ['ammo_shell', 1, 24, 60], ['ammo_rifle', 1, 60, 180], ['ammo_rocket', .5, 1, 3], ['grenade', 1, 3, 8], ['dynamite', .9, 2, 5], ['pistol', 1, 1, 1], ['revolver', .8, 1, 1], ['shotgun', .9, 1, 1], ['smg', .7, 1, 1], ['rifle', .7, 1, 1], ['deer', .7, 1, 1], ['hunting', .6, 1, 1], ['lmg', .25, 1, 1], ['rocket', .2, 1, 1], ['riot', .6, 1, 1], ['tactical', .25, 1, 1], ['helmet', .5, 1, 1], ['axe', .7, 1, 1], ['sledge', .7, 1, 1], ['block_steel', .7, 36, 120]],
   medic: [['sleeping_pills', .9, 2, 5], ['bandage', 1, 6, 14], ['medkit', 1, 2, 6], ['antibiotic', 1, 2, 6], ['stim', .8, 1, 4], ['water', 1, 4, 8], ['beans', .7, 2, 6]],
   food: [['beans', 1, 8, 24], ['water', 1, 8, 24], ['whiskey', .7, 2, 6], ['smokes', .6, 2, 8], ['bandage', .4, 2, 5]],
   bar: [['whiskey', 1, 6, 16], ['water', 1, 6, 14], ['smokes', .9, 4, 12], ['beans', .6, 3, 8]],
@@ -185,7 +189,7 @@ export const CAMP_START = {
   bryant: { tier: 'Wealthy', scrip: 220, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 60], ['jacket', 1], ['bandage', 3], ['beans', 2], ['block_wood', 30]] },
   battery: { tier: 'Middling', scrip: 120, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 12], ['bandage', 3], ['water', 2], ['block_wood', 30]] },
   wash: { tier: 'Poor', scrip: 70, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 24], ['bandage', 4], ['beans', 3], ['block_wood', 20]] },
-  union: { tier: 'Strong', scrip: 120, items: [['crowbar', 1], ['rifle', 1], ['ammo_rifle', 60], ['jacket', 1], ['bandage', 3], ['beans', 2], ['block_conc', 20]] },
+  union: { tier: 'Strong', scrip: 120, items: [['crowbar', 1], ['rifle', 1], ['ammo_rifle', 60], ['jacket', 1], ['helmet', 1], ['bandage', 3], ['beans', 2], ['block_conc', 20]] },
   sheep: { tier: 'Strong', scrip: 150, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 16], ['bandage', 3], ['beans', 6], ['water', 4], ['block_wood', 30]] },
   tompkins: { tier: 'Poor', scrip: 40, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 12], ['bandage', 2], ['smokes', 4], ['block_wood', 20]] },
   morning: { tier: 'Middling', scrip: 110, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 30], ['medkit', 3], ['bandage', 8], ['antibiotic', 2]] },
@@ -205,12 +209,12 @@ export function startingGear(kit, campKey) {
   // Everything in the armoury, and enough to shoot with. The building materials do not need handing over: in Creative they never run out.
   if (kit === 'creative') return {
     items: [['crowbar', 1], ['axe', 1], ['sledge', 1], ['pistol', 1], ['revolver', 1], ['smg', 1], ['shotgun', 1], ['rifle', 1], ['deer', 1], ['hunting', 1], ['lmg', 1], ['rocket', 1],
-      ['ammo_pistol', 400], ['ammo_shell', 160], ['ammo_rifle', 800], ['ammo_rocket', 12], ['grenade', 12], ['dynamite', 8], ['tactical', 1], ['backpack', 1], ['flashlight', 1],
+      ['ammo_pistol', 400], ['ammo_shell', 160], ['ammo_rifle', 800], ['ammo_rocket', 12], ['grenade', 12], ['dynamite', 8], ['tactical', 1], ['helmet', 1], ['cap', 1], ['backpack', 1], ['flashlight', 1],
       ['medkit', 6], ['bandage', 10], ['antibiotic', 4], ['stim', 3], ['water', 4], ['beans', 4]],
     scrip: 2000, standing: 0,
   };
   return {
-    items: [['axe', 1], ['pistol', 1], ['rifle', 1], ['shotgun', 1], ['ammo_pistol', 90], ['ammo_rifle', 180], ['ammo_shell', 32], ['grenade', 4], ['dynamite', 2], ['riot', 1], ['backpack', 1], ['medkit', 3], ['bandage', 6], ['antibiotic', 2], ['stim', 1], ['water', 3], ['beans', 3], ['block_wood', 144], ['block_conc', 72], ['block_steel', 18]],
+    items: [['axe', 1], ['pistol', 1], ['rifle', 1], ['shotgun', 1], ['ammo_pistol', 90], ['ammo_rifle', 180], ['ammo_shell', 32], ['grenade', 4], ['dynamite', 2], ['riot', 1], ['helmet', 1], ['backpack', 1], ['medkit', 3], ['bandage', 6], ['antibiotic', 2], ['stim', 1], ['water', 3], ['beans', 3], ['block_wood', 144], ['block_conc', 72], ['block_steel', 18]],
     scrip: 300, standing: 0,
   };
 }

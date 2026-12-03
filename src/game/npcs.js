@@ -3695,6 +3695,8 @@ export class NPCs {
         else p = about((q) => rz(Math.sin(t * .27 + seed * 1.3) * .022, q), [0, 1.2, 0], p);
       }
       p[1] += Math.abs(swing) * .05;
+      // In the right hand: the shader poses everyone as their mirror image and mirrors them back.
+      p = [-p[0], p[1], p[2]];
       const cy = Math.cos(n.ys), sy = Math.sin(n.ys);
       return [n.x + p[0] * cy + p[2] * sy, n.y + p[1], n.z - p[0] * sy + p[2] * cy];
     };

@@ -49,6 +49,9 @@ export class Player {
     this.weapon = null;
     this.perks = {};   // the free things a contract buys, and the day each was last used
     this.armor = null;
+    this.gearCamp = -1;     // the settlement whose colours you were given, or -1
+    this.gearOn = true;     // and whether you have them on
+    this.head = null;       // a helmet or a cap, worn
     this.rep = 0;
     this.kills = 0;
     this.headshots = 0;
@@ -143,9 +146,32 @@ export class Player {
     if (kit !== 'survival') this.add('flashlight', 1);
     this.scrip = gear.scrip;
     for (const id of ['tactical', 'riot', 'jacket']) if (this.count(id)) { this.armor = id; break; }
+    const home = this.g.layout && this.g.layout.camps.find((c) => c.key === campKey);
+    if (kit !== 'drifter' && home) { this.gearCamp = home.id; this.gearOn = true; if (!this.count('colours')) this.add('colours', 1); }
+    for (const id of ['helmet', 'cap']) if (this.count(id)) { this.head = id; break; }
     this.weapon = ['lmg', 'hunting', 'deer', 'rifle', 'shotgun', 'smg', 'pistol', 'revolver', 'axe', 'sledge', 'crowbar'].find((id) => this.count(id));
     for (const [id] of gear.items) if (ITEMS[id] && ITEMS[id].type === 'gun') this.mags[id] = Math.min(ITEMS[id].mag, this.count(ITEMS[id].ammo));
     for (const [id] of gear.items) if (ITEMS[id] && ITEMS[id].type === 'gun') this.remove(ITEMS[id].ammo, this.mags[id]);
+  }
+
+  // Your settlement's colours, while it still counts you as one of its own. Once it wants you dead, or has barred you for good, they are
+  // gone: you are no longer one of them. Checked now and then.
+  checkColours(dt) {
+    if (this.gearCamp < 0 || !this.count('colours')) return;
+    if ((this.coloursT = (this.coloursT || 0) - dt) > 0) return;
+    this.coloursT = 1;
+    const g = this.g, id = this.gearCamp, c = g.layout.camps[id];
+    if (!c || !(g.npcs.banned(id) || g.dialogue.standing(id) < -30)) return;
+    this.remove('colours', this.count('colours'));
+    this.gearCamp = -1;
+    g.ui.toast(`${c.name} wants nothing more to do with you. You are not wearing their colours any more.`, 'bad');
+  }
+
+  // How you look, as a variant for the body: your own clothes underneath, and what you have on over them.
+  lookOf(base) {
+    const worn = this.gearOn && this.gearCamp >= 0 && this.count('colours') > 0;
+    const head = this.head && this.count(this.head) ? this.head : null, armor = this.armor && this.count(this.armor) ? this.armor : null;
+    return { camp: worn ? this.gearCamp + 1 : 0, armor, head, pack: this.count('backpack') > 0, skin: this.skin, base };
   }
 
   // --- Inventory ---------------------------------------------------------------------------
@@ -166,6 +192,7 @@ export class Player {
       if (id === 'flashlight') this.flashlight = false;
       if (this.weapon === id) this.selectNext(1);
       if (this.armor === id) this.armor = null;
+      if (this.head === id) this.head = null;
     }
     return r;
   }
@@ -250,6 +277,12 @@ export class Player {
     if (it.type === 'keys') { this.g.bikes.whereIs(); return true; }
     if (it.type === 'armor') {
       this.armor = this.armor === id ? null : id;
+      this.g.audio.simple('crate');
+      return true;
+    }
+    if (it.type === 'wear') {
+      if (it.wear === 'gear') this.gearOn = !this.gearOn;
+      else this.head = this.head === id ? null : id;
       this.g.audio.simple('crate');
       return true;
     }
@@ -782,7 +815,8 @@ export class Player {
     this.fireCd = it.rate;
     this.flash = 1;
     this.flashRate = it.pellets ? 8 : 12;   // a shotgun's flash hangs a moment longer
-    const o = this.eyePos(), f = this.forward();
+    const [o, f] = this.aim();
+    const tp = (g.tpDist || 0) > .3 && g.renderer.camPos && g.renderer.camForward;
     const spreadBase = (it.spread * (this.aiming ? (it.scope ? .05 : .4) : 1) + this.spread * .03 + (this.sprinting ? .03 : 0) + (this.onGround ? 0 : .02)) * this.needs().aim;
     const pellets = it.pellets || 1;
     let muzzleX = o[0] + f[0] * 1.2 + Math.cos(this.yaw) * .2 * (1 - this.ads);
@@ -790,7 +824,9 @@ export class Player {
     let muzzleZ = o[2] + f[2] * 1.2 + Math.sin(this.yaw) * .2 * (1 - this.ads);
     // Better: out along the line of sight to where the gun's muzzle is drawn, so tracer, smoke and flash leave the barrel you see.
     const ms = g.viewModel && g.viewModel.muzzleScreen, R = g.renderer;
-    if (ms && ms.id === id && R.screenRay && R.camPos) {
+    // (In third person the gun on screen is the one in your body's hands: the flash comes from about where it is.)
+    if (tp) { muzzleX = o[0] + f[0] * 1.1 + Math.cos(this.yaw) * .32; muzzleY = o[1] + f[1] * 1.1 - .45; muzzleZ = o[2] + f[2] * 1.1 + Math.sin(this.yaw) * .32; }
+    else if (ms && ms.id === id && R.screenRay && R.camPos) {
       const d = R.screenRay(Math.max(-1, Math.min(1, ms.x)), Math.max(-1, Math.min(1, ms.y)));
       const along = 1.2 / Math.max(.3, d[0] * f[0] + d[1] * f[1] + d[2] * f[2]);
       muzzleX = R.camPos[0] + d[0] * along; muzzleY = R.camPos[1] + d[1] * along; muzzleZ = R.camPos[2] + d[2] * along;
@@ -902,7 +938,7 @@ export class Player {
     this.swing = it.rate * .58;
     this.swingDur = it.rate * .58;
     g.audio.simple('swing');
-    const o = this.eyePos(), f = this.forward();
+    const [o, f] = this.aim();
     // Cone sweep through the crowd.
     let hits = 0;
     const cx = o[0] + f[0] * it.range * .5, cz = o[2] + f[2] * it.range * .5;
@@ -983,7 +1019,7 @@ export class Player {
   }
 
   throwItem(it, id) {
-    const o = this.eyePos(), f = this.forward();
+    const [o, f] = this.aim();
     const v = it.sticky ? 11 : 17;
     this.projectiles.push({
       kind: id, x: o[0] + f[0] * .6, y: o[1] + f[1] * .6, z: o[2] + f[2] * .6,
@@ -1003,7 +1039,7 @@ export class Player {
   buildPlan() {
     const g = this.g, it = ITEMS[this.weapon];
     if (!this.alive || !it || it.type !== 'block' || g.ui.modal || (g.bikes && g.bikes.ride)) return null;
-    const w = g.world, o = this.eyePos(), f = this.forward();
+    const w = g.world, [o, f] = this.aim();
     const hit = w.raycast(o[0], o[1], o[2], f[0], f[1], f[2], 9);
     if (!hit) return null;
     const x = hit.x + hit.nx, y = hit.y + hit.ny, z = hit.z + hit.nz;
@@ -1127,10 +1163,31 @@ export class Player {
     }
   }
 
+  // Where you are aiming: from your eyes along your line of sight. In third person the crosshair is the camera's, out over your
+  // shoulder, so it is from your eyes to whatever is under that crosshair: what you shoot, hit, build on or reach for is what it is on.
+  aim() {
+    const g = this.g, R = g.renderer, o = this.eyePos(), f = this.forward();
+    if ((g.tpDist || 0) > .3 && R.camPos && R.camForward) {
+      const c = R.camPos, cf = R.camForward, hit = g.world.raycast(c[0], c[1], c[2], cf[0], cf[1], cf[2], 220, true);
+      // A little way into what it hits, so the line from your eyes ends in that block, not on the edge of its neighbour.
+      let d = hit ? hit.dist + .08 : 220;
+      // Or a person under the crosshair, nearer than the wall behind them: the line from your eyes goes into them, not past them to the
+      // wall. Only someone out in front of you; anyone between you and the camera is not who you are looking at.
+      const near = Math.hypot(c[0] - o[0], c[1] - o[1], c[2] - o[2]) + .4;
+      const n = g.npcs.raycast(c[0], c[1], c[2], cf[0], cf[1], cf[2], d);
+      if (n && n.t > near && n.t + .25 < d) d = n.t + .25;
+      const zs = g.horde.raycast(c[0], c[1], c[2], cf[0], cf[1], cf[2], Math.min(d, 90), 4, this.aimOut || (this.aimOut = []));
+      for (const z of zs) if (z.t > near) { if (z.t + .25 < d) d = z.t + .25; break; }
+      const tx = c[0] + cf[0] * d - o[0], ty = c[1] + cf[1] * d - o[1], tz = c[2] + cf[2] * d - o[2], tl = Math.hypot(tx, ty, tz);
+      if (tl > .3) { f[0] = tx / tl; f[1] = ty / tl; f[2] = tz / tl; }
+    }
+    return [o, f];
+  }
+
   // What is the player looking at?
   updateInteract() {
     const g = this.g;
-    const o = this.eyePos(), f = this.forward();
+    const [o, f] = this.aim();
     const hit = g.world.raycast(o[0], o[1], o[2], f[0], f[1], f[2], 4.6);
     this.highlight = hit && hit.dist < 4.6 ? hit : null;
     this.interact = null;
@@ -1189,7 +1246,7 @@ export class Player {
   toSave() {
     return {
       x: this.x, y: this.y, z: this.z, yaw: this.yaw, pitch: this.pitch, health: this.health, infection: this.infection, stamina: this.stamina, hunger: this.hunger, rest: this.rest, sedated: this.sedated, home: this.home, torchItem: true,
-      scrip: this.scrip, inventory: this.inventory, mags: this.mags, weapon: this.weapon, armor: this.armor, rep: this.rep,
+      scrip: this.scrip, inventory: this.inventory, mags: this.mags, weapon: this.weapon, armor: this.armor, gearCamp: this.gearCamp, gearOn: this.gearOn, head: this.head, rep: this.rep,
       loadout: this.loadout, charName: this.charName, skin: this.skin, bornDay: this.bornDay, kills: this.kills, headshots: this.headshots, voxelsBroken: this.voxelsBroken, discovered: this.discovered, campRep: this.campRep, grief: this.grief, wanted: this.wanted, bail: this.bail || {}, bailExtra: this.bailExtra || {}, bailLock: this.bailLock || {}, campKills: this.campKills || {}, crewRep: this.crewRep || 0, radioNotify: this.radioNotify || {}, invPos: this.invPos || {}, dlg: this.dlg, perks: this.perks || {}, pendingKit: this.pendingKit || null,
     };
   }
@@ -1205,5 +1262,9 @@ export class Player {
     // From before the flashlight was something you carried.
     if (!s.torchItem && this.loadout !== 'survival' && !this.count('flashlight')) this.add('flashlight', 1);
     this.torchItem = true;
+    if (s.gearCamp === undefined) {
+      this.gearOn = true; this.head = null; this.gearCamp = -1;
+      if (this.home >= 0 && this.loadout !== 'drifter') { this.gearCamp = this.home; if (!this.count('colours')) this.add('colours', 1); }
+    }
   }
 }

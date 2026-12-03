@@ -99,6 +99,9 @@ const ART = {
   whiskey: { fill: [[10, 7, 12, 8], [11, 6, 10, 1], [14, 1, 4, 5]], holes: [[12, 9, 8, 3]] },
   jacket: { fill: [[10, 2, 12, 13], [5, 3, 5, 10], [22, 3, 5, 10]], holes: [[14, 2, 4, 3], [15, 5, 2, 2], [10, 3, 1, 10], [21, 3, 1, 10]] },
   riot: { fill: [[9, 1, 14, 14]], holes: [[9, 1, 3, 5], [20, 1, 3, 5], [13, 1, 6, 3], [9, 9, 14, 1]] },
+  helmet: { fill: [[10, 4, 12, 7], [12, 2, 8, 2], [8, 10, 16, 2]], holes: [[12, 11, 8, 1]] },
+  cap: { fill: [[11, 4, 10, 6], [13, 3, 6, 1], [21, 8, 7, 2]] },
+  colours: { fill: [[9, 2, 14, 12], [6, 3, 3, 6], [23, 3, 3, 6]], holes: [[14, 2, 4, 2], [6, 6, 3, 1], [23, 6, 3, 1]] },
   tactical: { fill: [[9, 1, 14, 14]], holes: [[9, 1, 3, 5], [20, 1, 3, 5], [13, 1, 6, 3], [9, 10, 14, 1], [14, 10, 1, 5], [18, 10, 1, 5]] },
   flashlight: { fill: [[5, 6, 16, 4], [21, 4, 3, 8], [24, 3, 2, 10]], holes: [[11, 6, 3, 1]] },
   bike_keys: { fill: [[3, 4, 9, 8], [12, 7, 15, 2], [20, 9, 2, 3], [24, 9, 2, 2]], holes: [[5, 6, 5, 4]] },
@@ -133,7 +136,7 @@ const INV_SIZE = { pistol: [2, 1], revolver: [2, 1], smg: [3, 2], shotgun: [4, 2
   tactical: [3, 3], backpack: [3, 3], flashlight: [2, 1], bike_keys: [2, 1], metrocard: [2, 1], cloth: [2, 1], scrap: [2, 1], whiskey: [1, 2], water: [1, 2] };
 const invSize = (id) => INV_SIZE[id] || [1, 1];
 // The bag's tabs, and what goes under each.
-const INV_TABS = [['weapons', 'Weapons', ['melee', 'gun', 'throw', 'tool']], ['building', 'Building', ['block']], ['apparel', 'Apparel', ['armor', 'pack']], ['aid', 'Aid', ['med', 'food']], ['ammo', 'Ammo', ['ammo']], ['misc', 'Misc', ['papers', 'keys']], ['junk', 'Junk', ['junk']]];
+const INV_TABS = [['weapons', 'Weapons', ['melee', 'gun', 'throw', 'tool']], ['building', 'Building', ['block']], ['apparel', 'Apparel', ['armor', 'wear', 'pack']], ['aid', 'Aid', ['med', 'food']], ['ammo', 'Ammo', ['ammo']], ['misc', 'Misc', ['papers', 'keys']], ['junk', 'Junk', ['junk']]];
 // A voice's own colour on the radio: blues and greens and violets, one per name, the same every time.
 const voiceTint = (who) => {
   let hh = 7;
@@ -803,7 +806,8 @@ export class UI {
     const it = P.weapon ? ITEMS[P.weapon] : null;
     const scoped = it && it.scope && P.ads > .85;
     $('scope').style.display = scoped ? 'block' : 'none';
-    $('crosshair').style.display = (g.settings.crosshair === false || (P.ads > .6 && it?.type === 'gun')) ? 'none' : 'block';
+    // Third person always has one, aiming or not: without the gun's sights to look down, it is the only way to know where a shot goes.
+    $('crosshair').style.display = (g.tpDist || 0) > .3 ? 'block' : (g.settings.crosshair === false || (P.ads > .6 && it?.type === 'gun')) ? 'none' : 'block';
     $('weapon-box').style.opacity = scoped ? 0 : 1;
 
     const pr = $('prompt');
@@ -1743,7 +1747,7 @@ export class UI {
     for (const id of ids) {
       const it = ITEMS[id], n = P.count(id), [w, h] = invSize(id), [x, y] = at[id];
       const b = document.createElement('div');
-      b.className = `dz-item${P.weapon === id || P.armor === id ? ' eq' : ''}${id === sel ? ' sel' : ''}`;
+      b.className = `dz-item${P.weapon === id || P.armor === id || P.head === id || (id === 'colours' && P.gearOn) ? ' eq' : ''}${id === sel ? ' sel' : ''}`;
       b.style.left = `${x * STEP}px`; b.style.top = `${y * STEP}px`; b.style.width = `${w * STEP - GAP}px`; b.style.height = `${h * STEP - GAP}px`;
       const qty = it.type === 'gun' ? `${P.mags[id] ?? 0}/${it.mag}` : it.type === 'block' && P.freeBuild() ? '&infin;' : n > 1 ? `${n}` : '';
       if (h === 1) b.classList.add('flat');
@@ -2728,6 +2732,7 @@ export class UI {
         f.shown.textContent = f.text.slice(0, f.said); f.rest.textContent = f.text.slice(f.said);
       }
       // Over the head, wherever that is: lying down, it is back along the body and only a little above the bed.
+      if (n.self && !((g.tpDist || 0) > .6)) { f.el.style.display = 'none'; continue; }
       const lying = n.state === 7, back = lying ? (n.kid ? 1.1 : 1.7) : 0;
       const y = n.y + (lying ? 1 : (n.kid ? 2.5 : 3.4) + (n.state === 5 ? -.7 : 0)), x = n.x - Math.sin(n.yaw) * back, z = n.z - Math.cos(n.yaw) * back;
       const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
