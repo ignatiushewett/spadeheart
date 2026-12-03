@@ -4592,8 +4592,7 @@ export class NPCs {
       const b = n.onBike, fx = Math.sin(b.yaw), fz = -Math.cos(b.yaw);
       // Leaning with the bike: a person cannot be drawn tipped over, so they are drawn shifted that way and a little lower, which
       // reads the same from any distance.
-      const lean = b.lean || 0, rx = Math.cos(b.yaw), rz = Math.sin(b.yaw), side = Math.sin(lean) * 1.15;
-      n.x = b.x - fx * .65 + rx * side; n.z = b.z - fz * .65 + rz * side; n.y = b.sy + .85 - (1 - Math.cos(lean)) * 1.2; n.yaw = n.ys = Math.atan2(fx, fz);
+      n.x = b.x - fx * .65; n.z = b.z - fz * .65; n.y = b.sy + .85; n.yaw = n.ys = Math.atan2(fx, fz);
       n.state = 5.5; n.aim = 0;   // riding: the seated pose with the hands out on the grips (ACTOR_VS)
       return;
     }
@@ -5913,7 +5912,7 @@ export class NPCs {
         if (s >= 0 && s < 1) st = 9 + s * .99;
         else if (st === 3) st = 0;
       }
-      A.push(d2 < 50 * 50 ? 0 : 1, n.x, n.y, n.z, n.ys, n.phase, st, n.variant, extra);
+      A.push(d2 < 50 * 50 ? 0 : 1, n.x, n.y, n.z, n.ys, n.onBike ? n.onBike.lean || 0 : n.phase, st, n.variant, extra);
     }
   }
 

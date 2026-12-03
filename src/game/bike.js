@@ -987,7 +987,7 @@ export class Bikes {
         for (const x of [-4, 4]) { for (let y = 1; y <= HUB_Y; y++) vox(x, y, -10, RED, 1); for (let z = -12; z <= -8; z++) vox(x, 1, z, RED, 1); }
         for (let x = -3; x <= 3; x++) vox(x, 1, -12, RED, 1);
       }
-      if (b !== this.ride) continue;
+      if (b !== this.ride || (this.g.tpDist || 0) > .6) continue;
       const P = this.g.player, e = P.eyePos();
       // One box from a to z, as thick as it says, laid along the line between them at whatever angle that is.
       const limb = (a, z, thick, col) => {

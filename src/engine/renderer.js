@@ -596,8 +596,10 @@ export class Renderer {
         gl.uniform4fv(u.uLightPos, this.lightPos);
         gl.uniform3fv(u.uLightCol, this.lightCol);
       }
-      gl.uniform4f(u.uSpotPos, this.camPos[0], this.camPos[1], this.camPos[2], this.spot);
-      gl.uniform3fv(u.uSpotDir, this.camForward);
+      // Your torch: from your eyes, or in third person from your chest (spotFrom, spotAim).
+      const sf = this.spotFrom || this.camPos;
+      gl.uniform4f(u.uSpotPos, sf[0], sf[1], sf[2], this.spot);
+      gl.uniform3fv(u.uSpotDir, this.spotFrom && this.spotAim ? this.spotAim : this.camForward);
       gl.uniform1i(u.uSpotN, this.spotN);
       if (this.spotN) {
         gl.uniform4fv(u.uSpots, this.spotPos);

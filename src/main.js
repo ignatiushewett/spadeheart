@@ -3402,9 +3402,17 @@ class Game {
     this.tpDist = damp(this.tpDist || 0, tpWant, this.tpSnap ? 26 : 10, dt);
     if (!tpIn && Math.abs(this.tpDist - tpWant) < .03) this.tpSnap = false;
     if (this.tpDist < .02) this.tpDist = tpWant ? this.tpDist : 0;
+    const rideNow = this.bikes.ride, running = P.sprinting && Math.hypot(P.vx || 0, P.vz || 0) > 5;
+    const farWant = rideNow ? 4.3 + Math.min(1.4, Math.abs(rideNow.v || 0) * .045) : running ? 3.8 : P.crouch ? 2.85 : 3.3;
+    this.tpFar = damp(this.tpFar || farWant, farWant, 2.2, dt);
     if (this.tpDist > .05) {
+      // On a bike it looks down over you a little, so the whole bike is in view.
+      if (rideNow) cam.pitch -= .17 * Math.min(1, this.tpDist / 1.2);
       const cp = Math.cos(cam.pitch), fx = Math.sin(cam.yaw) * cp, fy = Math.sin(cam.pitch), fz = -Math.cos(cam.yaw) * cp;
-      const rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw), side = Math.min(1, this.tpDist / 1.2) * 1.05, up = Math.min(1, this.tpDist / 1.2) * .4;
+      // Over the right shoulder on foot, with you a little left of the middle of the view; on a bike, behind it and higher, near the
+      // middle. Looking down, it rises over you; looking up, it comes in towards you rather than down into the ground.
+      const kf = Math.min(1, this.tpDist / 1.2);
+      const rx = Math.cos(cam.yaw), rz = Math.sin(cam.yaw), side = kf * (rideNow ? .12 : .78), up = kf * ((rideNow ? .95 : .36) + Math.max(0, -cam.pitch) * .45);
       // It trails you a little: a moment behind as you set off, drifting in after you as you stop, and softer over a jump or a step up.
       // Your head bob is not passed on to it. Never more than a short way behind, and none of it once the camera is back in your eyes.
       const tgt = [P.x, P.y + P.eye + P.eyeSmooth, P.z];
@@ -3419,10 +3427,14 @@ class Game {
       let ox = b[0] + rx * side, oy = b[1] + up, oz = b[2] + rz * side;
       const sh = this.world.raycast(b[0], b[1], b[2], rx, 0, rz, side + .3, F_GLASS | F_LEAF);
       if (sh && sh.dist < side + .3) { ox = b[0] + rx * Math.max(0, sh.dist - .3); oz = b[2] + rz * Math.max(0, sh.dist - .3); }
-      const hit = this.world.raycast(ox, oy, oz, -fx, -fy, -fz, this.tpDist + .4, F_GLASS | F_LEAF);
-      const d = hit ? Math.max(.25, Math.min(this.tpDist, hit.dist - .35)) : this.tpDist;
+      const reach = this.tpDist / 3.1 * this.tpFar * (1 - .3 * Math.max(0, cam.pitch));
+      const hit = this.world.raycast(ox, oy, oz, -fx, -fy, -fz, reach + .4, F_GLASS | F_LEAF);
+      // Something in the way: straight in to clear it, and once past it, back out again gently, not in a jump.
+      const lim = Math.min(hit ? Math.max(.25, hit.dist - .35) : 99, reach + .5);
+      this.tpLim = this.tpLim === undefined || lim < this.tpLim ? lim : this.tpLim + (lim - this.tpLim) * Math.min(1, dt * 3.5);
+      const d = Math.min(reach, this.tpLim);
       cam.x = ox - fx * d; cam.y = oy - fy * d; cam.z = oz - fz * d;
-    } else this.tpPivot = null;
+    } else { this.tpPivot = null; this.tpLim = undefined; }
     cam.roll = (Math.cos(P.bob) * .004 * P.bobAmt) + (P.alive ? 0 : Math.min(.7, P.deadT * .45)) + (rand() - .5) * shake * .3 + (this.bikes.ride ? this.bikes.ride.lean * .6 : 0);
     const base = this.settings.fov * Math.PI / 180 * .72;
     const it = P.weapon ? ITEMS[P.weapon] : null;
@@ -3434,6 +3446,18 @@ class Game {
     r.exposure = P.exposure;
     r.underwater = cam.y < WATER_Y;
     r.spot = P.flashlight ? 1.35 : 0;
+    // In third person the torch is on you, not on the camera: the beam comes from your chest, a little to the right, and goes to
+    // whatever the crosshair is on.
+    if (P.flashlight && (this.tpDist || 0) > .6) {
+      const cp = Math.cos(cam.pitch), fx = Math.sin(cam.yaw) * cp, fy = Math.sin(cam.pitch), fz = -Math.cos(cam.yaw) * cp;
+      const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), e0 = P.eyePos();
+      const from = this.spotFrom || (this.spotFrom = new Float32Array(3)), aim = this.spotAim || (this.spotAim = new Float32Array(3));
+      from[0] = e0[0] + cy * .22 + sy * .35; from[1] = e0[1] - .55; from[2] = e0[2] + sy * .22 - cy * .35;
+      const far = Math.min(60, Math.max(4, this.focusSmooth || 30));
+      const tx = cam.x + fx * far - from[0], ty = cam.y + fy * far - from[1], tz = cam.z + fz * far - from[2], tl = Math.hypot(tx, ty, tz) || 1;
+      aim[0] = tx / tl; aim[1] = ty / tl; aim[2] = tz / tl;
+      r.spotFrom = from; r.spotAim = aim;
+    } else r.spotFrom = null;
     this.bikes.lights(r);
     this.explFlash = Math.max(0, this.explFlash - dt * 2.2);
     if (this.wakeFx) this.updateWake(dt);
@@ -3787,13 +3811,16 @@ class Game {
       // to face the way it is walking, holds its heading when you stop and look round it, and swings back round to the crosshair only
       // when there is a gun up or a blow being struck; all of it at a person's pace of turning, not snapped.
       const tpOn = (this.tpDist || 0) > .6 && !this.bikes.ride;
+      const bike = this.bikes.ride;
       let want = B.yaw;
-      if (!tpOn || ready || P.swing > 0 || P.sitting) want = P.yaw;
+      if (bike) want = bike.yaw;
+      else if (!tpOn || ready || P.swing > 0 || P.sitting) want = P.yaw;
       else if (B.moving) want = Math.atan2(P.vx, -P.vz);
       let dy = want - B.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      B.yaw = !tpOn ? want : B.yaw + dy * Math.min(1, dt * (ready ? 14 : 7));
+      // Quick to swing round into a new direction (a sharp turn faster than a slight one), then settling onto it.
+      B.yaw = !tpOn ? want : B.yaw + dy * Math.min(1, dt * (ready ? 14 : 8 + Math.abs(dy) * 5));
       // Crouched: the same figure, let down into the ground by the height you lose, so its shadow is as short as you are. (The kneeling
       // pose read as a fall.)
       const sinkTo = P.sitting ? 1 : P.crouch && !this.bikes.ride ? 2.72 - 1.8 : 0;
@@ -3810,10 +3837,14 @@ class Game {
         P.bodyCols = { shirt: sl, pants: px(3), shoes: px(4) };
       }
       // Up a step the way your view goes up it, eased rather than in one jump.
-      const by = P.y + (P.eyeSmooth || 0) - B.sink;
-      this.actors.pushShadowOnly(P.x, by, P.z, Math.PI - B.yaw, B.phase, st, look, extra + L.camp * 64);
+      let bx = P.x, by = P.y + (P.eyeSmooth || 0) - B.sink, bz = P.z;
+      if (bike) {
+        const fx = Math.sin(bike.yaw), fz = -Math.cos(bike.yaw);
+        bx = bike.x - fx * .65; bz = bike.z - fz * .65; by = bike.sy + .85;
+      }
+      this.actors.pushShadowOnly(bx, by, bz, Math.PI - B.yaw, bike ? bike.lean || 0 : B.phase, st, look, extra + L.camp * 64);
       // Something for your own words to hang over.
-      this.selfAnchor = Object.assign(this.selfAnchor || { name: P.charName || 'You', self: true, dead: false, kid: false }, { x: P.x, y: by, z: P.z, yaw: Math.PI - B.yaw, state: P.sitting ? 5 : 0 });
+      this.selfAnchor = Object.assign(this.selfAnchor || { name: P.charName || 'You', self: true, dead: false, kid: false }, { x: bx, y: by, z: bz, yaw: Math.PI - B.yaw, state: P.sitting ? 5 : 0 });
       if ((this.tpDist || 0) > .6) this.actors.shadowOnly = 0;   // third person: you, drawn
     }
     this.actors.upload(gl);

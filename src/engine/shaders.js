@@ -1483,7 +1483,8 @@ void main(){
     if(limb>=4&&limb<=5){
       float s=limb==4?swing:-swing;
       // A child on a grown-up's seat: thighs along it, shins sticking out over the front edge rather than down through it.
-      if(sitting){ B=rotX(-1.32)*rotZ(limb==4?.1:-.1); joint=child?.3:1.15; }
+      if(riding){ B=rotX(-.45)*rotZ(limb==4?.2:-.2); joint=.7; }
+      else if(sitting){ B=rotX(-1.32)*rotZ(limb==4?.1:-.1); joint=child?.3:1.15; }
       // Legs trailing and kicking at nothing, each at its own speed.
       else if(falling){ B=rotX(.3+sin(uTime*(limb==4?6.3:7.9)+seed)*.42)*rotZ(limb==4?.2:-.2); joint=.5+sin(uTime*6.+seed+float(limb))*.28; }
       else if(asleep){ B=rotX(limb==4?.08:-.08); joint=limb==4?.2:.34; }
@@ -1508,7 +1509,7 @@ void main(){
       float raise;
       if(human){
         if(asleep) raise=.0;
-        else if(riding) raise=-1.02+sin(uTime*2.1+seed+float(limb))*.02;
+        else if(riding) raise=-1.48+sin(uTime*2.1+seed+float(limb))*.02;
         else if(sitting) raise=-.55;
         else if((state==3.||(aiming&&weapon>0&&weapon<8))&&!freeArm) raise=-1.5;
         else if(state==4.&&limb==2) raise=-.7+sin(uTime*2.6+seed)*.36;
@@ -1520,7 +1521,7 @@ void main(){
       }
       // Arms thrown up and out, clawing at the air.
       if(falling) raise=-2.35+sin(uTime*8.3+seed+float(limb)*1.7)*.3;
-      float inward=riding?(limb==2?-.16:.16):falling?(limb==2?.42:-.42):(human&&limb==2&&!freeArm&&(state==3.||(aiming&&weapon>0&&weapon<8)||(twoHand&&state!=4.)))?.42:(limb==2?.08:-.08);
+      float inward=riding?(limb==2?-.34:.34):falling?(limb==2?.42:-.42):(human&&limb==2&&!freeArm&&(state==3.||(aiming&&weapon>0&&weapon<8)||(twoHand&&state!=4.)))?.42:(limb==2?.08:-.08);
       if(held){
         if(limb==3){ raise=aiming?.3:0.; inward=aiming?-1.3:-.08; }
         else { raise=lh.x; inward=lh.y; }
@@ -1540,7 +1541,7 @@ void main(){
         else if(limb==3&&weapon>0) joint=0.;
         else if(aimArms&&!freeArm) joint=.12;
         else if(asleep) joint=.1;
-        else if(riding) joint=.42;
+        else if(riding) joint=.9;
         else if(sitting) joint=.75;
         else if(state==4.) joint=limb==2?.95+sin(uTime*3.3+seed)*.3:.22;
         else if(state==6.||kneel) joint=limb==3?.7+sin(uTime*6.+seed)*.55:.5+sin(uTime*2.+seed)*.2;
@@ -1608,7 +1609,10 @@ void main(){
     p.y+=sin(uTime*1.5+seed)*.008*clamp(p.y-.9,0.,2.);
     if(!sitting&&!walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(uTime*.27+seed*1.3)*.022); p=W*(p-vec3(0,1.2,0))+vec3(0,1.2,0); n=W*n; }
     // Riding: the whole upper body over the tank, the arms going with it out to the bars.
-    if(riding&&limb!=4&&limb!=5){ mat3 W=rotX(.3); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
+    if(riding&&limb!=4&&limb!=5){
+      if(limb==1||limb==6){ mat3 Hd=rotX(-.62); vec3 nk=vec3(0,2.08,.05); p=Hd*(p-nk)+nk; n=Hd*n; }
+      mat3 W=rotX(.8); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n;
+    }
     // Upper body only: tilting the legs as well would lift a foot off the ground.
     if(walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(phase)*.02)*rotX(.04); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
     // Into the swing with the whole body: turned away and leaning back on the wind-up, then over and round on the blow.
@@ -1619,7 +1623,7 @@ void main(){
   float lean=falling?(mod(seed,2.)>1.?.42:-.3):(state<10.&&!human)?(.1+sin(seed*2.3)*.09)+(state>=1.?.1:0.):0.;
   mat3 L=rotX(lean)*rotZ((state<10.&&!human)?sin(phase*.5+seed)*.05:0.);
   p=L*p; n=L*n;
-  p.y+=state<10.?abs(sin(phase))*.05:0.;
+  p.y+=state<10.&&!riding?abs(sin(phase))*.05:0.;
   // A seated hip rests on top of a one-voxel bench.
   if(sitting) p.y-=.08;
   // Kneeling, the hips come down by the length of a shin.
@@ -1671,6 +1675,7 @@ void main(){
     if(moving) p.y+=abs(sw)*.035;
   }
   if(rightHand){ p.x=-p.x; n.x=-n.x; }
+  if(human&&!dog&&abs(state-5.5)<.01){ mat3 Lr=rotZ(phase); vec3 gr=vec3(0.,-.85,0.); p=Lr*(p-gr)+gr; n=Lr*n; }
   float cy=cos(iPos.w), sy=sin(iPos.w);
   vec3 wp=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iPos.xyz;
   vNormal=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy);
