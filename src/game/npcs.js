@@ -1769,7 +1769,21 @@ export class NPCs {
   }
 
   // How many will follow you: three to start, more as word gets round that you are worth following, up to eight.
-  crewRoom() { return Math.max(3, Math.min(8, 3 + Math.floor(Math.max(0, this.g.player.crewRep || 0) / 20))); }
+  crewRoom() { return this.g.cheats && this.g.cheats.crew ? 99 : Math.max(3, Math.min(8, 3 + Math.floor(Math.max(0, this.g.player.crewRep || 0) / 20))); }
+
+  // A companion out of nowhere, for the dev menu: next to you and already on your frequency, kitted out to the tier asked for
+  // (0 street clothes and a bat, up to 3 a plate carrier and a machine gun). Over the crew limit if need be.
+  devCompanion(tier) {
+    const g = this.g, P = g.player, kit = [['bat', null], ['pistol', 1], ['rifle', 2], ['lmg', 3]][tier] || ['bat', null];
+    const a = P.yaw + Math.PI + (rand() - .5) * 1.4, x = P.x + Math.sin(a) * 2, z = P.z - Math.cos(a) * 2;
+    const n = new NPC('follower', x, P.y, z, { weapon: kit[0], variant: wardrobeRow([kit[1] ? CREW_ARMOUR[kit[1]].wear : 'civ']), hp: 400 });
+    n.name = `${n.name.split(' ')[0]} ${SURVIVOR_SURNAMES[(n.personaSeed >>> 3) % SURVIVOR_SURNAMES.length]}`;
+    n.home = -1; n.purse = 20; n.joined = g.day; n.kills = 0; n.slot = this.followers.length * 2.1 + 1;
+    if (kit[0] !== 'bat') n.gunFrom = 'the dev menu';
+    this.list.push(n);
+    this.followers.push(n);
+    return n;
+  }
 
   // What your crew think of you, and so what the people you might take on hear about you.
   crewRepAdd(d) { const P = this.g.player; P.crewRep = Math.max(-40, Math.min(100, (P.crewRep || 0) + d)); }

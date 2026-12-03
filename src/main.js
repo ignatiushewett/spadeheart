@@ -847,7 +847,10 @@ class Game {
       document.getElementById(`dev-c-${arg}`).classList.toggle('on', ch[arg]);
       if (arg === 'spades' && ch.spades) P.scrip = Math.max(P.scrip, 999999);
       if (arg === 'ignore') this.horde.ignorePlayer = ch.ignore || !!this.photoMode;
-      note({ god: 'Nothing hurts you', ammo: 'Magazines never run dry', spades: 'Spades never run out', ignore: 'The dead pay you no attention' }[arg] + (ch[arg] ? ': on.' : ': off.'));
+      note({ god: 'Nothing hurts you', ammo: 'Magazines never run dry', spades: 'Spades never run out', ignore: 'The dead pay you no attention', crew: 'No limit on your crew' }[arg] + (ch[arg] ? ': on.' : ': off.'));
+    } else if (kind === 'comp') {
+      const n = this.npcs.devCompanion(+arg);
+      note(`${n.name} is with you (${this.npcs.followers.length} in your crew).`);
     } else if (kind === 'horde') {
       // A crowd that has your scent, coming in from out of sight on all sides but mostly from behind.
       const H = this.horde, W = this.world;
