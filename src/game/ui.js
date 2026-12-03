@@ -2815,7 +2815,7 @@ export class UI {
     this.pdots.forEach((el, i) => {
       const m = list[i];
       if (!m) { el.style.display = 'none'; return; }
-      const x = m.x, y = m.y + 4.1, z = m.z;
+      const x = m.x, y = m.y + 3.5, z = m.z;
       const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
       const nx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, ny = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
       if (w <= 0 || Math.abs(nx) > 1.02 || Math.abs(ny) > 1.02) { el.style.display = 'none'; return; }
