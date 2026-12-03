@@ -133,10 +133,10 @@ const weaponParts = (box) => {
   g(W.bat, .9, -1, .1, 8, 1, Wd); g(W.bat, .6, 8, .2, 12.6, .85, Wd);
   g(W.machete, .16, .5, -.1, 10.2, 1.2, Bl); g(W.machete, .5, 10.2, .2, 12.8, .9, Wd);
   g(W.katana, .16, -2.5, .2, 9.6, .8, Bl); g(W.katana, .8, 9.6, -.1, 10, 1.1); g(W.katana, .46, 10, .25, 13, .75);
-  g(W.axe, .46, -.6, .3, 13.6, .8, Wd); g(W.axe, .62, -.5, .1, 2, 1, G); g(W.axe, .42, -.3, 1, 2.2, 2.2, G); g(W.axe, .26, -.75, 2.2, 2.75, 3.4, Bl);
-  g(W.axe, .36, .1, -.8, 1.4, .1, G); g(W.axe, .22, .4, -1.5, 1.1, -.8, G);
+  g(W.axe, .46, -.6, .3, 13.6, .8, Wd); g(W.axe, .62, -.5, .1, 2, 1, G); g(W.axe, .42, -.3, -1.1, 2.2, .1, G); g(W.axe, .26, -.75, -2.3, 2.75, -1.1, Bl);
+  g(W.axe, .36, .1, 1, 1.4, 1.9, G); g(W.axe, .22, .4, 1.9, 1.1, 2.6, G);
   g(W.spear, .36, -9, .35, 16, .71, Wd); g(W.spear, .2, -12.5, .2, -9, .86, Bl);
-  g(W.crowbar, .3, -.4, .32, 12.6, .64); g(W.crowbar, .3, -1, .32, -.4, 1.7); g(W.crowbar, .3, -.4, 1.3, .7, 1.7); g(W.crowbar, .22, .7, 1.36, 1.1, 1.64, Bl); g(W.crowbar, .26, 12.6, .36, 13.5, .6);
+  g(W.crowbar, .3, -.4, .32, 12.6, .64); g(W.crowbar, .3, -1, -.74, -.4, .64); g(W.crowbar, .3, -.4, -.74, .7, -.34); g(W.crowbar, .26, 12.6, .36, 13.5, .6);
   g(W.sledge, .5, .9, .3, 13.4, .85, Wd); g(W.sledge, .58, 11.6, .26, 13.4, .89, G); g(W.sledge, 1.3, -1.4, -.95, .9, 2.1, G); g(W.sledge, 1.36, -1.5, -.6, -1.4, 1.75, Bl);
 };
 
@@ -155,9 +155,9 @@ const weaponPartsMid = (box) => {
   g(W.bat, 1, -1, 0, 12.6, 1, Wd);
   g(W.machete, .4, .5, -.1, 12.8, 1.2, Bl);
   g(W.katana, .4, -2.5, .1, 13, .9, Bl);
-  g(W.axe, .5, -.6, .25, 13.6, .85, Wd); g(W.axe, .5, -.75, .85, 2.75, 3.4, Bl); g(W.axe, .4, .1, -1.4, 1.4, .25, G);
+  g(W.axe, .5, -.6, .25, 13.6, .85, Wd); g(W.axe, .5, -.75, -1.1, 2.75, .25, G); g(W.axe, .5, -.75, -2.3, 2.75, -1.1, Bl); g(W.axe, .4, .1, .85, 1.4, 2.5, G);
   g(W.spear, .5, -12.5, .2, 16, .8, Wd);
-  g(W.crowbar, .4, -1, .3, 13.5, .7); g(W.crowbar, .4, -1, .7, -.4, 1.7); g(W.crowbar, .4, -.4, 1.3, .8, 1.7);
+  g(W.crowbar, .4, -1, .3, 13.5, .7); g(W.crowbar, .4, -1, -.7, -.4, .3); g(W.crowbar, .4, -.4, -.7, .8, -.3);
   g(W.sledge, .6, .9, .25, 13.4, .9, Wd); g(W.sledge, 1.3, -1.4, -.95, .9, 2.1, G);
 };
 
@@ -198,6 +198,8 @@ const bodyDetail = (part, box) => {
   // A faction armband on each sleeve, just proud of the arm on every side so it never z-fights.
   box(-7.2, 17, -1.2, -3.8, 19, 2.2, 2, SLOT.BAND);
   box(3.8, 17, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);
+  box(-4.6, 16.1, -.9, -3.5, 20.9, 1.9, 2, SLOT.SHIRT); box(3.5, 16.1, -.9, 4.6, 20.9, 1.9, 3, SLOT.SHIRT);
+  box(-6.8, 15.1, -.85, -4.2, 16.6, 1.85, 2, SLOT.SHIRT); box(4.2, 15.1, -.85, 6.8, 16.6, 1.85, 3, SLOT.SHIRT);
   weaponParts(box);
 };
 
@@ -229,6 +231,7 @@ const bodyMid = (part, box) => {
   part(-3, 13, -4, 3, 20, -2, 0, () => SLOT.PACK);
   box(-7.2, 16, -1.2, -3.8, 19, 2.2, 2, SLOT.BAND);
   box(3.8, 16, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);
+  box(-4.6, 16.1, -.9, -3.5, 20.9, 1.9, 2, SLOT.SHIRT); box(3.5, 16.1, -.9, 4.6, 20.9, 1.9, 3, SLOT.SHIRT);
   weaponPartsMid(box);
 };
 

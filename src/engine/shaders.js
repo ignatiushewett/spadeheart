@@ -1432,12 +1432,16 @@ void main(){
   if((extra&1)==1&&(bone==1||bone==6)) hide=true;  // head destroyed
   if(wpn>0&&wpn<15&&wpn!=weapon) hide=true;
   if(vSlot==15&&vFaction==0) hide=true;            // armband: camp members only
+  if(wpn==11&&vSlot==10) vSlot=16;                 // the axe's red head
   vec3 p=aPos, n=aNormal;
   // Heavy armour fills the chest out: wider, and deeper front to back.
   if((flags&16)!=0&&bone==0&&vSlot!=14&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
   // Right-handed: posed as a mirror image and mirrored back at the end, so the arm that carries is the right one (see below).
   bool rightHand=human&&!dog;
   if(rightHand){ p.x=(wpn>0&&wpn<15)?1.1-p.x:-p.x; n.x=-n.x; }
+  // Mirrored, each arm and leg is now on the other side, so it takes the other side's bone and turns about that shoulder or hip.
+  // (What is carried stays on the carrying arm.)
+  if(rightHand&&(wpn==0||wpn==15)){ if(bone==2) bone=3; else if(bone==3) bone=2; else if(bone==4) bone=5; else if(bone==5) bone=4; else if(bone==7) bone=8; else if(bone==8) bone=7; }
   if(!dog){
   float seed=float(vVariant)*.37;
   float swing=sin(phase);
@@ -1704,7 +1708,7 @@ float underSky(vec3 p,float fallback){
   return p.y>=textureLod(uRainMap,m,0.).r*255.+1.?1.:0.;
 }
 void main(){
-  vec3 col=vSlot==15?pow(uFactions[clamp(vFaction,0,9)],vec3(2.2)):pow(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,vec3(2.2));
+  vec3 col=vSlot==15?pow(uFactions[clamp(vFaction,0,9)],vec3(2.2)):vSlot==16?pow(vec3(.56,.13,.1),vec3(2.2)):pow(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,vec3(2.2));
   // Chunky voxel grime and blood splatter, different per body.
   // Raiders show their faces, but they have the look of people who live out there: goggles shoved up on the forehead, a stripe of
   // red across the eyes, a red rag knotted at the throat, or nothing at all, on scavenged leather and road-dirty colours.
