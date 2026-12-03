@@ -116,7 +116,10 @@ const WATCH_SIGHT = 85;   // how far out the watch on a wall picks targets: what
 // Said round a fire, to whoever else is there.
 const WARM_LINES = ['Nights are getting colder.', 'Do not let it go out, whatever you do.', 'Feels like the first warm thing in a week.', 'Remember takeout? I would kill for takeout.',
   'Pass me that log.', 'Hands are finally working again.', 'Who is on the wall tonight?', 'You smell that? Somebody is burning a tyre again.', 'My dad used to do this every summer. Upstate.'];
-const POSE = { cower: 5, warm: 0, sit: 5, class: 5, sleep: 7, work: 6, farm: 6, talk: 4, teach: 4, shop: 0, browse: 0, stand: 0, mourn: 0, patrol: 0, play: 4 };
+const POSE = { drill: 7.5, drillcmd: 4, cower: 5, warm: 0, sit: 5, class: 5, sleep: 7, work: 6, farm: 6, talk: 4, teach: 4, shop: 0, browse: 0, stand: 0, mourn: 0, patrol: 0, play: 4 };
+
+// Whoever calls the drill.
+const DRILL_LINES = ['Down. And up.', 'Flat backs. Flat.', 'Last ten, then water.', 'Feet together. Jacks, on me.', 'If you can talk, you can go lower.', 'Count it out loud.', 'Good. Again.', 'Nobody stops till I stop.'];
 
 const wardrobeRow = (kinds) => {
   const [start, n] = WARDROBE[pickOf(kinds)];
@@ -164,7 +167,7 @@ const RAIDER_NAMES = ['Crow', 'Dutch', 'Rat', 'Knuckles', 'Tiny', 'Spook', 'Mace
 const RAIDER_IDLE = ["This block's picked clean.", "Keep it down, they can hear you.", 'I told you, nothing on 9th.', "Where's the rest of the crew?", "I'm so sick of canned peaches.", "Somebody's been through here.", 'Watch the windows.', 'We should have gone north.'];
 // What the Reverend has to say from the front of the church, to the people on his side of it.
 // The Reverend's sermons. Each one is preached right through, a line at a time, in order; then a breath, and the next one.
-const SERMONS = [
+const SERMONS_REV = [
   [
     'Good morning, church. I said good morning, church. There it is. You are still here, and so am I.',
     'I want to talk to you this morning about the valley. Not the one out there past the mill. The one in the Psalm.',
@@ -394,8 +397,13 @@ export class NPCs {
       c.poiBy = {};
       // The bar's places are handed out by the bar (startTask), to adults only: never picked as just any seat or spot to stand.
       for (const p of c.pois) if (!p.bar) (c.poiBy[p.kind] || (c.poiBy[p.kind] = [])).push(p);
+      // Every bed is somewhere to sit too, while nobody is in it: on the foot of it or along a side, wherever the plan found room.
+      for (const p of c.poiBy.sleep || []) p.edges = (p.seats || []).map((q) => ({ x: q.x, z: q.z, kind: 'sit', yaw: q.yaw, seat: true, bed: p }));
+      const h = c.hall;
+      c.hallEdges = h ? (c.poiBy.sleep || []).filter((p) => p.x > h.x0 && p.x < h.x1 + 1 && p.z > h.z0 && p.z < h.z1 + 1).flatMap((p) => p.edges) : [];
     }
-    for (const p of c.pois) p.by = null;
+    for (const p of c.pois) { p.by = null; if (p.edges) for (const e of p.edges) e.by = null; }
+    if (c.drill) { c.drill.cmd.by = null; for (const q of c.drill.ranks) q.by = null; }
     for (const p of c.hallPois || []) p.by = null;
     for (const p of c.hallYard || []) p.by = null;
     for (const p of c.hallQueue || []) p.by = null;
@@ -717,18 +725,19 @@ export class NPCs {
       return r < .35 ? 'class' : r < .85 ? 'play' : 'sit';
     }
     // After dark most people are in bed. The rest drift to the stalls, where a lot of what changes hands at that hour isn't on the counter.
-    if (night) return r < .64 ? 'sleep' : r < .86 ? 'market' : r < .94 ? 'warm' : r < .98 ? 'sit' : 'talk';
-    if (evening) return r < .28 ? 'sit' : r < .5 ? 'market' : r < .62 ? 'talk' : r < .74 ? 'warm' : r < .8 ? 'stroll' : r < .9 ? 'shop' : 'sleep';
-    if (morning) return r < .2 ? 'shop' : r < .44 ? 'sit' : r < .52 ? 'warm' : r < .6 ? 'stroll' : r < .82 ? 'work' : 'talk';
-    if (r < .22) return 'work';
-    if (r < .31) return 'farm';
-    if (r < .42) return 'shop';
-    if (r < .56) return 'talk';
+    if (night) return r < .66 ? 'sleep' : r < .8 ? 'warm' : r < .88 ? 'sit' : r < .95 ? 'market' : 'talk';
+    if (evening) return r < .26 ? 'sit' : r < .44 ? 'market' : r < .58 ? 'talk' : r < .72 ? 'warm' : r < .76 ? 'stroll' : r < .8 ? 'hall' : r < .9 ? 'shop' : 'sleep';
+    if (morning) return r < .18 ? 'shop' : r < .38 ? 'sit' : r < .46 ? 'warm' : r < .52 ? 'stroll' : r < .82 ? 'work' : r < .86 ? 'hall' : 'talk';
+    if (r < .29) return 'work';
+    if (r < .37) return 'farm';
+    if (r < .46) return 'shop';
+    if (r < .6) return 'talk';
     if (r < .77) return 'sit';
-    if (r < .89) return 'stroll';   // across to the other side of the camp, for no reason they could tell you
+    if (r < .81) return 'hall';     // in at the town hall: a seat, a queue, somebody to argue with
+    if (r < .89) return 'stroll';   // down the lanes, or round the houses, for no reason they could tell you
     if (r < .92) return 'sleep';    // a nap: it was a long night on the wall
-    if (r < .94) return 'warm';
-    if (r < .96) return 'mourn';
+    if (r < .95) return 'warm';
+    if (r < .97) return 'mourn';
     return 'stand';
   }
 
@@ -737,19 +746,42 @@ export class NPCs {
     const list = c.poiBy[kind];
     if (!list || !list.length) return null;
     const home = n && n.home;
+    // A bed is taken while somebody sleeps in it or sits on the end of it.
+    const busy = (p) => p.by || (p.edges && p.edges.some((e) => e.by));
+    // Now and then a seat is the end of a bed near home that nobody is in.
+    const day = this.g.tod > .25 && this.g.tod < .85;
+    if (kind === 'sit' && home && c.poiBy.sleep && rand() < (day ? .55 : .2)) {
+      let best = null, bd = 1e12;
+      for (const p of c.poiBy.sleep) {
+        if (busy(p) || !p.edges || !p.edges.length) continue;
+        const d = ((p.x - home.x) ** 2 + (p.z - home.z) ** 2) * (1 + rand() * 3);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best && bd < 1600) return best.edges[Math.floor(rand() * best.edges.length)];
+    }
     // Company is found close to home. Errands and odd jobs take people all over.
-    const wander = !home || rand() < (kind === 'talk' || kind === 'sit' ? .08 : .3);
+    if (kind === 'talk' && rand() < .7) {
+      // Somebody is already talking there: go and join them, rather than stand alone at a spot waiting for company.
+      let best = null, bd = 1e12;
+      for (const p of list) {
+        if (p.by || !list.some((q) => q !== p && q.by && Math.abs(q.x - p.x) < 3.6 && Math.abs(q.z - p.z) < 3.6)) continue;
+        const d = home ? ((p.x - home.x) ** 2 + (p.z - home.z) ** 2) * (1 + rand() * 4) : rand();
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best) return best;
+    }
+    const wander = !home || rand() < (kind === 'talk' || kind === 'sit' ? .05 : .14);
     if (wander) {
       for (let k = 0; k < 18; k++) {
         const p = list[Math.floor(rand() * list.length)];
-        if (!p.by) return p;
+        if (!busy(p)) return p;
       }
       return null;
     }
     // Close to home, with enough luck in it that nobody picks the same seat every time.
     let best = null, bd = 1e12;
     for (const p of list) {
-      if (p.by) continue;
+      if (busy(p)) continue;
       const d = ((p.x - home.x) ** 2 + (p.z - home.z) ** 2) * (1 + rand() * 3);
       if (d < bd) { bd = d; best = p; }
     }
@@ -774,7 +806,26 @@ export class NPCs {
   }
 
   // Anywhere in the camp at all: a corner of it nobody in particular is sitting in.
-  strollSpot(c) {
+  // Most of the time down one of the market lanes, the way people go when they are going nowhere in particular; otherwise a drift round
+  // the fires, tables and doorsteps near home.
+  strollSpot(c, n) {
+    const r = rand();
+    if (c.lanes && c.lanes.length && r < .6) {
+      const len = (l) => l.x1 - l.x0 + l.z1 - l.z0 + 1;
+      let t = rand() * c.lanes.reduce((a, l) => a + len(l), 0), l = c.lanes[0];
+      for (const q of c.lanes) { t -= len(q); if (t <= 0) { l = q; break; } }
+      const a = rand(), side = (rand() - .5) * 5;
+      return l.along === 'z' ? { x: l.x0 + .5 + side, z: l.z0 + a * (l.z1 - l.z0) + .5, kind: 'stand' } : { x: l.x0 + a * (l.x1 - l.x0) + .5, z: l.z0 + .5 + side, kind: 'stand' };
+    }
+    const home = n && n.home;
+    if (home && c.poiBy) {
+      const near = [...(c.poiBy.sit || []), ...(c.poiBy.talk || []), ...(c.poiBy.stand || [])];
+      for (let k = 0; near.length && k < 10; k++) {
+        const p = near[Math.floor(rand() * near.length)];
+        if ((p.x - home.x) ** 2 + (p.z - home.z) ** 2 > 28 * 28) continue;
+        return { x: p.x + (rand() - .5) * 7, z: p.z + (rand() - .5) * 7, kind: 'stand' };
+      }
+    }
     for (let k = 0; k < 8; k++) {
       const p = c.pois[Math.floor(rand() * c.pois.length)];
       if (!p || p.kind === 'sleep') continue;
@@ -841,6 +892,20 @@ export class NPCs {
     }
     let kind = milling ? 'market' : this.scheduleKind(n);
     const tod = this.g.tod;
+    const wet = this.g.weather && this.g.weather.rain > .3;
+    if (wet && !n.kid && (kind === 'stroll' || kind === 'stand' || kind === 'talk' || kind === 'warm' || kind === 'farm' || kind === 'market' || kind === 'mourn')) kind = rand() < .55 ? 'hall' : rand() < .5 ? 'sleep' : 'sit';
+    // In at the hall: one of its seats, or out of the weather along its walls. Failing that, a seat anywhere.
+    if (kind === 'hall') {
+      const free = (c.hallPois || []).filter((q) => !q.by).concat((c.hallEdges || []).filter((q) => !q.bed.by && !q.bed.edges.some((e) => e.by)));
+      if (free.length) {
+        const q = pickOf(free);
+        n.task = { poi: q, kind: q.kind, loose: false, t: (q.kind === 'sit' ? 110 : 60) + rand() * 140 };
+        q.by = n; n.path = null; n.pathI = 0; n.arrived = false;
+        if (instant) { n.x = q.x; n.z = q.z; n.arrived = true; n.task.t *= rand(); if (q.yaw !== undefined) n.yaw = q.yaw; }
+        return;
+      }
+      kind = 'sit';
+    }
     const idler = n.browser;
     if (idler && kind !== 'sleep' && rand() < .75) kind = 'browse';
     else if (kind === 'shop' && rand() < .5) kind = 'browse';
@@ -853,7 +918,7 @@ export class NPCs {
     // There are never enough beds, so they get shared: your own if it is free, or any other nobody is in.
     // If they are all taken, you stay up.
     if (kind === 'sleep') {
-      poi = n.bed && (!n.bed.by || n.bed.by === n) ? n.bed : this.freePoi(c, 'sleep', n);
+      poi = n.bed && (!n.bed.by || n.bed.by === n) && !(n.bed.edges && n.bed.edges.some((e) => e.by && e.by !== n)) ? n.bed : this.freePoi(c, 'sleep', n);
       if (!poi) kind = n.kid ? 'sit' : 'market';
     }
     if (kind === 'sleep') {
@@ -866,9 +931,10 @@ export class NPCs {
     else if (kind === 'play') {
       // Tearing around the alleys near home, as children do.
       poi = { ...this.nearbySpot(c, n), kind: 'play' };
-    } else if (stroll) { poi = this.strollSpot(c); loose = true; }
+    } else if (stroll) { poi = this.strollSpot(c, n); loose = true; }
     else if (kind === 'warm') { poi = this.fireSpot(c); if (!poi) kind = 'stand'; }
     else poi = this.freePoi(c, kind, n);
+    if (poi && poi.bed && !n.kid && !poi.bed.by && !poi.bed.edges.some((e) => e.by) && rand() < .3) { poi = poi.bed; kind = 'sleep'; }
     // Off to the bar: always, for a gun waiting to be hired; often of an evening for the regulars, and now and then for anyone else.
     const barHire = n.hire && !n.marketHire;
     if (c.bar && kind !== 'sleep' && !n.kid && (barHire || n.barGoer || n.kind === 'follower' || (kind !== 'work' && kind !== 'farm' && rand() < BAR_DROP_IN))) {
@@ -879,10 +945,10 @@ export class NPCs {
       if (free.length > (barHire ? 0 : BAR_HIRES)) { poi = pickOf(free); kind = poi.kind; loose = false; }
     }
     if (n.hallGoer && kind !== 'sleep' && c.hallPois) {
-      let free = c.hallPois.filter((q) => !q.by);
+      let free = c.hallPois.filter((q) => !q.by).concat((c.hallEdges || []).filter((q) => !q.bed.by && !q.bed.edges.some((e) => e.by)));
       // During the service the pews on the Reverend's side fill up first.
       // During the service most fill the pews on the Reverend's side; some keep to their usual seat across the aisle.
-      if (c.spots.pulpit && this.inService() && rand() < .7) { const side = free.filter((q) => q.kind === 'sit' && Math.sign(q.z - c.clerk.z) === Math.sign(c.spots.pulpit.z - c.clerk.z)); if (side.length) free = side; }
+      if (c.spots.pulpit && this.inService(c) && rand() < .7) { const side = free.filter((q) => q.kind === 'sit' && Math.sign(q.z - c.clerk.z) === Math.sign(c.spots.pulpit.z - c.clerk.z)); if (side.length) free = side; }
       if (free.length) { poi = pickOf(free); kind = poi.kind; loose = false; }
     }
     if (n.hallYard && kind !== 'sleep' && c.hallYard) {
@@ -900,13 +966,18 @@ export class NPCs {
         if (slot >= 0) { poi = c.hallQueue[slot]; kind = 'stand'; loose = false; }
       }
     }
+    if (c.drill && !n.kid && kind !== 'sleep' && slot < 0 && !n.hire && this.drillOn(c)) {
+      const D = c.drill;
+      if (!D.cmd.by && n.armed) { poi = D.cmd; kind = 'drillcmd'; loose = false; }
+      else if (rand() < .65) { const free = D.ranks.filter((q) => !q.by); if (free.length) { poi = free[Math.floor(rand() * free.length)]; kind = 'drill'; loose = false; } }
+    }
     if (!poi) { kind = 'stand'; poi = this.freePoi(c, 'stand', n) || this.freePoi(c, 'talk', n); }
     if (!poi) { poi = this.nearbySpot(c, n); loose = true; }
     if (!loose) poi.by = n;
     // A look at the goods takes moments; a seat by the fire is hard to give up.
     // Anyone who goes to bed after dark stays there until morning, give or take.
     const overnight = kind === 'sleep' && (tod > .72 || tod < .2);
-    const time = overnight ? ((.24 + rand() * .1 - tod + 1) % 1) * 1500 : kind === 'sleep' ? 40 + rand() * 120 : kind === 'market' ? (loose ? 4 + rand() * 7 : 25 + rand() * 50) : kind === 'play' ? 2 + rand() * 4 : kind === 'browse' ? 15 + rand() * 20 : kind === 'shop' ? 12 + rand() * 22 : kind === 'sit' ? 70 + rand() * 130 : n.hallYard ? 8 + rand() * 22 : stroll ? 6 + rand() * 16 : idler ? 15 + rand() * 20 : 35 + rand() * 70;
+    const time = overnight ? ((.24 + rand() * .1 - tod + 1) % 1) * 1500 : kind === 'sleep' ? 40 + rand() * 120 : kind === 'market' ? (loose ? 7 + rand() * 9 : 30 + rand() * 50) : kind === 'play' ? 2 + rand() * 4 : kind === 'browse' ? 22 + rand() * 28 : kind === 'shop' ? 20 + rand() * 30 : kind === 'sit' ? 120 + rand() * 180 : n.hallYard ? 20 + rand() * 30 : stroll ? 6 + rand() * 16 : idler ? 25 + rand() * 30 : kind === 'warm' ? 90 + rand() * 120 : 75 + rand() * 120;
     n.task = { poi, kind, loose, t: slot < 0 ? time : slot === 0 ? 15 + rand() * 30 : 45 };
     if (slot >= 0) n.task.slot = slot;
     n.path = null;
@@ -985,6 +1056,7 @@ export class NPCs {
     const S = g.campSim.state[campId];
     if (n.flee) { this.updateFleeing(n, dt, dp, c); return; }
     // Everyone in a camp lives at street level, or on top of a bed. Nobody gets to stay anywhere else, however they got there.
+    if (n.drillW && (!n.task || n.task.kind !== 'drill' || n.threat || n.alarmed)) { n.weaponId = n.drillW; n.drillW = 0; }
     const rest = n.arrived && n.task && n.task.kind === 'sleep' ? STREET_Y + 1 : STREET_Y;
     if (n.y !== rest) n.y += Math.sign(rest - n.y) * Math.min(Math.abs(rest - n.y), dt * 12);
     // Trouble is local. Those near it fight or run; the far side of camp hears shooting and carries on.
@@ -1037,6 +1109,10 @@ export class NPCs {
         return;
       }
       t.t -= dt;
+      // The drill ends when it ends. While it is on, people idling nearby leave off and fall in while there is a place.
+      if ((t.kind === 'drill' || t.kind === 'drillcmd') && !this.drillOn(c)) t.t = 0;
+      else if (c.drill && !n.kid && (this.frameN + n.tick) % 30 === 0 && (t.kind === 'stand' || t.kind === 'talk' || t.kind === 'sit' || t.kind === 'warm' || t.loose) && !n.hallQueue && rand() < .25 && this.drillOn(c)
+        && Math.hypot(n.x - c.drill.cmd.x, n.z - c.drill.cmd.z) < 70 && c.drill.ranks.some((q) => !q.by)) t.t = 0;
       // Wandered into a stall (in at the keeper's side door, or squeezed past the counter): back out in front of it, and off to something else.
       if ((this.frameN + n.tick) % 20 === 0) for (const p of c.parts) {
         if (p.t !== 'stall' || n.x <= p.x0 + .3 || n.x >= p.x1 + .7 || n.z <= p.z0 + .3 || n.z >= p.z1 + .7) continue;
@@ -1048,6 +1124,9 @@ export class NPCs {
       // Their stall has shut its shutter: nothing to look at, so they move on.
       if ((t.kind === 'browse' || t.kind === 'shop') && n.stall && this.g.shutters && (this.frameN + n.tick) % 30 === 0 && this.g.shutters.closedStall(c, n.stall.x, n.stall.z)) t.t = 0;
       n.state = POSE[t.kind] ?? 0;
+      // In the ranks: press-ups, then jumping jacks, everyone together, changing over on the call.
+      if (t.kind === 'drill') { n.state = Math.floor(g.time / 16) % 2 ? 7.6 : 7.5; n.yaw = t.poi.yaw; if (n.weaponId) { n.drillW = n.weaponId; n.weaponId = 0; } }
+      else if (t.kind === 'drillcmd') { n.yaw = t.poi.yaw; if (Math.sin(g.time * 1.7 + n.tick) < -.3) n.state = 0; if (dp < 40 && rand() < dt * .06) this.bark(n, pickOf(DRILL_LINES), 40); }
       if (n.speakT > 0) { n.speakT -= dt; if (n.state !== 5) n.state = 4; }
       // Stood waiting in a panic: arms going, head turning, never quite still.
       else if (panic > .4 && n.state === 0 && Math.sin(g.time * 1.3 + n.tick * 2.1) > .2) { n.state = 4; if (rand() < dt * 1.5) n.yaw += (rand() - .5) * 1.6; }
@@ -1488,7 +1567,7 @@ export class NPCs {
     const poi = n.task && n.task.poi, near = (q, r) => q && Math.hypot(q.x - n.x, q.z - n.z) < r;
     if (n.toClinic) return 'At the clinic';
     if (c.bar && (c.bar.pois.includes(poi) || near(c.bar.keep, 12))) return 'At the bar';
-    if (c.hallPois && c.hallPois.includes(poi)) return c.spots.pulpit ? 'In the church' : 'In the hall';
+    if (c.hallPois && c.hallPois.includes(poi)) return c.key === 'garvey' ? 'In the church' : 'In the hall';
     if (near((c.vendors || []).find((q) => q.role === 'mechanic'), 9)) return "At the mechanic's";
     if (near(c.boss, 12)) return 'At the Town Hall';
     if (poi && poi.kind === 'sleep') return 'Getting some rest';
@@ -1539,7 +1618,7 @@ export class NPCs {
         if ((atBar || atHall) && rand() < dt * .02) {
           n.inviteAt = g.time;
           this.crewSay(n, atBar ? this.crewPick(['At the bar if you want a drink. Over.', 'Got a seat at the bar. Join me? Over.', 'Bar is quiet. Come sit. Out.'])
-            : c.spots.pulpit && this.inService() ? this.crewPick(['Sitting in on the service. Come by if you want. Out.', 'In the church. Reverend is going strong today. Out.']) : this.crewPick(['In the hall, resting my feet. Out.', 'Taking a seat in the hall a while. Out.']));
+            : c.spots.pulpit && this.inService(c) ? this.crewPick(c.key === 'garvey' ? ['Sitting in on the service. Come by if you want. Out.', 'In the church. Reverend is going strong today. Out.'] : [`Sitting in at ${c.hallName}. Come by if you want. Out.`, `Over in ${c.hallName}. Worth a listen. Out.`]) : this.crewPick(['In the hall, resting my feet. Out.', 'Taking a seat in the hall a while. Out.']));
         }
       }
     }
@@ -3518,12 +3597,12 @@ export class NPCs {
     this.chatT = .5 + rand() * .8;
     for (let t = 0; t < 14; t++) {
       const n = this.list[Math.floor(rand() * this.list.length)];
-      if (!n || n.dead || n.inConvo || n.kid || n.state === 7) continue;
+      if (!n || n.dead || n.inConvo || n.kid || n.state === 7 || n.rev) continue;
       const S = n.camp >= 0 ? g.campSim.state[n.camp] : null, urgent = !!(S && S.inside > 5);
       if (Math.hypot(n.x - P.x, n.z - P.z) > 34 || (!urgent && (n.alarmed || (n.kind === 'resident' && !n.arrived)))) continue;
       const group = [n];
       for (const m of this.list) {
-        if (m === n || m.dead || m.inConvo || m.kid || m.state === 7 || (m.kind === 'guard') !== (n.kind === 'guard') || (!urgent && m.kind === 'resident' && !m.arrived)) continue;
+        if (m === n || m.dead || m.inConvo || m.kid || m.state === 7 || m.rev || (m.kind === 'guard') !== (n.kind === 'guard') || (!urgent && m.kind === 'resident' && !m.arrived)) continue;
         if (m.kind === 'raider' !== (n.kind === 'raider') || Math.abs(m.y - n.y) > 2) continue;
         if ((m.x - n.x) ** 2 + (m.z - n.z) ** 2 < 72) { group.push(m); if (group.length >= 4) break; }
       }
@@ -4693,7 +4772,7 @@ export class NPCs {
       return;
     }
     if (n.walk && !(n.busyT > 0) && !n.threat && !(n.aim > 0)) { this.walkSentryBeat(n, dt, dp); return; }
-    if (n.kind === 'named' && n.part && n.part.id === 'reverend' && n.camp >= 0 && this.g.layout.camps[n.camp].spots.pulpit) { this.reverendStep(n, dt, dp); return; }
+    if (n.kind === 'named' && n.part && (n.part.id === 'reverend' || n.part.keeper) && n.camp >= 0 && this.g.layout.camps[n.camp].spots.pulpit) { this.reverendStep(n, dt, dp); return; }
     if (n.kind === 'vendor' && n.role === 'bar' && this.barkeep(n, dt, dp)) return;
     if (n.kind === 'vendor' && n.role !== 'bar' && this.shutIn(n, dt)) return;
     if (n.kind === 'vendor' || n.kind === 'boss' || n.kind === 'clerk' || n.kind === 'named' || n.kind === 'sentry') {
@@ -4755,7 +4834,12 @@ export class NPCs {
   }
 
   // Nine in the morning until five: the service.
-  inService() { const t = this.g.tod; return t >= .375 && t < .708; }
+  drillOn(c) { const t = this.g.tod; return !!(c && c.drill) && c.drill.hours.some(([a, b]) => t >= a && t < b); }
+
+  inService(c) {
+    const t = this.g.tod, h = (c && c.serviceHours) || [.375, .708];
+    return h[0] < h[1] ? t >= h[0] && t < h[1] : t >= h[0] || t < h[1];
+  }
 
   // The Reverend's day. Through the service he is up at the front on his side of the church, preaching to the pews there; the rest of
   // the day he goes in and out of it, between the steps out front and the aisle, by the same ways everyone walks.
@@ -4767,7 +4851,7 @@ export class NPCs {
       n.state = n.aim > 0 ? 3 : 0;
       return;
     }
-    if (this.inService()) R.want = 'pulpit';
+    if (this.inService(c)) R.want = 'pulpit';
     else if (R.want === 'pulpit') { R.want = 'out'; R.t = 30 + rand() * 30; }
     else if ((R.t -= dt) <= 0) { R.t = 45 + rand() * 50; R.want = R.want === 'out' ? 'altar' : 'out'; }
     // Between his two places: out front of the church, and up at the pulpit, preaching there only when there is a service on.
@@ -4791,7 +4875,9 @@ export class NPCs {
       return;
     }
     n.state = 0;
-    if (R.want === 'pulpit' && this.inService()) {
+    if (R.want === 'pulpit' && this.inService(c)) {
+      // The Reverend's sermons, or whatever this hall's keeper has to say to it.
+      const SERMONS = (n.part.keeper && LORE[c.key] && LORE[c.key].addresses) || SERMONS_REV;
       // Preaching: facing his side of the church, arms going, a line every few seconds for whoever is in the pews.
       n.yaw = goal.yaw;
       if (Math.sin(g.time * 1.4 + n.tick) > -.2) n.state = 4;

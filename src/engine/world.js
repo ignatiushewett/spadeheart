@@ -1,6 +1,6 @@
 // Voxel world on the main thread: chunk streaming, edit storage, queries and destruction.
 import { CS, CS3, WX, WY, WZ, CW, CD, CH, STREET_Y, G } from '../shared/constants.js';
-import { M, HP, FLAGS, F_GLASS, F_LEAF } from '../shared/materials.js';
+import { M, HP, FLAGS, F_GLASS, F_LEAF, F_MOVER } from '../shared/materials.js';
 import { P as PROP, PROP_STRIDE } from '../shared/layout.js';
 
 const P = CS + 2;
@@ -183,7 +183,17 @@ export class World {
   // Solid for physics; leaves are pass-through so the street trees do not snag players.
   solid(x, y, z) {
     const id = this.get(x, y, z);
-    return id !== 0 && !(FLAGS[id] & F_LEAF);
+    return id !== 0 && !(FLAGS[id] & F_LEAF) && !((FLAGS[id] & F_MOVER) && this.moverClear(x, y, z, id));
+  }
+
+  // A gate's door or a shutter on the move is all in its shut place in the world until it stops, but drawn where it really is (the
+  // movers, this frame's, from the renderer). Under the part that has gone up there is nothing: walking, shooting, the camera, all of it.
+  moverClear(x, y, z, id) {
+    for (const m of this.movers || []) {
+      if (m[3] !== id || x < m[0] || x >= m[4] || z < m[2] || z >= m[6] || y < m[1] || y >= m[5]) continue;
+      return y + 1 <= m[1] + m[7] + .05;
+    }
+    return false;
   }
 
   terrainTop(x, z) {
@@ -614,7 +624,7 @@ export class World {
     let nx = 0, ny = 0, nz = 0, t = 0;
     while (t <= maxDist) {
       const id = this.get(x, y, z);
-      if (id && !(FLAGS[id] & skip)) return { x, y, z, id, nx, ny, nz, dist: t };
+      if (id && !(FLAGS[id] & skip) && !((FLAGS[id] & F_MOVER) && this.moverClear(x, y, z, id))) return { x, y, z, id, nx, ny, nz, dist: t };
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = 0; nz = 0; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; nx = 0; ny = -sy; nz = 0; }
       else { z += sz; t = tz; tz += tdz; nx = 0; ny = 0; nz = -sz; }

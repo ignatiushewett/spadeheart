@@ -864,7 +864,9 @@ export class CampSim {
     const cast = (LORE[c.key]?.cast || []).filter((m) => !this.dead[m.id]);
     const by = (m) => `${m.name}, ${m.title}`;
     for (const m of cast) {
-      if (isPastor(m)) {
+      if (m.keeper && m.notices) {
+        for (const t of m.notices) own.push([by(m), t]);
+      } else if (isPastor(m)) {
         own.push([by(m), 'Service in the church from nine in the morning until five in the afternoon. All are welcome, whatever you believe.'], [by(m), 'I am asking for volunteers to sit with the sick tonight. Nobody should be alone in there.'], [by(m), 'The church stays open all night for anyone who cannot sleep. Come in out of the dark.']);
         if (s.buried > 0) own.push([by(m), 'We hold a memorial at sundown for the ones we lost. I will read the names.']);
       } else if (m.role === 'general') {
@@ -892,7 +894,7 @@ export class CampSim {
     if (s.op) own.push([`${clerk[0]} ${clerk[1]}, Town Hall`, 'Contracts going for patrols and night shifts. Ask at the desk.']);
     if (morning) own.push([`${cook[0]} ${cook[1]}, Kitchen`, 'The breakfast line is open. One bowl each, and bring it back.']);
     if (late) own.push([`${bar[0]} ${bar[1]}, Bar`, `Card game tonight. ${name()} is dealing.`], [`${bar[0]} ${bar[1]}, Bar`, 'Open late. The first round is on nobody.']);
-    if (!cast.some(isPastor) && c.spots.pulpit) {
+    if (!cast.some(isPastor) && c.spots.pulpit && c.key === 'garvey') {
       const rev = this.civName(c, 'pastor');
       own.push([`${rev[0]} ${rev[1]}, Pastor`, 'Service in the church from nine in the morning until five in the afternoon. All are welcome, whatever you believe.'], [`${rev[0]} ${rev[1]}, Pastor`, 'I am asking for volunteers to sit with the sick tonight. Nobody should be alone in there.']);
     }
@@ -907,7 +909,7 @@ export class CampSim {
         'The stalls are shut until this is over. Nobody is selling, so please do not knock.',
         'If you are on the wall, the clinic is taking the wounded at the back door. Everyone else, stay inside.',
         `Latest from the wall: ${Math.round(s.guards)} guards still on it. The ${side()} side is taking the worst of it.`,
-        'The kitchen is feeding the wall crews first. Families, there will be soup at the church after dark.',
+        `The kitchen is feeding the wall crews first. Families, there will be soup at ${c.hallName || 'the hall'} after dark.`,
         'We are keeping this station on as long as we can. Bulletins on the hour.',
         'The gates stay shut. Nobody in and nobody out until the command post says so.',
         `${op.folkLost + op.guardsLost} dead since this started. We will read the names when it is over.`,

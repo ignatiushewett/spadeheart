@@ -78,6 +78,7 @@ export class Renderer {
     // The people's shadows are drawn by the same vertex shader that draws them, so they take the same pose (uDepthOnly).
     this.pActorShadow = P(SH.ACTOR_VS, SH.SHADOW_FS, 'actorShadow');
     this.pCube = P(SH.CUBE_VS, SH.CUBE_FS, 'cube');
+    this.pCubeShadow = P(SH.CUBE_VS, SH.SHADOW_FS, 'cubeShadow');
     this.pSprite = P(SH.SPRITE_VS, SH.SPRITE_FS, 'sprite');
     this.pBox = P(SH.BOX_VS, SH.BOX_FS, 'box');
     this.pSSAO = P(SH.FS_VS, SH.SSAO_FS, 'ssao');
@@ -630,7 +631,8 @@ export class Renderer {
     this.shadowFlat.set(this.shadowMats[i], i * 16);
   }
 
-  renderShadows(world, far, actors, force) {
+  // cubes: draws the bikes (and anything else built of little cubes) into the shadow map with the program it is given.
+  renderShadows(world, far, actors, force, cubes) {
     const gl = this.gl;
     if (this.sky.night > .97) return;   // no moonlight: nothing to cast from
     const count = this.quality.cascades;
@@ -678,6 +680,13 @@ export class Renderer {
         gl.uniformMatrix4fv(pa.u.uShadowOverride, false, this.shadowMats[0]);
         if (pa.u.uVariants && actors.variantTex) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, actors.variantTex); gl.uniform1i(pa.u.uVariants, 5); gl.activeTexture(gl.TEXTURE0); }
         actors.drawShadow(gl);
+      }
+      if (i === 0 && cubes) {
+        const pc = this.pCubeShadow.use();
+        this.frameUniforms(pc, false);
+        gl.uniform1i(pc.u.uDepthOnly, 1);
+        gl.uniformMatrix4fv(pc.u.uShadowOverride, false, this.shadowMats[0]);
+        cubes(gl, pc);
       }
     }
     this.shadowInitFrames--;

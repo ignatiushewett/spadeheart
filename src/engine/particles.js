@@ -323,6 +323,17 @@ export class Particles {
   }
 
   // extra: more cubes to draw this frame only, already laid out as instances (a vehicle, say). They are not simulated.
+  // Only the cubes given (the bikes), drawn with a program already set up: into the shadow map.
+  drawCubesWith(gl, renderer, prog, extra, extraN) {
+    const n = Math.min(extraN, CUBE_CAP);
+    if (n <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, extra, 0, n * CUBE_STRIDE);
+    gl.bindVertexArray(this.cubeVAO);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+    renderer.stats.draws++;
+  }
+
   drawCubes(gl, renderer, extra = null, extraN = 0) {
     if (!this.cn && !extraN) return;
     const c = this.c, CF = this.CF, o = this.cubeInst;

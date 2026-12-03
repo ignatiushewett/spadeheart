@@ -1454,6 +1454,9 @@ void main(){
   bool sitting=state==5.||riding;
   bool kneel=human&&abs(state-6.5)<.01;
   bool asleep=state==7.;
+  // Drill: 7.5 press-ups, 7.6 jumping jacks, all of a rank in time together (no seed in it).
+  bool press=human&&abs(state-7.5)<.01, jacks=human&&abs(state-7.6)<.01;
+  float rep=.5+.5*sin(uTime*3.4), jk=.5+.5*sin(uTime*4.6);
   bool falling=state==8.&&!human;
   bool walking=abs(state-.7)<.01;
   // A swing with something in the hand: 9 to 10 is how far through it they are.
@@ -1474,7 +1477,7 @@ void main(){
   // Up and ready: a lit torch on the gun, or a gun fired in the last few seconds (bit 21). Walking or standing, the gun stays on aim.
   bool ready=((extra>>21)&1)==1;
   bool aiming=state==3.||((vTorch>0||ready)&&state<2.5&&!sitting&&!asleep&&!falling);
-  bool held=human&&twoHand&&!sitting&&!asleep&&state!=4.&&state!=6.&&state<9.;
+  bool held=human&&twoHand&&!sitting&&!asleep&&!press&&!jacks&&state!=4.&&state!=6.&&state<9.;
   vec3 lh=weapon==3?vec3(-.06,.38,.96):(weapon==4?vec3(-.08,.42,.87):(weapon==6?vec3(-.12,.46,.75):vec3(-.32,.52,.3)));
   if(aiming) lh=vec3(-.95,.56,.28);
   mat3 B=mat3(1.);
@@ -1483,7 +1486,9 @@ void main(){
     if(limb>=4&&limb<=5){
       float s=limb==4?swing:-swing;
       // A child on a grown-up's seat: thighs along it, shins sticking out over the front edge rather than down through it.
-      if(riding){ B=rotX(-.45)*rotZ(limb==4?.2:-.2); joint=.7; }
+      if(press){ joint=0.; }
+      else if(jacks){ B=rotZ((limb==4?1.:-1.)*.32*jk); joint=.05; }
+      else if(riding){ B=rotX(-.45)*rotZ(limb==4?.2:-.2); joint=.7; }
       else if(sitting){ B=rotX(-1.32)*rotZ(limb==4?.1:-.1); joint=child?.3:1.15; }
       // Legs trailing and kicking at nothing, each at its own speed.
       else if(falling){ B=rotX(.3+sin(uTime*(limb==4?6.3:7.9)+seed)*.42)*rotZ(limb==4?.2:-.2); joint=.5+sin(uTime*6.+seed+float(limb))*.28; }
@@ -1501,6 +1506,7 @@ void main(){
     } else if(upper){
       float sway=human?(walking?(limb==2?-swing:swing)*(weapon>0?.16:.42):sin(uTime*1.1+seed)*.018):(limb==2?-swing:swing)*.22;
       if(held) sway*=.15;
+      if(press||jacks) sway=0.;
       // A pistol up on aim is held out in both hands, steady: walking or not, neither arm swings with the stride.
       bool aimArms=human&&(state==3.||(aiming&&weapon>0&&weapon<8));
       // A pistol is aimed one-handed: the gun arm up and steady, the free arm down by the side, swinging only a little as they walk.
@@ -1508,7 +1514,9 @@ void main(){
       if(aimArms) sway=freeArm?(walking?-swing*.07:sin(uTime*1.1+seed)*.018):sin(uTime*1.3+seed)*.012;
       float raise;
       if(human){
-        if(asleep) raise=.0;
+        if(press) raise=-mix(1.12,1.32,rep);
+        else if(jacks) raise=0.;
+        else if(asleep) raise=.0;
         else if(riding) raise=-1.48+sin(uTime*2.1+seed+float(limb))*.02;
         else if(sitting) raise=-.55;
         else if((state==3.||(aiming&&weapon>0&&weapon<8))&&!freeArm) raise=-1.5;
@@ -1522,6 +1530,8 @@ void main(){
       // Arms thrown up and out, clawing at the air.
       if(falling) raise=-2.35+sin(uTime*8.3+seed+float(limb)*1.7)*.3;
       float inward=riding?(limb==2?-.34:.34):falling?(limb==2?.42:-.42):(human&&limb==2&&!freeArm&&(state==3.||(aiming&&weapon>0&&weapon<8)||(twoHand&&state!=4.)))?.42:(limb==2?.08:-.08);
+      if(press) inward=limb==2?.14:-.14;
+      if(jacks) inward=(limb==2?-1.:1.)*(.1+2.6*jk);
       if(held){
         if(limb==3){ raise=aiming?.3:0.; inward=aiming?-1.3:-.08; }
         else { raise=lh.x; inward=lh.y; }
@@ -1536,7 +1546,9 @@ void main(){
       B=rotX(raise+sway)*rotZ(inward);
       // Elbows: hands come up to whatever they are doing. The gun hand stays locked to the gun.
       if(human){
-        if(held) joint=limb==3?(aiming?1.1:.4):lh.z;
+        if(press) joint=.85*rep;
+        else if(jacks) joint=.1;
+        else if(held) joint=limb==3?(aiming?1.1:.4):lh.z;
         else if(chop) joint=limb==3?.9*wind+.15:(twoMelee?.9*wind+.3:1.1);
         else if(limb==3&&weapon>0) joint=0.;
         else if(aimArms&&!freeArm) joint=.12;
@@ -1605,7 +1617,7 @@ void main(){
     p=T*(p-sh)+sh; n=T*n;
   }
   // Standing people breathe, and shift their weight from time to time.
-  if(human&&state<10.&&!asleep){
+  if(human&&state<10.&&!asleep&&!press){
     p.y+=sin(uTime*1.5+seed)*.008*clamp(p.y-.9,0.,2.);
     if(!sitting&&!walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(uTime*.27+seed*1.3)*.022); p=W*(p-vec3(0,1.2,0))+vec3(0,1.2,0); n=W*n; }
     // Riding: the whole upper body over the tank, the arms going with it out to the bars.
@@ -1628,6 +1640,9 @@ void main(){
   if(sitting) p.y-=.08;
   // Kneeling, the hips come down by the length of a shin.
   if(kneel) p.y-=.52;
+  // Face down from the toes, the whole body pumping between straight arms and chest to the floor; a little hop on the jacks.
+  if(press){ mat3 F=rotX(mix(1.12,1.32,rep)); p=F*p; n=F*n; p.y+=.14; }
+  if(jacks) p.y+=.2*jk*jk;
   if(asleep){
     mat3 F=rotX(-1.53);
     p=F*p; n=F*n;
@@ -1828,6 +1843,8 @@ flat out float vSeed;
 flat out float vSpeed;
 flat out vec3 vMPos;
 flat out float vBlock;  // a piece of a block: weathered the way the blocks are
+uniform mat4 uShadowOverride;
+uniform int uDepthOnly;  // into the shadow map: a bike casts its shadow; the arms and legs you see from your own eyes do not
 void main(){
   float a=iCol.a, c=cos(a), s=sin(a);
   vBlock=iGlow<-.1&&iGlow>-.5?(iGlow<-.32?2.:1.):0.;
@@ -1854,7 +1871,8 @@ void main(){
   }
   vec3 p=R*(aPos*sc)+iPos.xyz;
   vWorld=p; vNormal=R*aNormal; vCol=iCol.rgb; vGlow=built?bg-bm*4.:vBlock>.5?0.:iGlow; vMetal=built?bm:0.; vBuilt=built&&iGlow>-999.?1.:0.;
-  gl_Position=uViewProj*vec4(p,1.);
+  gl_Position=(uDepthOnly==1?uShadowOverride:uViewProj)*vec4(p,1.);
+  if(uDepthOnly==1&&iGlow<-999.) gl_Position=vec4(2.,2.,2.,1.);
 }`;
 
 export const CUBE_FS = COMMON + FRAME_UNIFORMS + LIGHTING + DROP + /* glsl */`

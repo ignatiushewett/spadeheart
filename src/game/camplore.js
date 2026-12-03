@@ -8,6 +8,35 @@
 export const LORE = {
   bryant: {
     motto: 'Everything has a price, and nobody gets shot over it.',
+    // What Ruth Feldstein says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Good evening. Find a seat, there are more benches at the back.',
+        'The register. Fourteen in through the west gate today, two through the north.',
+        'Arrivals first. Dolores Hart, from Bridgetown, looking for her son Neil. If you know a Neil Hart, the desk would like to hear it.',
+        'Tomas and Ana Ruiz, with a girl of six, from the tram depot. Welcome. Your cots are by the door.',
+        'Departures. Three to the Docks with the salt run. One to Fort Vigil, who asked me not to write down why. I wrote down that he asked.',
+        'Losses. Gary Pruitt, of block C, on the wall last night. He brought the crossword in for the old men. Somebody else will have to now.',
+        'That is the register. The reading tonight is from the farming shelf again, by request. Chapter nine. Root cellars.',
+      ],
+      [
+        'Settle down, please. I will wait.',
+        'Thank you. A few notices before the reading.',
+        'Somebody has been tearing the maps out of the atlases. I understand why. Bring them back after. The next person needs to know where Esperance is too.',
+        'The Concord lists came in this afternoon. Eleven names we were looking for. Four of them are alive. All eleven are on the board.',
+        'Odalys asks me to remind you the ration hours have changed. I am reminding you. I am also telling you I do not set them.',
+        'Tonight, something short: a poem a woman left in the returns slot, with no name on it. I asked her permission by leaving a note in the same slot. She said yes.',
+        'It is about the river. It is not about anything else. You will see.',
+      ],
+      [
+        'Evening. I will be brief, the lamps are low.',
+        'Nine arrivals. Two births at the clinic, both loud, both well.',
+        'The births go in the register like everyone else. First line on a new page. I wanted you to know that.',
+        'A request: someone wants anything at all by the old radio serial writers. The desk has nothing. Check your bags.',
+        'People ask why I read the names out loud when they are written down. Because written down is for later. Out loud is for now.',
+        'That is all. The stacks close at lights out. Sleep well, the ones by the door especially. It gets easier.',
+      ],
+    ],
     jobIntro: 'Odalys keeps the board. Pays on time, every time.',
     cast: [
       {
@@ -20,7 +49,7 @@ export const LORE = {
           trusted: 'There she is, or he, or whoever you are this week. People ask about you now. That is worth more than spades.',
         },
         topics: [
-          { id: 'place', ask: 'What is this place?', say: 'Forty-one days ago it was a park on the lake with a lawn and a bandstand. We stacked every taxi we could tow around it. Now it is the only place between the river and the mountain where a can of beans has an agreed price.', then: ['scrip', 'rules'] },
+          { id: 'place', ask: 'What is this place?', say: 'Forty-one days ago it was the state\'s quarantine compound: housing blocks, a depot, a branch library, and a fence. The trucks stopped coming in the third week. We kept the fence. Now it is the only place between the river and the mountain where a can of beans has an agreed price.', then: ['scrip', 'rules'] },
           { id: 'scrip', sub: true, ask: 'Why spades? Why not just barter?', say: 'Because a man with forty cans of beans and a broken leg cannot walk to the man with the antibiotics. I printed the first batch on the library\'s letterpress, with a spade on every one, because that was the only block with its edges left. It is worth something because I say so, and because I have the wall and the guns to keep saying so. That is all money ever was.', then: ['rules'] },
           { id: 'rules', sub: true, ask: 'What are the rules here?', say: 'Three. No shooting on the market floor. No credit. And if you get bitten, you tell someone before you start feeling strange. People forgive the first two.', standing: 1, set: 'bryant_rules' },
           { id: 'library', ask: 'Why keep the library standing?', say: 'People here burned their furniture the first winter of this, and it is not even winter yet. Nobody has touched those books. I catch people in there at three in the morning reading about farming. That is the whole reason to keep a wall up, you understand? So somebody can read about farming.', standing: 1 },
@@ -66,15 +95,54 @@ export const LORE = {
           { id: 'help', sub: true, ask: 'Can I shoot from the wall?', say: 'Stairs are right beside each gate. Get up there any time. Aim for the head, the ammo is not free. Well, for you it is, you are spending your own.', standing: 1 },
         ],
       },
+      {
+        id: 'feldstein', name: 'Ruth Feldstein', role: 'local', title: 'Keeper of the Register', weapon: 'pistol', wardrobe: 'civ', spot: 'hq', keeper: true,
+        greet: { first: 'You will want the register. Everyone who comes in through the west gate is written down before they get a cot: name, where from, who you are looking for. Ruth Feldstein. The state fenced in the estate and the branch library came with it. I was its reference desk for twenty-six years. I still am.', again: ['The register is open until lights out.', 'If you are looking for someone, ask. I copy the lists from the other camps when the runners bring them.', 'Quiet in the stacks, please. People are sleeping by the door.'] },
+        topics: [
+          { id: 'register', ask: 'What is the register?', say: 'Every name that comes through the gate, in order, in ink. When the state ran this place it had a database, and the day the power went the database went with it, and four thousand people stopped existing. So: ink. Thirty-one ledgers so far. If you die out there, somebody in here will still be able to say you came.', then: ['lists'] },
+          { id: 'lists', sub: true, ask: 'You keep lists from other camps?', say: 'Runners bring them, I copy them, and they take mine back. Concord, the Docks, Triage. A woman found her brother at Fort Vigil in August because his name was in a ledger in a building neither of them had ever set foot in. That is what a library is for. It always was.', standing: 1 },
+          { id: 'books', ask: 'People still read?', say: 'More than they ever did. The loans desk has a waiting list for anything on canning, wells or teeth. Novels go out at night. Nobody returns the romances, and I have stopped asking.' },
+          { id: 'state', ask: 'Do you think the state is coming back?', say: 'The state left us a building full of forms and a fence. I am using one of those. Odalys thinks it will come back and want its fence. I think if it comes back it will want to know who lived here, and I will have that for it.' },
+        ],
+        notices: ['The register is open in the Reading Room until lights out. If you are looking for someone, come and ask.', 'New lists in from Concord and the Docks. The names are on the board inside the door.', 'The cots by the door are for new arrivals in their first three nights.'],
+      },
     ],
     barks: {
       guard: ["Eyes on the north side.", "They're still coming down 42nd.", "Don't shoot till they're on the stakes.", "Can someone bring me some water? It's been six hours.", "Is that the same guy from yesterday? With the tie?"],
-      folk: ["Best price on the floor, I promise.", "Did you see what she's asking for batteries?", "My kid thinks the taxis are a fort. I let him.", "There was real coffee at stall three yesterday.", "Watch the kids.", "I used to eat lunch right here. Every day.", "I'm not paying that.", "Who's minding the stall?"],
+      folk: ["Best price on the floor, I promise.", "Did you see what she's asking for batteries?", "My kid thinks the housing blocks are a castle. I let him.", "There was real coffee at stall three yesterday.", "Watch the kids.", "I used to eat lunch right here. Every day.", "I'm not paying that.", "Who's minding the stall?"],
     },
   },
 
   battery: {
     motto: 'Somebody is coming. Keep the light on.',
+    // What Ines Carvalho says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Evening, all. Close the flap, the wind is coming round.',
+        'The log for today. Wind south-west, freshening. Swell two metres outside the breakwater. Visibility fair until the rain.',
+        'The lookouts on the crane saw smoke on the far shore at noon. Not a ship. A fire. We will watch it tomorrow.',
+        'Three flashes from the rock at dusk. Three. They are still there.',
+        'Now. Who is waiting on someone tonight? Say the name. Nice and loud.',
+        'Good. Again, from the back. Good.',
+        'The lamp is lit and the watch is set. Go and sleep. If it comes, we will wake you. I promise.',
+      ],
+      [
+        'Settle down. A quick one tonight, the boats go out early.',
+        'The manifest. Six new names this week, at the bottom where they belong, and two children, who are not at the bottom, because nobody under twelve ever is.',
+        'Somebody asked if they can trade places on the list. No. The list is not spades. It is the one thing here you cannot buy.',
+        'Dutch would like you to know the copper off the yacht is spoken for. Dutch would like a lot of things.',
+        'The log. Wind north, light. Swell under a metre. A good night for the radio. Wen will be listening, as she does.',
+        'That is all. Keep the lamp lit in your heads as well as on the mast. Good night.',
+      ],
+      [
+        'Evening. Pull the benches in, there are more of us than last week.',
+        'I want to tell you about the first night on the ferry. Four hundred of us, no fuel, and the city burning behind.',
+        'A man stood up on the car deck and asked who was in charge. Nobody answered. Then Wen said: the boat is.',
+        'I did not understand it then. I think I do now. The boat is in charge. The light is in charge. We only keep them.',
+        'The log. Wind easterly, fog by morning. Lookouts, keep your ears open as well as your eyes.',
+        'Names, please, the ones you are waiting for. Then bed.',
+      ],
+    ],
     jobIntro: 'The Harbormaster posts work when there is tide to spare.',
     cast: [
       {
@@ -112,6 +180,17 @@ export const LORE = {
         greet: { first: 'You came overland? Through that? You are either very good or very stupid, and I would like to know which before you stand behind me.', again: ['Still got your head.', 'Keep moving, you are in my field of fire.'] },
         topics: [{ id: 'gun', ask: 'Where did you get an LMG?', say: 'Off a Guard kid on Strand Avenue who did not need it anymore. I learned on my feet. Short bursts. It wants to climb, so you lean into it like a drunk uncle.' }],
       },
+      {
+        id: 'carvalho', name: 'Ines Carvalho', role: 'local', title: 'Purser', weapon: 'pistol', wardrobe: 'civ', spot: 'hq', keeper: true,
+        greet: { first: 'You will want a ticket. That is a joke, but not entirely. I was purser on the Severn Bay ferry, the one Wen did not sink. I kept the manifest then and I keep it now: everyone here, and everyone they are waiting for. Ines Carvalho. The Loft is mine. The lamp is everybody\'s.', again: ['The watch is at dusk, up in the Loft.', 'Any word from the coast? No. There never is. Ask me again tomorrow.', 'Mind the nets, they are drying.'] },
+        topics: [
+          { id: 'manifest', ask: 'What manifest?', say: 'When the ship comes, and Wen says when, someone will have to say who goes first. I would rather it was a list we argued over in daylight than a crowd on a gangway at night. So everyone is on it, in the order they got here, with one exception: children first. Nobody voted on that. Nobody had to.', then: ['last'] },
+          { id: 'last', sub: true, ask: 'Where are you on the list?', say: 'Last. The purser goes last. That is not courage, it is a job description. Wen is second from last, and she pretends that is a coincidence.', standing: 2 },
+          { id: 'watch', ask: 'What happens at the watch?', say: 'I read the log: wind, swell, what the lookouts saw. Then anyone waiting on someone says their name. Not to the sea. To each other. You would be surprised how often somebody at the back says, I knew him, he was alive in Bridgetown in June.' },
+          { id: 'loft', ask: 'The Loft was for nets?', say: 'Nets, sails, and a lot of men who did not want to go home to their wives. Now it is the warmest building on the pier, because we packed the walls with old life jackets. They turned out to be good for something.' },
+        ],
+        notices: ['The watch at dusk in the Net Loft. Bring the names of the people you are waiting for.', 'Tide tables for the week are on the Loft door. Nobody takes a boat past the breakwater.', 'The cots in the Loft go to the crews coming off the night boats first.'],
+      },
     ],
     barks: {
       guard: ["Watch the promenade, they come along the water.", "Container six is rattling again.", "Nothing on the water. As usual.", "East run's holding.", "Tide's coming in."],
@@ -121,6 +200,34 @@ export const LORE = {
 
   wash: {
     motto: 'Everyone gets a vote. Everyone stands a watch.',
+    // What Dolores Ybarra says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'The Assembly is in session. Benches, please. The microphone does not work, so speak up.',
+        'Minutes of the last sitting. Motion to double the night watch on the east fence: carried, forty-one to twelve.',
+        'Motion to name the latrines after the Mayor: withdrawn, after discussion.',
+        'First item. The seed potatoes. We have enough to eat this winter or to plant in spring. Not both.',
+        'I see hands. Mrs. Abiodun first, then the young man at the back, then the young man at the back again, who has already spoken twice this week.',
+        'For the record, the speaker says hungry people do not plant anything. Noted.',
+        'For the record, the reply is that a planted potato does not get eaten twice. Also noted. We vote at noon.',
+      ],
+      [
+        'Order, please. Order. Thank you.',
+        'A point of order from the floor: may we meet if it rains? Yes. It is a pavilion. That is the whole of its purpose.',
+        'Item two. The crossbow team wants six more bolts a week from the stores. Jules objects. Jules objects to most things, and is usually right.',
+        'The facilitator reminds the floor that disagreeing with someone does not make them your enemy. That one is not a motion. It is only true.',
+        'Item three. A family has come to the gate from Arnhem. They do not live here, so they cannot vote on whether they may. I would like the record to show I find that hard.',
+        'Speakers for and against will have three minutes. I am timing it. I have always been timing it.',
+      ],
+      [
+        'We are quorate. Barely. Somebody wake the gentleman by the post.',
+        'Correspondence. A letter from Providence, very polite, asking us to stop sending them our arguments. Received and filed.',
+        'Item one. Who gets the warm cots in the Pavilion this winter. Last year we drew lots. People said lots were unfair.',
+        'People also said voting was unfair, and the facilitator, and the weather. It is all in the minutes.',
+        'A proposal from the floor: the sick first, then the children, then whoever drew the night watch. I will read it back. Is that what you said? Good.',
+        'All in favour. Against. Abstaining, which is a vote too. Carried. Thank you. It goes in the book.',
+      ],
+    ],
     jobIntro: 'The Assembly votes on work each morning. It takes a long time.',
     cast: [
       {
@@ -158,6 +265,17 @@ export const LORE = {
         greet: { first: 'I coached the Ballarat State archery team. Fourteen months ago that was the least useful job in Ballarat. Crossbows do not bring company. That is the entire doctrine.', again: ['Quiet shots today.', 'Bolts are reusable, bullets are not. Think about that.'] },
         topics: [{ id: 'quiet', ask: 'Why not use rifles?', say: 'Every shot you fire is a dinner bell. We kept a rifle on each corner for emergencies, and the rest of us shoot quiet. Our wall has seen a quarter of what Fort Vigil sees, and they have twice the guns.', standing: 1 }],
       },
+      {
+        id: 'ybarra', name: 'Dolores Ybarra', role: 'local', title: 'Recorder of the Assembly', weapon: 'crossbow', wardrobe: 'civ', spot: 'hq', keeper: true,
+        greet: { first: 'Are you here to speak or to watch? Either is allowed, but if you speak, I write it down, and it stays written. Dolores Ybarra. I was a court stenographer for thirty years. Now I keep the minutes of the Assembly, which is the same job with fewer lawyers and more shouting.', again: ['The Assembly sits in the morning, in the Pavilion. Everyone gets a turn.', 'I have last week\'s minutes if you want to read what we decided. It takes a while.', 'Point of information: you are standing on the agenda. It is chalked on the floor.'] },
+        topics: [
+          { id: 'minutes', ask: 'Why write it all down?', say: 'Because the first thing a crowd forgets is what it agreed to. In the second week a man stood up and said we had voted to give everyone a rifle. We had not. I read him the minutes and he sat down. Nobody got shot that night. That is what minutes are for.', then: ['vote'] },
+          { id: 'vote', sub: true, ask: 'Does voting actually work out here?', say: 'Slowly. Badly. It works. What people miss is that the vote is not the point. The point is that everybody heard everybody first. By the time we vote, most of the time, we already know.', standing: 2 },
+          { id: 'fair', ask: 'Why meet at the showground?', say: 'The show pavilion had a roof, a stage and a public address system, and the arch out front was the only thing in Concord still standing straight. We meet where the prize marrows used to be judged. Somebody mentions that every morning, and it is never funny, and everyone laughs.' },
+          { id: 'exile', ask: 'What happens to people who break the rules?', say: 'They get heard, like everyone. Then the Assembly votes. We have voted four people out of the walls. I wrote down every word they said in their defence, and I keep those pages apart. Someone ought to read them again one day, when we can afford to have been wrong.' },
+        ],
+        notices: ['The Assembly sits in the Pavilion from nine. Motions to the Recorder by the night before.', 'The minutes of the last sitting are pinned up inside. Read them before you complain about them.', 'Any resident may speak. Any resident may be asked to sit down. Both go in the minutes.'],
+      },
     ],
     barks: {
       guard: ["Bolt.", "Keep it down up there, please.", "That one's mine.", "Don't forget the watch vote at sundown.", "Who's relieving me?"],
@@ -167,6 +285,34 @@ export const LORE = {
 
   union: {
     motto: 'Hold the line. Nobody else is coming.',
+    // What Chaplain Arthur Penhale says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Fall in. Civilians, anywhere you like. Guard, by squads, if you still remember your squad.',
+        'Roll. First squad. Abernathy. Bauer. Castellanos. Dunne. Thank you.',
+        'Second squad. Ellery. Frost. Frost? Somebody says he is on the north tower. Thank you.',
+        'Civilians, east blocks. The Hanley family, all four. Mrs. Petrakis, who has never missed a roll and never will.',
+        'And the ones who are not with us. Sergeant Ochoa. Here, says Whitaker. Private Lim. Here, says Dwyer.',
+        'That is the roll. Nobody missing tonight. I want you to hear that. Nobody missing.',
+        'Chow is up. Dismissed.',
+      ],
+      [
+        'Fall in, please. It is cold, so I will be quick and you will stand closer together. That is not a suggestion.',
+        'Roll. First squad, present. Second squad, present. Motor pool, present, and smelling of it.',
+        'Civilian blocks, present, except the Garza boy, who is asleep on the cots by the door. He counts.',
+        'A word, before chow. People keep asking me what we hold the line for, if nobody is coming.',
+        'I do not have an answer that fits on a flag. But I watched forty of you carry sandbags in the rain this morning for people who sleep in another block. That is what. That is the line.',
+        'Dismissed.',
+      ],
+      [
+        'Quiet in the hut. Roll.',
+        'First squad. Second squad. Third squad, which is now four people and a dog. Present, all of you.',
+        'Civilians, present. Two new families on the roll tonight. Stand up so people can see your faces. Thank you. Sit.',
+        'For the ones who are not with us, the usual answers. And one new one. Corporal Ames, lost on the south road. Here, says his sister.',
+        'I will not tell you he is in a better place. I do not know where he is. I know where he was: with us, on the roll, every night. That is not nothing.',
+        'Chow. Then sleep. Then the wall. Dismissed.',
+      ],
+    ],
     jobIntro: 'Sergeant Whitaker hands out tasking at 0700. Be on time.',
     cast: [
       {
@@ -209,6 +355,17 @@ export const LORE = {
         greet: { first: 'Motor pool. Hobbs. I have got three Humvees and fuel for one. If you find a fuel pump, I will love you, in a professional sense.', again: ['Fuel pump?', 'I can get number two running by Friday. There is no Friday anymore, but you get the idea.'] },
         topics: [{ id: 'friday', ask: 'Do you still keep track of days?', say: 'I keep a calendar on the wall. Day 41. My daughter\'s birthday is day 66. She is in Tucson with her mom, who hates me, and I hope is right about everything. I mark it off every morning.', standing: 1 }],
       },
+      {
+        id: 'penhale', name: 'Chaplain Arthur Penhale', role: 'local', title: 'Chaplain', weapon: 'rifle', wardrobe: 'mil', spot: 'hq', keeper: true,
+        greet: { first: 'You are not on my roll. You will be by tonight, if you stay. Chaplain Penhale. I was attached to the company when it came into the city. When the orders stopped, I found I still had a job: somebody has to say the names.', again: ['Roll is at eighteen hundred in the Drill Hall. Civilians answer too. Everyone does.', 'I do not preach, if that is what worries you. I read.', 'The coffee in the Drill Hall is terrible. It is also hot. Pick one.'] },
+        topics: [
+          { id: 'roll', ask: 'What is the roll?', say: 'Every evening, everyone inside the wall, by name. Guard and civilian, one roll. If you are here, you answer. If you are not, somebody says where you are. If nobody knows, we go and look before we eat.', then: ['dead'] },
+          { id: 'dead', sub: true, ask: 'And the ones who are dead?', say: 'They stay on the roll. Somebody who knew them answers for them. Whitaker thought it was morbid, at first. Now he answers for two men himself every night, and he has never once missed it.', standing: 2 },
+          { id: 'god', ask: 'Are you a man of faith, Chaplain?', say: 'I was ordained. I am not sure what I am now. I know that two hundred people stand in a tin hut every evening and say each other\'s names, and that it keeps more of them alive than the sandbags do. If God is in there, He is welcome. He can stand at the back with everyone else.' },
+          { id: 'line', ask: 'What is Fort Vigil holding the line for?', say: 'Whitaker would tell you it is a post and posts are held. I think he has not noticed yet that he is not holding it for anybody up the chain. He is holding it for the people in the hut. That is better. I will tell him one day.' },
+        ],
+        notices: ['Roll at eighteen hundred in the Drill Hall. Everyone inside the wall answers, Guard and civilian.', 'If you know where someone is who missed roll, find the Chaplain before chow.', 'The Drill Hall cots are for the night watch coming off. Leave them made.'],
+      },
     ],
     barks: {
       guard: ["Contact north. Single shots.", "Sector's clear.", "Check your fire, Ruiz!", "Radio check. Nothing, same as yesterday.", "Two more hours on this post."],
@@ -218,6 +375,32 @@ export const LORE = {
 
   sheep: {
     motto: 'Plant something. You are staying.',
+    // What Walt Ingersoll says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Afternoon, all. Sit where you like, the benches do not bite.',
+        'Business first. The east field goes to potatoes next week. I need twelve backs, early, before the heat.',
+        'Ellis says the tomatoes are blighting on the south rows. Pull the yellow leaves and burn them. Do not compost them. I know it feels wasteful.',
+        'The seed library. Mrs. Kowalczyk brought in her late husband\'s pole beans. We have not had those since spring. Thank you, Irene.',
+        'The almanac says a dry month. My knee says otherwise. We water anyway.',
+        'Last thing. The Judge asks me to say that the fence between plots nine and ten is a fence, not a suggestion. I have said it.',
+      ],
+      [
+        'Order, please. The Grange is in session, such as it is.',
+        'From the greenhouse: lettuce, radishes, and one very proud cucumber. The children have named it.',
+        'The rota for the cutting. North rows take Tuesday, east rows Wednesday. If you cannot read the rota, ask. Nobody minds.',
+        'Somebody asked why we leave the west field fallow while people are hungry. Because if we do not, in two years nobody eats at all. That is the whole answer.',
+        'The pie auction is cancelled, there being no pie. It is not cancelled for good. Write that down.',
+        'That is all. Go and look after something.',
+      ],
+      [
+        'Afternoon. A short meeting, the light is good and the beds want weeding.',
+        'The windmill on the north side is making that noise again. Hobbs at Fort Vigil says it is the bearing. Hobbs would say anything for a jar of honey.',
+        'Seed count is a hundred and forty-two kinds. Two new: a squash from a woman at the gate, and something nobody can name. We will plant it and find out.',
+        'About the frost last week. We lost the late beans. We did not lose anybody. That is the right way round.',
+        'My father used to say you are not a farmer the day you plant. You are a farmer the day you plant again. Well. Next week we plant again.',
+      ],
+    ],
     jobIntro: 'Judge Halloran posts community service on the hall door. She means it literally.',
     cast: [
       {
@@ -260,6 +443,17 @@ export const LORE = {
         greet: { first: 'I am a pediatrician. Please, I would like you to know how often I now have to say that to grown men with axes. Sit.', again: ['Temperature first.', 'Show me the bite. I know you are hiding one, everyone is.'] },
         topics: [{ id: 'kids', ask: 'How are the children doing here?', say: 'Do you know what is terrible? They are fine. They play at wall guard. There is a six-year-old here who can field-strip a pistol and will show you if you let him. They are fine, and I cannot decide if that is the best thing or the worst thing I have seen.', standing: 1 }],
       },
+      {
+        id: 'ingersoll', name: 'Walt Ingersoll', role: 'local', title: 'Grange Master', weapon: 'shotgun', wardrobe: 'civ', spot: 'hq', keeper: true,
+        greet: { first: 'Wipe your boots, it is a wooden floor and I sanded it myself in nineteen eighty-eight. Walt Ingersoll. This was the Grange hall before it was anything else: seed swaps, pie auctions, fights about fences. The Judge keeps the law and I keep the calendar. Between us, Providence eats.', again: ['The Grange meets after the noon meal. Bring your questions and your seed.', 'Frost is coming. My knee says so, and the almanac agrees with my knee.', 'If you are going out past the wall, look for seed packets. Any seed. I mean it.'] },
+        topics: [
+          { id: 'calendar', ask: 'What do you mean, you keep the calendar?', say: 'When to plant, when to cut, when to let a field rest even though everyone is hungry. People will do anything you ask in a crisis except wait. Waiting is most of farming. Somebody has to be the one who says not yet.', then: ['seed'] },
+          { id: 'seed', sub: true, ask: 'Where do you get seed now?', say: 'The seed library in the back of the hall. Every family that came in gave what they had in their pockets: a packet of beans, a jar of somebody\'s grandmother\'s squash. We have a hundred and forty kinds. Some of them nobody has grown in eighty years. The Judge calls it the treasury. She is not wrong.', standing: 2 },
+          { id: 'judge', ask: 'You and the Judge get along?', say: 'We disagree about most things and agree about the ones that matter. She thinks people need rules to stay decent. I think they need something to look after. It turns out a field is a rule you can eat.' },
+          { id: 'orchard', ask: 'Do you ever think about leaving?', say: 'And go where? There are trees in the orchard I planted for grandchildren I do not have. Somebody will eat those apples. I would like to be here to tell them which ones are for pies.' },
+        ],
+        notices: ['The Grange meets after the noon meal. The planting rota and the seed library are both open.', 'Bring any seed you find outside the walls to the Grange. Any seed. We will sort it.', 'The almanac says frost in three weeks. Cover the low beds at night.'],
+      },
     ],
     barks: {
       guard: ["Movement over by the fields.", "No firing inside the wall, you know the rule.", "They're thin today.", "I can smell the kitchen from up here. It's killing me."],
@@ -269,6 +463,33 @@ export const LORE = {
 
   tompkins: {
     motto: 'No masters. No exceptions. No, you cannot borrow that.',
+    // What Lark says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Okay, okay. Can the back hear me? Back? Great.',
+        'Spokes tonight. The kitchen says we are good on rice and bad on salt. Anyone going out east: salt.',
+        'The roof crew says the north end leaks. The roof crew also says it is tired. If you are not roof crew and you have hands, you are roof crew tomorrow.',
+        'Skill share. Sprocket is doing chains and gears. Bella is doing something with lentils she refuses to describe in advance.',
+        'Somebody left a really good coat on the free table. That was a kind thing. Whoever took it, that is fine too. That is what it is for.',
+        'That is spokes. Nobody has to stay. Most of you will. You always do.',
+      ],
+      [
+        'Hi. A quick one, then music, if the guitar survived.',
+        'Someone asked who decided the new latrine rota. Nobody decided. Ten people turned up and argued until it was fair. Come and argue next time.',
+        'We sent forty tins of fish to Concord. They sent back a letter about process. We are framing it.',
+        'Hex says the wall is fine. Hex always says the wall is fine. Hex is usually right. Thank Hex.',
+        'There are people here who slept in doorways before any of this. They are still here, and they are not in doorways. That is not nothing.',
+        'Okay. Music. Be kind to the guitar.',
+      ],
+      [
+        'Evening. Grab a crate, the benches are full.',
+        'The free table is empty, which means it worked. Fill it again tomorrow.',
+        'News from outside. Mother Rat traded the old forklift to the Docks for two nets and a promise. The promise was the good part.',
+        'Skill share tonight is me, teaching you to sweep. I am serious. Everybody thinks they can sweep.',
+        'Nobody here is in charge of you, which means you are. Some nights that is the scariest thing I know.',
+        'Right. Go on. The broom is by the door.',
+      ],
+    ],
     jobIntro: 'Mother Rat does not give orders. She mentions things that need doing, and looks at you.',
     cast: [
       {
@@ -307,6 +528,17 @@ export const LORE = {
         greet: { first: 'I am not a captain. Nobody is a captain. I just happen to stand here a lot and tell people where to shoot.', again: ['Keep it down, they are listening.', 'You want a paintbrush or a crossbow? It is the same answer.'] },
         topics: [{ id: 'skull', ask: 'Who painted the skulls?', say: 'Everyone. One for each of ours who turned. You paint your own friend. It helps. It also makes the wall stronger, because there is less of a gap. Nobody has ever understood that second part.' }],
       },
+      {
+        id: 'lark', name: 'Lark', role: 'local', title: 'Sweeps the Shed', weapon: 'bat', wardrobe: 'scrap', spot: 'hq', keeper: true,
+        greet: { first: 'Hey. You are new, so: the Shed is open, nobody owns it, and if you take something off the free table you leave something or you do a shift. That is the whole rulebook. I am Lark. I do not run it. I sweep it, which around here is the nearest thing to running anything.', again: ['The Shed is open all night. Skill share at nine, if you have a skill.', 'The free table got a delivery. Mostly socks. Socks are good.', 'Somebody is fixing a guitar in the back. Pray for us.'] },
+        topics: [
+          { id: 'shed', ask: 'What was the Shed?', say: 'The cannery\'s packing shed. Sixty years of fish in tins, then twenty years of nothing, then us. We were squatting it long before the end. The landlord sent bailiffs twice. The dead sent a lot more than that. We held both.', then: ['ready'] },
+          { id: 'ready', sub: true, ask: 'Mother Rat says you were ready for this.', say: 'Ready is a big word. We knew how to feed two hundred people out of a skip, how to fix a roof without asking anybody, and how to decide things without a boss. That turned out to be the whole job. Nobody else had been practising.', standing: 2 },
+          { id: 'nobody', ask: 'How does anything get done with nobody in charge?', say: 'Slowly, out loud, and by whoever cares most. If you care about the roof leaking, congratulations, you are the roof now. People call that chaos. It is only honest about who does the work.' },
+          { id: 'skill', ask: 'What is skill share?', say: 'Anyone who knows something teaches it, at nine, in the Shed. Last night was splinting, the night before was sourdough, and the night before that was padlocks, which I am told was very well attended.' },
+        ],
+        notices: ['Skill share at nine in the Shed. Bring something you know.', 'The free table is restocked. Take what you need, leave what you can, do a shift if you cannot.', 'The Shed cots are first come, first served. Nobody gets moved on. That is the point.'],
+      },
     ],
     barks: {
       guard: ["Pink side's quiet.", "Oh, that was a good one.", "Who's on the barrel? It's getting low.", "Nice try, grandpa."],
@@ -316,6 +548,33 @@ export const LORE = {
 
   morning: {
     motto: 'Nobody gets turned away. Everybody gets checked.',
+    // What Hugo Albescu says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Afternoon, everyone. Visitors, find a chair by your person. Patients, you do not have to sit up.',
+        'The ward report. Twelve beds full. Two going home this week, Mr. Achterberg and the Kim girl. Applause is allowed, quietly.',
+        'Mrs. Duarte\'s fever broke this morning. She would like everyone to know she was right about the willow bark and Tomasz was wrong.',
+        'Letters. One for Daniel, from his mother in Concord, who wants him to know she has a cot by the stove and has got fat. Her words.',
+        'One with no name on it, for whoever finds it. It says: we are still here. That is all it says. I thought you should hear it.',
+        'Visiting goes on until the lamps. Wash your hands on the way out as well. Thank you.',
+      ],
+      [
+        'Good afternoon. Voices low, please, beds three and seven are asleep.',
+        'Housekeeping. The laundry is two days behind. If you have an hour, the laundry would love you.',
+        'Somebody asked me why we spend medicine on people who will not recover. Because they are people. That is the whole of it.',
+        'A letter, from bed nine to his brother, who he has not heard from since the bridges went. He asked me to read it to the room, so that it is not only in his head.',
+        'It says: I kept your watch. It still works. Come and get it. That is the whole letter.',
+        'That is all for today. Sit with someone if you can.',
+      ],
+      [
+        'Afternoon. A small ward today. Good news, mostly.',
+        'Three discharged. One moved to the white tent, and I will not pretend that is not hard. Rook was gentle. I watched.',
+        'Bed eleven had her birthday. She is eighty-one. She says she will make eighty-two out of spite. I believe her.',
+        'Dr. Brandt asks that nobody brings food in from outside the walls without letting the kitchen look at it first. She is right. She is often right. It is very tiring.',
+        'A reading, at bed four\'s request: the weather report from the radio, from the morning it started. She wants to hear the last ordinary thing.',
+        'Mild, with a chance of showers in the afternoon. Light winds. That was all of it.',
+      ],
+    ],
     jobIntro: 'Dr. Brandt needs supplies. She always needs supplies.',
     cast: [
       {
@@ -353,6 +612,17 @@ export const LORE = {
         id: 'rook', name: 'Rook', role: 'captain', title: 'Gate Security', weapon: 'rifle', wardrobe: 'mil', spot: 'gate',
         greet: { first: 'Arms. Doc\'s rule. Good. Rook. I was with college campus security, go ahead and laugh, everyone does. I have since shot eleven patients who tried to walk back out of that white tent. So not everyone laughs.', again: ['Arms.', 'You good? Move along.'] },
         topics: [{ id: 'eleven', ask: 'Eleven patients?', say: 'They were not patients by then. I tell myself that. I also know their names. The Doc makes me write them down, and then she reads them to me, and she does not let me skip any.', standing: 1 }],
+      },
+      {
+        id: 'albescu', name: 'Hugo Albescu', role: 'local', title: 'Charge Nurse, the Ward', weapon: 'pistol', wardrobe: 'med', spot: 'hq', keeper: true,
+        greet: { first: 'Visiting is in the afternoon, but if you are quiet you can come in now. Hugo Albescu, charge nurse. Dr. Brandt runs the clinic. I run the Ward, which is where people go when the clinic has done what it can. It is not a sad place. Mostly it is not.', again: ['Wash your hands at the door. Every time. Yes, you.', 'If you have time, sit with someone. Talking helps. Listening helps more.', 'The Ward is quiet today. I do not trust it.'] },
+        topics: [
+          { id: 'ward', ask: 'Who is in the Ward?', say: 'People with fevers who are not turning, people healing slowly, and people who are not going to heal. The bitten do not come in here; that is the white tent, and Rook. Everyone else stays as long as they need. Nobody gets wheeled to the end of a corridor to die. There is no end of the corridor. I made sure.', then: ['alone'] },
+          { id: 'alone', sub: true, ask: 'You sit with the dying?', say: 'Someone does, every time. It is the one rule in here I would fight Brandt over. We have lost a lot of people. None of them were alone. When I cannot do it, a volunteer does, and I have never once failed to find a volunteer.', standing: 2 },
+          { id: 'letters', ask: 'What do you read to them?', say: 'Letters, mostly. People write to whoever they lost, or whoever they hope is still out there, and ask me to read them aloud when they cannot. I have read love letters to people who died in March. I have read a complaint about council rates. Everyone gets to say what they need to.' },
+          { id: 'before', ask: 'What did you do before?', say: 'Elderly care, Ballarat General, nights. Fifteen years with people at the end of very long lives. Now they come in at nineteen. The work is the same. You hold the hand, you tell the truth gently, and you let them do the talking.' },
+        ],
+        notices: ['Visiting on the Ward in the afternoon. Wash your hands at the door.', 'Volunteers wanted to sit with patients overnight. Nobody should be alone in there.', 'Letters for the Ward go in the box by the door. Hugo will read them out if you ask.'],
       },
     ],
     barks: {
@@ -420,6 +690,33 @@ export const LORE = {
 
   tryon: {
     motto: 'Keep it quiet. Keep it standing.',
+    // What Maureen Tierney says to the hall when it gathers: one of these, a line at a time.
+    addresses: [
+      [
+        'Right, settle down. Notices, then soup. I am not doing soup first, you will not listen.',
+        'The bell tower roof is patched. Thank you to the Marsh lads, and to whoever lent them the ladder without being asked.',
+        'Sister Agnes asks that the herbs by the cloister be left alone. Sister Agnes asks quite firmly.',
+        'A christening on Sunday, the Doyle baby. Bring something if you have it. Bring yourself if you do not.',
+        'And a wake on Tuesday for Mr. Flanagan, who sat on the bench by that door for thirty years telling everyone they were doing it wrong. He was usually right.',
+        'That is all. Soup is up. Bowls back after.',
+      ],
+      [
+        'Evening, everyone. Sit down, please, the soup is not going anywhere. I have locked it in.',
+        'It is Thursday. Do not argue with me about whether it is Thursday. Cards are on the table.',
+        'Eyes down. First number. On its own, number one.',
+        'Two little ducks, twenty-two. Legs eleven. Key of the door, twenty-one.',
+        'Someone at the back has a line already. Of course it is Bronwyn. Check her card, she makes crossbows.',
+        'The prize is a tin of peaches and a night on the good cot. Well done. Eyes down again.',
+      ],
+      [
+        'Quiet, please. A short one tonight. Father is saying the office on the wall, so you have me.',
+        'The parish register. Two births, one marriage, three burials. Same as any month, really. We are still a parish.',
+        'The school meets in here tomorrow, the yard is flooded. Stack the benches after soup, please.',
+        'Somebody asked what we want the old registers back from the city for.',
+        'So that when someone asks who lived on this street, there is an answer with names in it. That is all a parish ever was. Names, and soup.',
+        'Soup is up.',
+      ],
+    ],
     jobIntro: 'Father Rourke keeps the work list in the back of the parish ledger. Here is what is left on it.',
     cast: [
       {
@@ -459,6 +756,17 @@ export const LORE = {
         id: 'sister', name: 'Sister Agnes', role: 'general', title: 'Cellarer', weapon: 'machete', wardrobe: 'civ',
         greet: { first: 'Sister Agnes. Yes, a real one. I taught the third grade in that school across the yard for thirty-one years, and I lived in the convent behind it. I was the only one here who knew where everything was kept. Father Rourke asks me to keep the stores. I do so, and I pray for whoever is on the wall.', again: ['God keep you. The stores are open.', 'Yes, it is the altar wine, and no.'] },
         topics: [{ id: 'real', ask: 'What do you make of this place now?', say: 'A convent was always a place where frightened people shut the door on a terrible world, kept the old books, and waited for it all to be over. That seems to me fairly accurate. I have never in my life felt so useful.', standing: 1 }],
+      },
+      {
+        id: 'tierney', name: 'Maureen Tierney', role: 'local', title: 'Parish Secretary', weapon: 'crossbow', wardrobe: 'civ', spot: 'hq', keeper: true,
+        greet: { first: 'If you are here for soup, it is at six. If you are here for bingo, it is Thursday. If you are here for Father Rourke, he is on the wall; he is always on the wall. Maureen Tierney, parish secretary since nineteen ninety-one. I kept this hall booked through three bishops and a flood. I can keep it through this.', again: ['Soup at six. Bowls back after, please.', 'Thursday is bingo. It is always Thursday. Do not ask me what day it is now.', 'The notices are on the board. Read them, I took a long time over the lettering.'] },
+        topics: [
+          { id: 'bingo', ask: 'You still run bingo? Now?', say: 'Every Thursday since nineteen fifty-two, and the dead have not managed to cancel it yet. The prizes are worse: a tin of peaches, a pair of socks, a night on the good cot. People who have not laughed in a month laugh at the calls. That is not frivolous. It is the same work Father does at Mass. He has better robes.', then: ['calls'] },
+          { id: 'calls', sub: true, ask: 'Do you still do the calls?', say: 'Of course. Two little ducks. Legs eleven. Top of the shop. The new ones learn them off the old ones. I hear the children calling them in the yard. So something gets passed on, if not the Latin.', standing: 2 },
+          { id: 'hall', ask: 'What happens in the Parish Hall?', say: 'Whatever needs to. Soup at six. The school, when it rains. The wake, when someone goes. Cots along the walls for anyone burned out of their flat. It was built for weddings and jumble sales, and the women who raised the money for it would be glad of what it does now.' },
+          { id: 'father', ask: 'What do you make of Father Rourke?', say: 'A good priest and a terrible administrator, and the second one is my job. He thinks the walls hold this street together. The walls keep the dead out. What holds the street together is soup at six and somebody remembering your name. Do not tell him I said so. He knows.' },
+        ],
+        notices: ['Soup at six in the Parish Hall. Bowls back after, please.', 'Bingo on Thursday as always. Prizes from the parish, and from whoever won last week.', 'The Parish Hall cots are for anyone burned out of their flat. Ask Maureen.'],
       },
     ],
     barks: {

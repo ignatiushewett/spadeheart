@@ -3339,6 +3339,7 @@ class Game {
     if (!guest) this.guard('camps', () => this.campSim.update(dt));
     if (this.cheats && this.cheats.spades && P.scrip < 999999) P.scrip = 999999;
     this.renderer.movers = [];
+    this.world.movers = this.renderer.movers;
     if (!guest) this.guard('people', () => this.npcs.update(dt));
     if (!guest) this.guard('shutters', () => this.shutters.update(dt));
     if (!guest) this.guard('dogs', () => this.dogs.update(dt));
@@ -3869,11 +3870,12 @@ class Game {
     if (isPlay && !P.alive) { aperture = 1.1; r.focus = 1.5; }
     r.aperture = aperture;
 
-    r.renderShadows(this.world, this.far, this.actors);
+    // The bikes are built before the shadows, so they cast them.
+    this.bikes.build();
+    r.renderShadows(this.world, this.far, this.actors, false, (g, prog) => this.particles.drawCubesWith(g, r, prog, this.bikes.cubes, this.bikes.n));
     r.renderWorld(this.world, this.far,
       (g) => {
         this.actors.draw(g, r);
-        this.bikes.build();
         { const rd = this.bikes.ride; r.rideSpeed = rd ? Math.hypot(rd.vx || 0, rd.vz || 0) : 0; }
         // Bikes, and the outline of where a block would go if you are holding some.
         let ex = this.bikes.cubes, en = this.bikes.n;

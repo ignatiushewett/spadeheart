@@ -2,7 +2,7 @@
 // planCamp turns a definition into plain data; stampCamp turns that data into voxels chunk by chunk.
 // Everything placed reserves its footprint first, so no two pieces of a camp can overlap.
 import { STREET_Y, WX, WZ, G } from './constants.js';
-import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF } from './materials.js';
+import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, isBed } from './materials.js';
 import { h2, makeRng } from './rng.js';
 
 // A real bed, a block off the floor: headboard, pillows, the sheet turned down, then the blanket, and maybe a spare folded at the foot.
@@ -35,15 +35,15 @@ const E = {
 };
 
 export const CAMP_DEFS = [
-  { key: 'bryant', name: 'B.S.R.C.', blurb: 'The Ballarat State Refuge Community: the state\'s last quarantine zone, between the Old Quarter and the mills. Concrete walls, curfew, ration lines, and a market floor where nobody shoots.', wall: 'qz', H: 10, door: M.STEEL_D, gates: 'NSEW', flag: [M.PAINT_Y, M.PAINT_K], emblem: null, kit: { outer: 'heavy', inner: 'qz', guard: 'qz' }, faction: [.78, .62, .14], wardrobe: ['civ', 'light', 'medium', 'civ', 'light'], stalls: ['general', 'arms', 'medic', 'junk', 'food', 'builder'], stallCount: 44, guardWeapons: ['rifle', 'shotgun', 'smg', 'rifle', 'sniper'], folkWeapons: ['pistol', 'smg', 'shotgun', 'rifle', 'smg', 'pistol'], folk: 590, mix: { block: 9, shack: 1, tent: 1, shelter: 2, fire: 2, table: 3, kitchen: 1, workshop: 2, garden: 0, laundry: 1, well: 1, school: .4 } },
-  { key: 'battery', name: 'The Docks', blurb: 'Containers, ferries and people still watching the bay for a ship.', wall: 'containers', H: 8, door: M.RUST, gates: 'NW', flag: [M.AWN_B, M.TENT_W], emblem: 'anchor', faction: [.2, .42, .72], wardrobe: ['scrap', 'civ'], stalls: ['general', 'junk', 'food', 'builder'], stallCount: 26, guardWeapons: ['rifle', 'shotgun', 'lmg', 'rifle'], folkWeapons: ['shotgun', 'pistol', 'axe', 'machete'], folk: 240, shackMats: [M.CONT_R, M.CONT_B, M.CONT_O, M.CONT_G], mix: { shack: 7, tent: 1, shelter: 3, fire: 2, table: 2, kitchen: 1, workshop: 2, garden: 0, laundry: 2, well: 1, school: .3 } },
-  { key: 'wash', name: 'Concord', blurb: 'A log palisade around the old fairground and its arch. Everything here is decided by vote.', wall: 'palisade', H: 7, door: M.LOG, gates: 'NSE', flag: [M.BARN_R, M.TENT_W], emblem: 'arch', faction: [.52, .27, .2], wardrobe: ['civ', 'civ', 'med'], stalls: ['general', 'medic', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'crossbow', 'shotgun', 'crossbow'], folkWeapons: ['crossbow', 'bat', 'machete', 'pistol', 'spear'], folk: 280, mix: { shack: 2, tent: 5, shelter: 3, fire: 3, table: 3, kitchen: 1, workshop: 1, garden: 3, laundry: 1, well: 1, school: 1 } },
-  { key: 'union', name: 'Fort Vigil', blurb: 'National Guard who stopped taking orders. Sandbags, drills and a straight flagpole.', wall: 'hesco', H: 7, door: M.STEEL_D, gates: 'NSE', flag: [M.CONT_G, M.TENT_W], emblem: 'star', faction: [.82, .82, .78], wardrobe: ['mil', 'mil', 'mil', 'civ'], stalls: ['arms', 'junk', 'food', 'builder'], stallCount: 20, guardWeapons: ['rifle', 'rifle', 'lmg', 'sniper', 'rifle'], folkWeapons: ['rifle', 'rifle', 'smg', 'pistol'], folk: 300, tentCols: [M.TENT_G, M.TENT_G, M.CANVAS], shackMats: [M.CONT_G, M.CONCRETE_D], mix: { shack: 1, tent: 7, shelter: 1, fire: 1, table: 2, kitchen: 1, workshop: 2, garden: 0, laundry: .5, well: 1, school: .2 } },
-  { key: 'sheep', name: 'Providence', blurb: 'Sheet steel, crops and rules. The closest thing left to a town.', wall: 'sheet', H: 8, door: M.STEEL, gates: 'NSE', flag: [M.AWN_G, M.PAINT_Y], emblem: 'leaf', faction: [.26, .55, .24], wardrobe: ['civ', 'civ', 'mil'], stalls: ['general', 'arms', 'medic', 'food', 'builder'], stallCount: 28, guardWeapons: ['rifle', 'sniper', 'shotgun', 'rifle'], folkWeapons: ['shotgun', 'pistol', 'rifle', 'axe', 'bat'], folk: 380, shackMats: [M.PLANK, M.WOOD, M.TENT_W], mix: { shack: 7, tent: 1, shelter: 2, fire: 2, table: 3, kitchen: 1, workshop: 1, garden: 5, laundry: 2, well: 1, school: 1 } },
-  { key: 'tompkins', name: 'Dayton Exchange', blurb: 'Punks, squatters and a wall they painted themselves, in the old cannery sheds back of Dayton. They were ready for this.', wall: 'scrap', H: 7, door: M.RUST, gates: 'SW', flag: [M.PAINT_K, M.RUST], emblem: 'anarchy', faction: [.27, .25, .25], wardrobe: ['scrap', 'scrap', 'civ'], stalls: ['junk', 'general', 'food', 'builder'], stallCount: 22, guardWeapons: ['shotgun', 'smg', 'crossbow', 'rifle'], folkWeapons: ['bat', 'machete', 'axe', 'crossbow', 'pistol', 'spear'], folk: 240, shackMats: [M.RUST, M.CONT_R, M.PLANK, M.RUST, M.PAINT_K, M.BRICK_B], mix: { shack: 6, tent: 2, shelter: 4, fire: 4, table: 2, kitchen: 1, workshop: 3, garden: 1, laundry: 1, well: 1, school: .2 } },
-  { key: 'morning', name: 'Triage', blurb: 'The last working clinic this side of the mountain, ringed by ambulances and white tents.', wall: 'white', H: 7, door: M.CAR_W, gates: 'NS', flag: [M.TENT_W, M.AWN_R], emblem: 'cross', faction: [.72, .14, .12], wardrobe: ['med', 'med', 'civ'], stalls: ['medic', 'general', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'shotgun', 'smg', 'rifle'], folkWeapons: ['pistol', 'pistol', 'smg', 'bat'], folk: 280, tentCols: [M.TENT_W], shackMats: [M.TENT_W, M.CAR_W], mix: { shack: 2, tent: 7, shelter: 2, fire: 1, table: 2, kitchen: 1, workshop: 1, garden: 1, laundry: 3, well: 1, school: .4 } },
+  { key: 'bryant', name: 'B.S.R.C.', blurb: 'The Ballarat State Refuge Community: the state\'s quarantine compound between the Old Quarter and the mills, kept running after the state stopped coming. Concrete walls, curfew, ration hours, the biggest market in the city, and a library that writes down every name that comes through the gate.', wall: 'qz', H: 10, door: M.STEEL_D, gates: 'NSEW', flag: [M.PAINT_Y, M.PAINT_K], emblem: null, kit: { outer: 'heavy', inner: 'qz', guard: 'qz' }, faction: [.78, .62, .14], wardrobe: ['civ', 'light', 'medium', 'civ', 'light'], stalls: ['general', 'arms', 'medic', 'junk', 'food', 'builder'], stallCount: 44, guardWeapons: ['rifle', 'shotgun', 'smg', 'rifle', 'sniper'], folkWeapons: ['pistol', 'smg', 'shotgun', 'rifle', 'smg', 'pistol'], folk: 590, mix: { block: 8, trailer: 4, shelter: 1, fire: 2, table: 3, kitchen: 1, workshop: 2, garden: 0, laundry: 1, well: 1, school: .4 } },
+  { key: 'battery', name: 'The Docks', blurb: 'A ferry ran out of fuel at the pier in the third week with four hundred people aboard. They walled in the gangway with shipping containers, and every night they still light a lamp for the hospital ship that stopped answering.', wall: 'containers', H: 8, door: M.RUST, gates: 'NW', flag: [M.AWN_B, M.TENT_W], emblem: 'anchor', faction: [.2, .42, .72], wardrobe: ['scrap', 'civ'], stalls: ['general', 'junk', 'food', 'builder'], stallCount: 26, guardWeapons: ['rifle', 'shotgun', 'lmg', 'rifle'], folkWeapons: ['shotgun', 'pistol', 'axe', 'machete'], folk: 240, shackMats: [M.CONT_R, M.CONT_B, M.CONT_O, M.CONT_G], mix: { stack: 4, shack: 3, lifeboat: 2, shelter: 1, fire: 2, table: 2, kitchen: 1, workshop: 2, garden: 0, laundry: 2, well: 1, school: .3 } },
+  { key: 'wash', name: 'Concord', blurb: 'A log palisade around the old showground and its arch. Every decision, from the night watch to the latrines, is argued out in the show pavilion and written down. It takes all morning.', wall: 'palisade', H: 7, door: M.LOG, gates: 'NSE', flag: [M.BARN_R, M.TENT_W], emblem: 'arch', faction: [.52, .27, .2], wardrobe: ['civ', 'civ', 'med'], stalls: ['general', 'medic', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'crossbow', 'shotgun', 'crossbow'], folkWeapons: ['crossbow', 'bat', 'machete', 'pistol', 'spear'], folk: 280, mix: { stable: 3, trailer: 2, tent: 3, shelter: 1, fire: 3, table: 3, kitchen: 1, workshop: 1, garden: 3, laundry: 1, well: 1, school: 1 } },
+  { key: 'union', name: 'Fort Vigil', blurb: 'A Guard company that kept its post when the orders stopped, and the civilians who came to the sandbags. Every evening everyone inside the wall answers to their name in the Quonset hut, the dead included.', wall: 'hesco', H: 7, door: M.STEEL_D, gates: 'NSE', flag: [M.CONT_G, M.TENT_W], emblem: 'star', faction: [.82, .82, .78], wardrobe: ['mil', 'mil', 'mil', 'civ'], stalls: ['arms', 'junk', 'food', 'builder'], stallCount: 20, guardWeapons: ['rifle', 'rifle', 'lmg', 'sniper', 'rifle'], folkWeapons: ['rifle', 'rifle', 'smg', 'pistol'], folk: 300, tentCols: [M.TENT_G, M.TENT_G, M.CANVAS], shackMats: [M.CONT_G, M.CONCRETE_D], mix: { hut: 4, bunker: 2, tent: 4, shack: 1, fire: 1, table: 2, kitchen: 1, workshop: 2, garden: 0, laundry: .5, well: 1, school: .2 } },
+  { key: 'sheep', name: 'Providence', blurb: 'The old Grange hall and the fields around it, fenced in sheet steel. A judge keeps the law, the Grange keeps the calendar, and a hundred and forty kinds of seed are kept like money.', wall: 'sheet', H: 8, door: M.STEEL, gates: 'NSE', flag: [M.AWN_G, M.PAINT_Y], emblem: 'leaf', faction: [.26, .55, .24], wardrobe: ['civ', 'civ', 'mil'], stalls: ['general', 'arms', 'medic', 'food', 'builder'], stallCount: 28, guardWeapons: ['rifle', 'sniper', 'shotgun', 'rifle'], folkWeapons: ['shotgun', 'pistol', 'rifle', 'axe', 'bat'], folk: 380, shackMats: [M.PLANK, M.WOOD, M.TENT_W], mix: { cabin: 5, shack: 2, tent: .5, shelter: 1, fire: 2, table: 3, kitchen: 1, workshop: 1, garden: 5, laundry: 2, well: 1, school: 1 } },
+  { key: 'tompkins', name: 'Dayton Exchange', blurb: 'Squatters held the cannery sheds back of Dayton against bailiffs long before the dead came. No bosses, a free table, and a kitchen that never shuts. If you care about the roof leaking, you are the roof.', wall: 'scrap', H: 7, door: M.RUST, gates: 'SW', flag: [M.PAINT_K, M.RUST], emblem: 'anarchy', faction: [.27, .25, .25], wardrobe: ['scrap', 'scrap', 'civ'], stalls: ['junk', 'general', 'food', 'builder'], stallCount: 22, guardWeapons: ['shotgun', 'smg', 'crossbow', 'rifle'], folkWeapons: ['bat', 'machete', 'axe', 'crossbow', 'pistol', 'spear'], folk: 240, shackMats: [M.RUST, M.CONT_R, M.PLANK, M.RUST, M.PAINT_K, M.BRICK_B], mix: { bus: 1.5, loft: 3, shack: 3, tent: 1, shelter: 3, fire: 4, table: 2, kitchen: 1, workshop: 3, garden: 1, laundry: 1, well: 1, school: .2 } },
+  { key: 'morning', name: 'Triage', blurb: 'The last working clinic this side of the mountain, ringed by ambulances and white tents. Nobody is turned away, everybody is checked, and nobody on the Ward dies alone.', wall: 'white', H: 7, door: M.CAR_W, gates: 'NS', flag: [M.TENT_W, M.AWN_R], emblem: 'cross', faction: [.72, .14, .12], wardrobe: ['med', 'med', 'civ'], stalls: ['medic', 'general', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'shotgun', 'smg', 'rifle'], folkWeapons: ['pistol', 'pistol', 'smg', 'bat'], folk: 280, tentCols: [M.TENT_W], shackMats: [M.TENT_W, M.CAR_W], mix: { ambulance: 2, trailer: 2, tent: 6, shack: 1, shelter: 1, fire: 1, table: 2, kitchen: 1, workshop: 1, garden: 1, laundry: 3, well: 1, school: .4 } },
   { key: 'garvey', lowCorners: true, clearCorners: 30, name: 'Carver Yard', blurb: 'Block captains, a church and a basketball court, in the old mill village down the valley from Esperance. The valley looks after its own.', wall: 'brick', H: 7, door: M.TAXI, gates: 'NSE', flag: [M.AWN_R, M.AWN_G], emblem: 'fist', faction: [.72, .42, .12], wardrobe: ['civ', 'civ', 'scrap'], stalls: ['arms', 'junk', 'general', 'food', 'builder'], stallCount: 28, guardWeapons: ['rifle', 'shotgun', 'sniper', 'lmg'], folkWeapons: ['shotgun', 'pistol', 'bat', 'rifle', 'smg'], folk: 430, shackMats: [M.BRICK_R, M.BRICK_B, M.PLANK, M.RUST], tentCols: [M.TENT_G, M.CANVAS, M.TENT_W, M.CANVAS], mix: { tenement: 5, wreck: .8, shack: 4, tent: 1, shelter: 2, fire: 4, table: 5, kitchen: 2, workshop: 1, garden: 1, laundry: 2, well: 1, school: 1 } },
-  { key: 'tryon', name: 'St. Brigid\'s', blurb: 'The old stone parish in the Westmoor tenements: church, school and convent round their yards, walled in by the street that grew up in its pews. Crossbows, because gunfire carries.', wall: 'stone', H: 11, door: M.WOOD_D, gates: 'SW', flag: [M.STAINED, M.PAINT_Y], emblem: 'tower', faction: [.38, .33, .42], wardrobe: ['civ', 'mil', 'civ'], stalls: ['general', 'arms', 'food', 'builder'], stallCount: 22, guardWeapons: ['crossbow', 'rifle', 'sniper', 'rifle'], folkWeapons: ['crossbow', 'spear', 'crossbow', 'axe', 'machete'], folk: 270, shackMats: [M.GRANITE, M.WOOD_D, M.SCHIST], mix: { shack: 5, tent: 2, shelter: 2, fire: 3, table: 3, kitchen: 1, workshop: 2, garden: 2, laundry: 1, well: 1, school: .4 } },
+  { key: 'tryon', name: 'St. Brigid\'s', blurb: 'The old stone parish in the Westmoor tenements: church, school and convent round their yards, walled in by the street that grew up in its pews. Crossbows, because gunfire carries; soup at six and bingo on Thursdays, because they always were.', wall: 'stone', H: 11, door: M.WOOD_D, gates: 'SW', flag: [M.STAINED, M.PAINT_Y], emblem: 'tower', faction: [.38, .33, .42], wardrobe: ['civ', 'mil', 'civ'], stalls: ['general', 'arms', 'food', 'builder'], stallCount: 22, guardWeapons: ['crossbow', 'rifle', 'sniper', 'rifle'], folkWeapons: ['crossbow', 'spear', 'crossbow', 'axe', 'machete'], folk: 270, shackMats: [M.GRANITE, M.WOOD_D, M.SCHIST], rowPals: [2, 2, 0, 3], mix: { tenement: 3, shack: 3, tent: 1, shelter: 2, fire: 3, table: 3, kitchen: 1, workshop: 2, garden: 2, laundry: 1, well: 1, school: .4 } },
 ];
 
 // Uptown's brick, the same as the blocks outside the wall. These ones are lived in and patched up with whatever came to hand.
@@ -59,13 +59,64 @@ const ROW_STYLES = [
 ];
 const BRUT = ROW_STYLES.map((s, i) => (s.brut ? i : -1)).filter((i) => i >= 0);
 
+// Every camp's town hall stands on its square, its door onto it, the way the church does in Carver Yard: the place people sleep when
+// they have nowhere else, wait to see the clerk, sit through whatever the camp gathers for, and get warm. What it was before depends
+// on where the camp is and what it had to hand. side: which edge of the square it stands on; shift: along that edge, clear of a lane.
+// D: front to back; Wd: across (odd, so the door has a middle).
+export const HALLS = {
+  // hours: when it gathers (time of day, 0 to 1): the evening register, the dusk watch, the morning assembly, and so on.
+  bryant: { side: 'W', shift: 19, D: 38, Wd: 27, style: 'library', name: 'the Reading Room', hours: [.7, .88] },
+  battery: { side: 'E', D: 30, Wd: 23, style: 'netloft', name: 'the Net Loft', hours: [.72, .92] },
+  wash: { side: 'W', D: 30, Wd: 23, style: 'pavilion', name: 'the Pavilion', hours: [.375, .56] },
+  union: { side: 'W', D: 32, Wd: 21, style: 'quonset', name: 'the Drill Hall', hours: [.74, .86] },
+  sheep: { side: 'W', D: 30, Wd: 23, style: 'grange', name: 'the Grange', hours: [.5, .66] },
+  tompkins: { side: 'N', D: 30, Wd: 23, style: 'shed', name: 'the Shed', hours: [.8, .97] },
+  morning: { side: 'W', D: 32, Wd: 23, style: 'ward', name: 'the Ward', hours: [.58, .75] },
+  tryon: { side: 'N', D: 30, Wd: 23, style: 'parish', name: 'the Parish Hall', hours: [.72, .87] },
+};
+// A hall's own terms: v from its front (0, out on the square) to its back wall (D - 1), u across it. The front wall is at v = 2.
+// The middle of voxel (v, u) in the world, for a hall on the given side of the square; fractions run on in a straight line.
+export function hallMap(p) {
+  const { x0, z0, x1, z1, side } = p;
+  if (side === 'W') return (v, u) => [x1 - v + .5, z0 + u + .5];
+  if (side === 'E') return (v, u) => [x0 + v + .5, z1 - u + .5];
+  if (side === 'N') return (v, u) => [x1 - u + .5, z1 - v + .5];
+  return (v, u) => [x0 + u + .5, z0 + v + .5];
+}
+// Which way is which in the world, for a direction in the hall's terms: dv towards its back, du across.
+export function hallYaw(side, dv, du) {
+  const [x, z] = side === 'W' ? [-dv, du] : side === 'E' ? [dv, -du] : side === 'N' ? [-du, -dv] : [du, dv];
+  return Math.atan2(x, z);
+}
+
 const ROLE_SIGN = { general: M.AWN_G, arms: M.AWN_R, medic: M.AWN_B, junk: M.CANVAS, food: M.CONT_O, builder: M.PLANK, mechanic: M.PAINT_Y };
 // Nobody built these from the same plan. Each trade tends towards what suits it, and what they could get hold of.
+// What each camp's stalls are built from, by trade (anything not listed falls back to STALL_STYLES): the Refuge's permanent booths
+// under steel, the Docks' upturned boats, Concord's striped fair booths, the Guard's supply points, Providence's farm stands, the
+// Exchange's car-body shacks, Triage's white tents and St. Brigid's fete stalls.
+const CAMP_STALLS = {
+  bryant: { general: ['booth', 'booth', 'kiosk'], arms: ['booth', 'container'], medic: ['booth'], junk: ['booth', 'container'], food: ['booth', 'cart', 'booth'], builder: ['booth', 'yard'] },
+  battery: { general: ['hull', 'container', 'hull'], junk: ['container', 'hull'], food: ['hull', 'cart'], builder: ['container', 'yard'] },
+  wash: { general: ['fair', 'fair', 'awning'], medic: ['fair'], food: ['fair', 'cart'], builder: ['yard', 'fair'] },
+  union: { arms: ['supply', 'container'], junk: ['supply', 'tarp'], food: ['supply', 'cart'], builder: ['supply', 'yard'] },
+  sheep: { general: ['farmstand', 'kiosk'], arms: ['kiosk', 'farmstand'], medic: ['kiosk'], food: ['farmstand', 'farmstand', 'cart'], builder: ['yard', 'farmstand'] },
+  tompkins: { junk: ['scrapbox', 'tarp'], general: ['scrapbox', 'tarp'], food: ['scrapbox', 'cart'], builder: ['scrapbox', 'yard'] },
+  morning: { medic: ['medtent'], general: ['medtent', 'awning'], food: ['medtent', 'cart'], builder: ['yard', 'medtent'] },
+  tryon: { general: ['fete', 'kiosk'], arms: ['fete'], food: ['fete', 'cart'], builder: ['yard', 'fete'] },
+};
+// How big a stall is (half its length along the lane, its depth) and how far apart they stand. The Refuge's are bigger.
+const STALL_SIZE = { bryant: { half: 6, depth: 6, gap: 14 } };
 const STALL_STYLES = { general: ['awning', 'kiosk', 'tarp', 'awning'], arms: ['container', 'kiosk', 'container'], medic: ['awning', 'kiosk'], junk: ['tarp', 'container', 'tarp'], food: ['cart', 'awning', 'cart', 'kiosk'], builder: ['yard', 'tarp', 'yard'], mechanic: ['garage'] };
 const WARM = 0, FIRE = 1, COOL = 2;
 const GATE_WINCH = 2;   // how far either side of a gate's middle its two winches stand, on the platform over it
 const WORK_KINDS = new Set(['work', 'shop', 'class', 'teach']);
-const HOMES = new Set(['shack', 'tenement', 'block', 'tent', 'shelter']);   // plots whose doors are all on the alleys   // spots tucked in against a building, which a divider could shut off
+const MIN_W = { bus: 22, ambulance: 12 };
+// The drill: how many ranks and files fall in, and when. The Guard drills morning and evening; the Refuge and the parish every
+// morning; everywhere else a handful, once, early.
+const DRILL = { union: [4, 5], bryant: [3, 5], tryon: [3, 4], garvey: [2, 3], battery: [2, 3], wash: [2, 3], sheep: [2, 3], tompkins: [2, 2], morning: [2, 2] };
+const DRILL_HOURS = { union: [[.29, .355], [.64, .7]], bryant: [[.3, .36]], tryon: [[.31, .365]] };
+const HOME_KINDS = ['trailer', 'stack', 'lifeboat', 'stable', 'hut', 'bunker', 'cabin', 'bus', 'loft', 'ambulance'];
+const HOMES = new Set(['shack', 'tenement', 'block', 'tent', 'shelter', ...HOME_KINDS]);   // plots whose doors are all on the alleys   // spots tucked in against a building, which a divider could shut off
 
 // The bar, in its own terms (u along the front, v from the back wall out to the yard). It is lined up with the camp's 2x2 nav cells,
 // which pair u and v as (0,1), (2,3) and so on, so the doorway and the gaps between things leave whole cells free.
@@ -114,7 +165,7 @@ export function planCamp(def, id, r, ground) {
     return true;
   };
   // Parts you can walk under or across say so; everything else is solid to the people who live here.
-  const OPEN = { canopy: 1, hallchurch: 1, crops: 1, court: 1, graves: 1, bigtent: 1, cloister: 1, firepit: 1, table: 1, mechyard: 1, clinic: 1, bar: 1, lamp: 1, lights: 1, flag: 1, school: 1, range: 1, laundry: 1, garden: 1, kitchen: 1, nest: 1, well: 1 };
+  const OPEN = { canopy: 1, hallchurch: 1, commons: 1, crops: 1, court: 1, graves: 1, bigtent: 1, cloister: 1, firepit: 1, table: 1, mechyard: 1, clinic: 1, bar: 1, lamp: 1, lights: 1, flag: 1, school: 1, range: 1, laundry: 1, garden: 1, kitchen: 1, nest: 1, well: 1 };
   const add = (t, x0, z0, x1, z1, h, extra = {}) => {
     c.parts.push({ t, x0, z0, x1, z1, h, ...extra });
     reserve(x0, z0, x1, z1);
@@ -315,6 +366,7 @@ export function planCamp(def, id, r, ground) {
   };
   for (const side of ['N', 'S', 'W', 'E']) {
     if (harlem && side === 'W') continue;
+    if (HALLS[def.key] && HALLS[def.key].side === side && !c.gates.some((q) => q.side === side)) continue;
     const ns = side === 'N' || side === 'S', g = c.gates.find((q) => q.side === side);
     const edge = side === 'N' ? r.z0 : side === 'S' ? r.z1 : side === 'W' ? r.x0 : r.x1;
     const inner = side === 'N' ? pz - PD : side === 'S' ? pz + PD : side === 'W' ? px - PW : px + PW;
@@ -407,6 +459,171 @@ export function planCamp(def, id, r, ground) {
     }
   }
 
+  // --- The town hall on the square, for everywhere but Carver Yard (whose is the church) ------------------
+  const HD = HALLS[def.key];
+  c.hallName = harlem ? 'the church' : HD ? HD.name : 'the hall';
+  c.serviceHours = HD ? HD.hours : [.375, .708];
+  if (HD) {
+    const { side, D, Wd } = HD, mid = Wd >> 1, sh = HD.shift || 0;
+    let x0, z0, x1, z1;
+    if (side === 'W') { x1 = px - PW - 3; x0 = x1 - D + 1; z0 = pz - mid + sh; z1 = z0 + Wd - 1; }
+    else if (side === 'E') { x0 = px + PW + 3; x1 = x0 + D - 1; z0 = pz - mid + sh; z1 = z0 + Wd - 1; }
+    else if (side === 'N') { z1 = pz - PD - 3; z0 = z1 - D + 1; x0 = px - mid + sh; x1 = x0 + Wd - 1; }
+    else { z0 = pz + PD + 3; z1 = z0 + D - 1; x0 = px - mid + sh; x1 = x0 + Wd - 1; }
+    const part = { x0, z0, x1, z1, side, style: HD.style, D, Wd, flag1: def.flag[0], flag2: def.flag[1] };
+    const STYLE_LOOK = { library: [M.CONCRETE, M.ROOF_GRAVEL, 13], netloft: [M.CONT_B, M.RUST, 18], pavilion: [M.TENT_W, M.BARN_R, 16], quonset: [M.CONT_G, M.CONT_G, 14], grange: [M.BARN_R, M.SHINGLE, 22], shed: [M.RUST, M.ROOF_TIN, 12], ward: [M.PLASTER, M.ROOF_GRAVEL, 11], parish: [M.GRANITE, M.ROOF_TAR, 25] };
+    const [far, roof, hh] = STYLE_LOOK[HD.style];
+    add('commons', x0, z0, x1, z1, hh, { ...part, far, roof });
+    // The stamp reads its cots and furniture off the part it was given, not the plan's copy: the same object, filled in below.
+    const hallPart = c.parts[c.parts.length - 1];
+    // A floor, not a field: nothing grows up through it.
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (ground[z * WX + x] !== G.WATER) ground[z * WX + x] = G.CAMP;
+    reserve(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
+    c.hall = { x0, z0, x1, z1 };
+    const at = hallMap(part), yaw = (dv, du) => hallYaw(side, dv, du);
+    const pt = (v, u, kind, dv, du, extra = {}) => { const [x, z] = at(v, u); return { x, z, kind, yaw: yaw(dv, du), ...extra }; };
+    c.clerk = { ...pt(D - 5, mid, 'stand', -1, 0), doorX: at(1, mid)[0], doorZ: at(1, mid)[1] };
+    c.spots.hq = pt(-2, mid - 7, 'stand', 1, 0);
+    // Where whoever keeps the hall speaks from: up at the back on the right as you come in, facing down the room to the door.
+    c.spots.pulpit = pt(D - 8, Wd - 7, 'stand', -1, 0);
+    c.spots.aisle = pt(D >> 1, mid, 'stand', -1, 0);
+    for (const v of [4, D >> 1, D - 5]) { const [x, z] = at(v, mid); light(Math.floor(x), Math.floor(z), 14); }
+    for (let k = 0; k < 4; k++) c.pois.push(pt(-2, mid - 5 + k * 3, 'stand', 1, 0));
+    c.hallPois = [];
+    const hallPoi = (v, u, kind, dv, du, seat) => { const q = pt(v, u, kind, dv, du, { hall: true }); if (seat) q.seat = true; c.hallPois.push(q); };
+    const hv = D >> 1;
+    // Beds first: most of the front half of every hall is cots, along both walls in from the door, pillow by the wall and feet out into
+    // the room, for whoever has nowhere else. The ward has them down the whole of one side.
+    const cots = [];
+    for (let v = 4; v <= (HD.style === 'ward' ? D - 12 : hv - 4); v += 2) cots.push([v, 0]);
+    for (let v = 4; v <= hv - 5; v += 2) cots.push([v, 1]);
+    hallPart.cots = cots;
+    for (const [v, sd] of cots) c.pois.push(sd ? pt(v, Wd - 4.95, 'sleep', 0, -1) : pt(v, 3.95, 'sleep', 0, 1));
+    // Then, between the stove and the clerk's table, what the place is for, and only as much of it as it needs: the Refuge's reading
+    // tables, the Docks' nets, Concord's horseshoe of benches round the floor, the Guard's cleaning bench and ranks, the Grange's supper
+    // tables, the Exchange's free table and its sofas, the Ward's chairs by the beds, the parish's bingo. The aisle stays clear for the queue.
+    const furn = [], taken = new Set();
+    const F = (v, u, id, y = YB) => { furn.push([v, u, y, id]); if (y === YB) taken.add(v * 100 + u); };
+    const sitAt = (v, u, id, dv, du) => { F(v, u, id); hallPoi(v, u, 'sit', dv, du, true); };
+    const Z0 = hv + 2, Z1 = D - 10, L0 = 4, L1 = mid - 4, R0 = mid + 4, R1 = Wd - 5;
+    // A table across the room with chairs both sides of it, and one along it with a bench down each side.
+    const across = (v, u0, u1, top, chair, lamp) => {
+      for (let u = u0; u <= u1; u++) F(v, u, top, YB + 1);
+      F(v, u0, M.WOOD_D); F(v, u1, M.WOOD_D);
+      for (let u = u0 + 1; u < u1; u += 2) { sitAt(v - 1, u, chair, 1, 0); sitAt(v + 1, u, chair, -1, 0); }
+      if (lamp) F(v, (u0 + u1) >> 1, M.LAMP, YB + 2);
+    };
+    const along = (u, v0, v1, top, bench) => {
+      for (let v = v0; v <= v1; v++) { F(v, u, top, YB + 1); F(v, u - 1, Array.isArray(bench) ? bench[h2(v, u) % bench.length] : bench); F(v, u + 1, Array.isArray(bench) ? bench[h2(v, u + 7) % bench.length] : bench); }
+      F(v0, u, M.WOOD_D); F(v1, u, M.WOOD_D);
+      for (let v = v0 + 1; v < v1; v += 2) { hallPoi(v, u - 1, 'sit', 0, 1, true); hallPoi(v, u + 1, 'sit', 0, -1, true); }
+    };
+    const work = (v, u, dv, du) => hallPoi(v, u, 'work', dv, du);
+    // In from the cots on the right, before the stove: a table, or the Concord gallery's benches, or the Exchange's armchairs.
+    const fv = hv - 1, fa = R0 - 1, fb = R1 + 1;
+    switch (HD.style) {
+      case 'library': across(fv, fa, fb, M.WOOD_D, M.WOOD, true); break;
+      case 'netloft': across(fv, fa, fb, M.PLANK, M.CRATE_OPEN); break;
+      case 'quonset': across(fv, fa, fb, M.STEEL, M.CONT_G); break;
+      case 'grange': across(fv, fa, fb, M.WOOD, M.WOOD_D); break;
+      case 'parish': across(fv, fa, fb, M.TENT_W, M.WOOD_D); break;
+      case 'ward': across(fv, fa, fb, M.TENT_W, M.PLASTER); break;
+      case 'pavilion':
+        for (const v of [fv - 1, fv + 1]) for (let u = fa; u <= fb; u++) { if ((u - fa) % 2 === 0) sitAt(v, u, M.PLANK, 1, 0); else F(v, u, M.PLANK); }
+        break;
+      case 'shed': {
+        const SO = [M.AWN_G, M.BLANKET_R, M.CAR_K, M.BLANKET_C];
+        const g = fv - 1; F(g, fa + 2, M.CRATE_OPEN); F(g, fa + 3, M.CRATE_OPEN);
+        [[g - 1, fa + 2, 1, 0, g - 2], [g - 1, fa + 3, 1, 0, g - 2], [g + 1, fa + 2, -1, 0, g + 2], [g + 1, fa + 3, -1, 0, g + 2]].forEach(([v, u, dv, du, bv], i) => {
+          sitAt(v, u, SO[i], dv, du); F(bv, u, SO[i]); F(bv, u, SO[i], YB + 1);
+        });
+        break;
+      }
+    }
+    switch (HD.style) {
+      case 'library':
+        for (const v of [Z0 + 1, Z0 + 5]) if (v + 1 <= Z1) { across(v, L0, L1, M.WOOD_D, M.WOOD, true); across(v, R0, R1, M.WOOD_D, M.WOOD, true); }
+        work(Z0, 2, 0, -1); work(Z0 + 3, Wd - 3, 0, 1); work(Z0 + 7, 2, 0, -1);
+        break;
+      case 'netloft':
+        // Nets heaped on the floor with their floats, people on crates round them mending, and others stood at them sorting.
+        for (const uc of [L0 + 1, R1 - 2]) {
+          for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) F(Z0 + 1 + a, uc + b, M.TENT_B);
+          F(Z0 + 1, uc, M.CONT_O, YB + 1); F(Z0 + 2, uc + 1, M.CONT_O, YB + 1);
+          sitAt(Z0 + 1, uc - 1, M.CRATE_OPEN, 0, 1); sitAt(Z0 + 2, uc + 2, M.CRATE_OPEN, 0, -1);
+          work(Z0, uc + 1, 1, 0); work(Z0 + 3, uc, -1, 0);
+        }
+        // Oars and boathooks racked along the right-hand wall.
+        for (let v = Z0; v <= Z1; v += 2) { F(v, Wd - 2, M.WOOD); F(v, Wd - 2, M.WOOD, YB + 1); }
+        break;
+      case 'pavilion':
+        // The assembly sits in a horseshoe open to the back, where the recorder writes it all down: a row across, a row down each side.
+        for (const [u0, u1] of [[L0, L1], [R0, R1]]) for (let u = u0; u <= u1; u++) { if ((u - u0) % 2 === 0) sitAt(Z0, u, M.PLANK, 1, 0); else F(Z0, u, M.PLANK); }
+        for (let v = Z0 + 1; v <= Z1; v++) {
+          if ((v - Z0) % 2) { sitAt(v, 3, M.PLANK, 0, 1); sitAt(v, Wd - 4, M.PLANK, 0, -1); } else { F(v, 3, M.PLANK); F(v, Wd - 4, M.PLANK); }
+        }
+        for (const [v, u, dv, du] of [[Z0 + 2, L1, 0, 1], [Z0 + 3, L1 - 1, 0, 1], [Z0 + 2, R0, 0, -1], [Z0 + 3, R0 + 1, 0, -1]]) hallPoi(v, u, 'talk', dv, du);
+        break;
+      case 'quonset':
+        // A bench down the left to clean weapons at, the racks on the wall behind it; on the right, the ranks they stand in for roll call.
+        along(L0 + 1, Z0, Z1, M.STEEL, M.CONT_G);
+        for (let v = Z0; v <= Z1; v++) for (let y = YB; y <= YB + 2; y++) F(v, 1, y === YB ? M.WOOD_D : v % 2 ? M.IRON : M.WOOD_D, y);
+        for (let v = Z0; v <= Z1; v += 2) for (let u = R0; u <= R1; u += 2) hallPoi(v, u, 'stand', 1, 0);
+        break;
+      case 'grange':
+        // Two long supper tables, a bench down each side; the seed counter against the left-hand wall, jars on it.
+        along(L0 + 2, Z0, D - 8, M.WOOD, M.WOOD_D); along(R1 - 2, Z0, Z1, M.WOOD, M.WOOD_D);
+        for (let v = Z0; v <= Z1; v++) { F(v, 2, M.WOOD); F(v, 2, v % 2 ? M.GLASS_C : M.CANVAS, YB + 1); }
+        work(Z0 + 1, 3, 0, -1); work(Z0 + 3, 3, 0, -1);
+        break;
+      case 'shed': {
+        // The free table, made of doors, with whatever anyone sits on down it; across the aisle, sofas round a crate.
+        along(L0 + 2, Z0, Z1, M.PLANK, [M.CAR_K, M.PLANK, M.AWN_B, M.RUST, M.WOOD]);
+        const a = Z0, b = R0 + 1, SO = [M.AWN_R, M.BLANKET_B, M.CAR_K, M.BLANKET_G];
+        for (const [dv, du] of [[0, 0], [1, 0], [0, 1], [1, 1]]) F(a + dv, b + du, M.CRATE_OPEN);
+        [[-1, 0, 1, 0, -2, 0], [2, 0, -1, 0, 3, 0], [0, 2, 0, -1, 0, 3]].forEach(([sv, su, fv, fu, bv, bu], i) => {
+          const col = SO[i];
+          for (const k of [0, 1]) {
+            const v = a + sv + (sv === -1 || sv === 2 ? 0 : k), u = b + su + (su === -1 || su === 2 ? 0 : k);
+            sitAt(v, u, col, fv, fu);
+            F(a + bv + (bv ? 0 : k), b + bu + (bu ? 0 : k), col); F(a + bv + (bv ? 0 : k), b + bu + (bu ? 0 : k), col, YB + 1);
+          }
+        });
+        break;
+      }
+      case 'ward':
+        // Chairs along the right-hand wall for the people waiting on someone, and the nurses' places at the beds across the way.
+        for (let v = hv - 2; v <= Z1; v += 2) { sitAt(v, Wd - 3, M.PLASTER, 0, -1); F(v, Wd - 2, M.PLASTER); F(v, Wd - 2, M.PLASTER, YB + 1); }
+        for (const v of [6, 12, 18]) if (v <= D - 12) work(v, 6, 0, -1);
+        F(9, 7, M.STEEL_D); F(9, 7, M.TENT_W, YB + 1);
+        break;
+      case 'parish':
+        // Bingo: tables with cloths on, folding chairs either side, the caller up by the lectern.
+        across(Z0 + 1, L0 - 1, L1, M.TENT_W, M.WOOD_D); across(Z0 + 1, R0, R1 + 1, M.TENT_W, M.WOOD_D);
+        work(hv - 1, 3, 0, -1);
+        break;
+    }
+    hallPart.furn = furn;
+    // Knots of people on the free floor in by the door, at the back by the clerk, and round the stove.
+    for (const [v, u] of [[6, mid - 4], [6, mid + 3], [D - 9, 4]]) for (const [a, b, dv, du] of [[0, 0, 0, 1], [1, 1, -1, 0], [-1, 1, 1, 0]]) if (!taken.has((v + a) * 100 + u + b)) hallPoi(v + a, u + b, 'talk', dv, du);
+    for (const [a, dv] of [[-2, 1], [2, -1]]) hallPoi(hv + a, 3, 'talk', dv, -1);
+    hallPoi(hv, 4, 'talk', 0, -1);
+    // The stove, in the left-hand wall halfway down: it burns like any fire in the camp.
+    { const [x, z] = at(hv, 1); c.fires.push({ x: Math.floor(x), z: Math.floor(z), hearth: true }); light(Math.floor(x), Math.floor(z), 13, FIRE); }
+    // A queue down the aisle for the clerk.
+    c.hallQueue = [];
+    for (let v = D - 9; v >= 9.5; v -= 1.5) c.hallQueue.push({ ...pt(v, mid - .5 + ((h2(v * 2, 7) % 3) - 1) * .2, 'stand', 0, 0), hall: true });
+    for (const q of c.hallQueue) q.yaw = Math.atan2(c.clerk.x - q.x, c.clerk.z - q.z);
+    // Out front, people stopping on the steps and the square before going in. The way to the door stays open.
+    c.hallYard = [];
+    for (let v = -2; v >= -11; v -= 3) for (let u = -3; u <= Wd + 3; u += 3) {
+      if (Math.abs(u - mid) <= 3 && v > -8) continue;
+      const k = h2(v + 40, u + 40), q = pt(v, u + (k % 3) * .5, k % 4 ? 'stand' : 'talk', 0, 0);
+      q.yaw = (k % 8) * .785 - Math.PI;
+      c.hallYard.push(q);
+    }
+  }
+
   // --- Where the bar goes, before the market fills the lanes --------------------------------------------
   // On the square or a market lane, its yard opening straight onto it, as close to the bonfire as there is room: the first place anyone
   // passes on their way across town. Only the spot is chosen here; it is built further down, with everything in it.
@@ -439,9 +656,10 @@ export function planCamp(def, id, r, ground) {
   // --- Market: stalls shoulder to shoulder along the avenues ------------------------------------------
   // Stalls face onto the lanes from both sides, all along each run, round the bends as well.
   const stallSlots = [];
+  const SZ = STALL_SIZE[def.key] || { half: 4, depth: 5, gap: 11 };
   for (const l of lanes) {
-    if (l.along === 'z') { for (let z = l.z0 + 5; z <= l.z1 - 5; z += 11) for (const s of [-1, 1]) stallSlots.push({ x: l.x0 + s * (AV + 1), z, face: s < 0 ? 'E' : 'W' }); }
-    else for (let x = l.x0 + 5; x <= l.x1 - 5; x += 11) for (const s of [-1, 1]) stallSlots.push({ x, z: l.z0 + s * (AV + 1), face: s < 0 ? 'S' : 'N' });
+    if (l.along === 'z') { for (let z = l.z0 + 5; z <= l.z1 - 5; z += SZ.gap) for (const s of [-1, 1]) stallSlots.push({ x: l.x0 + s * (AV + 1), z, face: s < 0 ? 'E' : 'W' }); }
+    else for (let x = l.x0 + 5; x <= l.x1 - 5; x += SZ.gap) for (const s of [-1, 1]) stallSlots.push({ x, z: l.z0 + s * (AV + 1), face: s < 0 ? 'S' : 'N' });
   }
   stallSlots.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
   let stalls = 0, hasDoctor = true;
@@ -450,8 +668,8 @@ export function planCamp(def, id, r, ground) {
     const horizontalFront = s.face === 'E' || s.face === 'W';
     // Stall footprint: 9 along the street, 6 deep, opening onto it.
     const b = horizontalFront
-      ? { x0: s.face === 'E' ? s.x - 5 : s.x, x1: s.face === 'E' ? s.x : s.x + 5, z0: s.z - 4, z1: s.z + 4 }
-      : { x0: s.x - 4, x1: s.x + 4, z0: s.face === 'S' ? s.z - 5 : s.z, z1: s.face === 'S' ? s.z : s.z + 5 };
+      ? { x0: s.face === 'E' ? s.x - SZ.depth : s.x, x1: s.face === 'E' ? s.x : s.x + SZ.depth, z0: s.z - SZ.half, z1: s.z + SZ.half }
+      : { x0: s.x - SZ.half, x1: s.x + SZ.half, z0: s.face === 'S' ? s.z - SZ.depth : s.z, z1: s.face === 'S' ? s.z : s.z + SZ.depth };
     if (!isFree(b.x0, b.z0, b.x1, b.z1)) continue;
     // A gap in the row now and then, where somebody has left their stock in the way.
     if (!harlem && hasDoctor && stalls > 3 && rng() < .1) {
@@ -461,7 +679,8 @@ export function planCamp(def, id, r, ground) {
     // The first and best spot on the market is the camp's doctor.
     const doctor = false;
     const role = doctor ? 'medic' : stalls < def.stalls.length ? def.stalls[stalls] : def.stalls[Math.floor(rng() * def.stalls.length)];
-    const style = doctor ? 'clinic' : STALL_STYLES[role][Math.floor(rng() * STALL_STYLES[role].length)];
+    const styles = (CAMP_STALLS[def.key] && CAMP_STALLS[def.key][role]) || STALL_STYLES[role];
+    const style = doctor ? 'clinic' : styles[Math.floor(rng() * styles.length)];
     add('stall', b.x0, b.z0, b.x1, b.z1, 7, { sign: ROLE_SIGN[role], face: s.face, role, style });
     const cx = (b.x0 + b.x1 + 1) / 2, cz = (b.z0 + b.z1 + 1) / 2;
     const yaw = { E: Math.PI / 2, W: -Math.PI / 2, N: Math.PI, S: 0 }[s.face];
@@ -470,7 +689,7 @@ export function planCamp(def, id, r, ground) {
     const ox = horizontalFront ? (s.face === 'E' ? b.x1 + 1.8 : b.x0 - .8) : cx, oz = horizontalFront ? cz : (s.face === 'S' ? b.z1 + 1.8 : b.z0 - .8);
     // Room for a small knot of people along the counter, looking over what is on it.
     const browse = [];
-    for (const k of [-3, -1, 1, 3]) {
+    for (const k of SZ.half > 4 ? [-5, -3, -1, 1, 3, 5] : [-3, -1, 1, 3]) {
       const p = { x: ox + (horizontalFront ? 0 : k), z: oz + (horizontalFront ? k : 0), kind: 'browse', yaw: yaw + Math.PI };
       browse.push(p);
       c.pois.push(p);
@@ -484,14 +703,15 @@ export function planCamp(def, id, r, ground) {
   // Strings of bulbs over the avenues, so the town can be seen from the wall at night.
   // Strings of bulbs across the avenues, except where one would run through the front of the church.
   const string = (x0, z0, x1, z1, lx, lz) => {
-    if (c.parts.some((q) => q.t === 'hallchurch' && x1 >= q.x0 - 3 && x0 <= q.x1 + 3 && z1 >= q.z0 - 3 && z0 <= q.z1 + 3)) return;
+    if (c.parts.some((q) => (q.t === 'hallchurch' || q.t === 'commons') && x1 >= q.x0 - 3 && x0 <= q.x1 + 3 && z1 >= q.z0 - 3 && z0 <= q.z1 + 3)) return;
     c.parts.push({ t: 'lights', x0, z0, x1, z1, h: 7 });
     light(lx, lz, 11);
   };
   // Each string crosses in a gap between two stalls, its poles in line with the stall fronts: nothing stands in the walkway or at a counter.
   for (const l of lanes) {
-    if (l.along === 'z') { for (let z = l.z0 + 10; z <= l.z1 - 8; z += 22) if (z > r.z0 + 13 && z < r.z1 - 13) string(l.x0 - AV - 1, z, l.x0 + AV + 1, z, l.x0, z); }
-    else for (let x = l.x0 + 10; x <= l.x1 - 8; x += 22) if (x > r.x0 + 13 && x < r.x1 - 13) string(x, l.z0 - AV - 1, x, l.z0 + AV + 1, x, l.z0);
+    const so = 5 + (SZ.gap >> 1), sp = SZ.gap * 2;
+    if (l.along === 'z') { for (let z = l.z0 + so; z <= l.z1 - 8; z += sp) if (z > r.z0 + 13 && z < r.z1 - 13) string(l.x0 - AV - 1, z, l.x0 + AV + 1, z, l.x0, z); }
+    else for (let x = l.x0 + so; x <= l.x1 - 8; x += sp) if (x > r.x0 + 13 && x < r.x1 - 13) string(x, l.z0 - AV - 1, x, l.z0 + AV + 1, x, l.z0);
   }
 
   // --- Signature buildings --------------------------------------------------------------------------
@@ -522,24 +742,19 @@ export function planCamp(def, id, r, ground) {
       // The administration block, poured concrete under a gravel roof, with the state's trucks parked up in front of it.
       sig('humvee', 5, 9, -56, -14, 5);
       sig('humvee', 5, 9, -46, -14, 5);
-      hall(-40, -48, 36, 16, 8, M.CONCRETE_D, M.ROOF_GRAVEL);
       break;
     case 'battery':
       sig('crane', 42, 17, 40, 48, 60);
       sig('ferry', 46, 20, -70, 56, 13);
-      hall(-44, -44, 34, 14, 7, M.CONT_B, M.RUST);
       sig('racks', 20, 9, 40, -44, 4);
       break;
     case 'wash':
       sig('arch', 27, 9, -13, -60, 28, {}, 1);
-      hall(-70, -30, 28, 14, 6, M.BRICK_R, M.ROOF_TAR);
       cropField(34, -56, 30, 18, 'mixed');
-      sig('mural', 24, 1, -40, 52, 9, { seed: 11 });
       break;
     case 'union':
       sig('bigtent', 30, 20, -60, -58, 7, { col: M.TENT_G, tables: true });
       sig('bigtent', 30, 20, 30, -58, 7, { col: M.TENT_G });
-      hall(-14, -62, 28, 12, 6, M.CONT_G, M.ROOF_GRAVEL);
       sig('humvee', 5, 9, -68, 30, 5);
       sig('humvee', 5, 9, -58, 30, 5);
       sig('humvee', 5, 9, 58, 30, 5);
@@ -553,20 +768,14 @@ export function planCamp(def, id, r, ground) {
       sig('greenhouse', 30, 18, 44, 72, 6);
       sig('windmill', 5, 5, -48, -56, 32);
       sig('windmill', 5, 5, 48, -56, 32);
-      hall(-18, -50, 36, 14, 7, M.PLANK, M.ROOF_TAR);
       sig('tank', 9, 9, 60, -30, 14);
       break;
     case 'tompkins':
-      sig('mural', 30, 1, -56, -40, 14, { seed: 21 });
-      sig('mural', 30, 1, 26, -40, 14, { seed: 8 });
-      sig('mural', 40, 1, -20, 44, 10, { seed: 2 });
-      hall(-16, -44, 30, 14, 7, M.BRICK_B, M.PAINT_K);
       // The cannery's old dockside crane, walked up from the harbour on its own tracks and left standing in the yard.
       sig('crane', 42, 17, 30, 62, 60);
       break;
     case 'morning':
       for (let k = 0; k < 4; k++) sig('bigtent', 27, 18, -70 + k * 36, -62, 7, { col: M.TENT_W, cross: true });
-      hall(-24, 40, 46, 16, 8, M.TENT_W, M.ROOF_GRAVEL);
       sig('graves', 30, 20, 44, 56, 3, { n: 60 });
       break;
     case 'garvey':
@@ -580,9 +789,8 @@ export function planCamp(def, id, r, ground) {
       break;
     case 'tryon':
       {
-        // No hall here. The ground floor of the keep does that job, with its door on the south side.
-        const k = sig('keep', 31, 31, -15, -78, 36);
-        if (k) c.hall = { x0: k.x, z0: k.z + 3, x1: k.x + 30, z1: k.z + 30 };
+        // The keep: the parish's old bell tower and school, walled up. The parish hall on the square is where the town meets.
+        sig('keep', 31, 31, -15, -78, 36);
       }
       sig('cloister', 36, 36, -74, -36, 8);
       sig('cloister', 36, 36, 40, -36, 8);
@@ -822,7 +1030,7 @@ export function planCamp(def, id, r, ground) {
           // An old walk-up someone kept standing. Its door is on the alley to the south or the north, whichever it happened to have.
           // A block is the Refuge's: concrete, two to four storeys, all alike.
           const blk = kind === 'block', face = rng() < .7 ? 'S' : 'N', f = rng();
-          const floors = blk ? (f < .25 ? 2 : f < .65 ? 3 : 4) : f < .45 ? 2 : 3, pal = blk ? BRUT[Math.floor(rng() * BRUT.length)] : Math.floor(rng() * (ROW_STYLES.length - BRUT.length)), seed = x * 31 + z * 7;
+          const floors = blk ? (f < .25 ? 2 : f < .65 ? 3 : 4) : f < .45 ? 2 : 3, pal = blk ? BRUT[Math.floor(rng() * BRUT.length)] : def.rowPals ? def.rowPals[Math.floor(rng() * def.rowPals.length)] : Math.floor(rng() * (ROW_STYLES.length - BRUT.length)), seed = x * 31 + z * 7;
           const beds = w >= 10 ? [2, 4] : [2];
           add('rowhouse', x, z, x1, z1, floors * 5, { face, floors, pal, door: 1 + (seed % Math.max(1, w - 6)), sd: 1, seed, lit: seed % 5 < 3, mat: ROW_STYLES[pal].wall, roof: blk ? M.ROOF_GRAVEL : M.ROOF_TAR, far: ROW_STYLES[pal].wall });
           c.maxY = Math.max(c.maxY, YB + floors * 5 + 11);
@@ -868,7 +1076,7 @@ export function planCamp(def, id, r, ground) {
           break;
         }
         case 'fire': {
-          add('firepit', cx - 4, cz - 4, cx + 4, cz + 4, 2);
+          add('firepit', cx - 4, cz - 4, cx + 4, cz + 4, 2, def.key === 'garvey' ? {} : { style: def.key });
           c.fires.push({ x: cx, z: cz });
           light(cx, cz, 19, FIRE);
           for (const [dx, dz, yaw] of [[-3, 0, Math.PI / 2], [3, 0, -Math.PI / 2], [0, -3, 0], [0, 3, Math.PI]]) {
@@ -879,7 +1087,7 @@ export function planCamp(def, id, r, ground) {
         }
         case 'table': {
           const tw = Math.min(w, 9);
-          add('table', x, z, x + tw - 1, z + 4, 4, { lamp: rng() < .7 });
+          add('table', x, z, x + tw - 1, z + 4, 4, { lamp: rng() < .7, ...(def.key === 'garvey' ? {} : { style: def.key }) });
           light(x + (tw >> 1), z + 2, 9);
           for (let k = 1; k < tw - 1; k += 2) { seat(x + k + .5, z + .5, 0); seat(x + k + .5, z + 4.5, Math.PI); }
           reserve(x, z, x1, z1);
@@ -917,6 +1125,31 @@ export function planCamp(def, id, r, ground) {
           reserve(x, z, x1, z1);
           break;
         }
+        case 'trailer': case 'stack': case 'lifeboat': case 'stable': case 'hut': case 'bunker': case 'cabin': case 'bus': case 'loft': case 'ambulance': {
+          // Homes out of whatever each place had standing about when it began: the state's trailers, the quay's containers, the ferry's
+          // boats, the showground's sheds and caravans, the Guard's huts, the woodlot's logs, a dead bus, the cannery's scaffold.
+          const seed = x * 31 + z * 7, lit = rng() < .55, beds = [], pick = (a) => a[Math.floor(rng() * a.length)];
+          if (kind !== 'bus' && kind !== 'ambulance') for (const b of [cx - 2, cx + 2]) if (b > x && b + 1 < x1) beds.push([b, z + 1, 'z']);
+          let h = 6;
+          const o = { seed, lit };
+          switch (kind) {
+            case 'trailer': o.mat = M.CAR_W; o.roof = M.ALUM; o.band = def.key === 'bryant' ? M.PAINT_Y : def.key === 'morning' ? M.AWN_R : pick([M.AWN_B, M.BARN_R, M.CLAP_G, M.AWN_G, M.CLAP_Y]); o.awn = def.key === 'morning' ? M.TENT_W : pick([M.AWN_R, M.AWN_B, M.AWN_G, M.CANVAS]); break;
+            case 'stack': h = 11; o.mat = pick(shackMats); o.mat2 = pick(shackMats); o.roof = o.mat; break;
+            case 'lifeboat': o.mat = pick([M.CONT_O, M.CONT_O, M.TENT_W, M.CONT_B]); o.roof = o.mat; break;
+            case 'stable': h = 9; o.mat = pick([M.BARN_R, M.BARN_R, M.WOOD, M.CLAP_W]); o.roof = M.ROOF_TIN; o.curtain = pick(tentCols); break;
+            case 'hut': h = 9; o.mat = M.ROOF_TIN; o.roof = M.ROOF_TIN; o.end = pick([M.PLANK, M.CONT_G, M.WOOD_D]); o.far = M.ROOF_TIN; break;
+            case 'bunker': o.mat = M.SANDBAG; o.roof = M.STEEL_D; break;
+            case 'cabin': h = 11; o.mat = M.LOG; o.roof = pick([M.SHINGLE, M.ROOF_TIN, M.SHINGLE_B]); seat(x + 1.5, z1 + .5, 0); break;
+            case 'bus': o.mat = M.PAINT_Y; o.roof = M.PAINT_Y; beds.push([x + 3, z1 - 3, 'x+'], [x1 - 5, z1 - 3, 'x-']); break;
+            case 'loft': h = 10; o.mat = pick(shackMats); o.roof = pick([M.TENT_B, M.CANVAS, M.TENT_G]); break;
+            case 'ambulance': o.mat = M.CAR_W; o.roof = M.TENT_W; beds.push([x + 1, z + 1, 'x+'], [x1 - 1, z + 6, 'x-']); break;
+          }
+          add(kind, x, z, x1, z1, h, { ...o, beds });
+          for (const [bx, bz, ax] of beds) c.pois.push(ax === 'z' ? { x: bx + 1, z: bz + 4.6, kind: 'sleep', yaw: 0 } : ax === 'x+' ? { x: bx + 4.6, z: bz + 1, kind: 'sleep', yaw: Math.PI / 2 } : { x: bx - 3.6, z: bz + 1, kind: 'sleep', yaw: -Math.PI / 2 });
+          c.pois.push({ x: cx + .5, z: z1 + 2.2, kind: 'stand', yaw: 0 });
+          light(cx, z1 + 1, 6);
+          break;
+        }
         case 'school': {
           add('school', x, z, x1, z1, 5);
           for (let row = 3; row < rowD - 1; row += 2) for (let k = 1; k < w - 1; k += 2) c.pois.push({ x: x + k + .5, z: z + row + .5, kind: 'class', yaw: Math.PI, seat: true });
@@ -948,15 +1181,17 @@ export function planCamp(def, id, r, ground) {
     for (let x = r.x0 + 11; x < r.x1 - 14; ) {
       const w = 8 + Math.floor(rng() * 6);
       if (!isFree(x, z, x + w - 1, z + rowD - 1)) { x += 2; continue; }
-      const kind = pickModule();
-      placeModule(kind, x, z, w, rowD);
+      let kind = pickModule(), ww = w;
+      const mw = MIN_W[kind];
+      if (mw && w < mw) { if (x + mw - 1 < r.x1 - 14 && isFree(x, z, x + mw - 1, z + rowD - 1)) ww = mw; else kind = 'shack'; }
+      placeModule(kind, x, z, ww, rowD);
       const fence = (fx) => { if (isFree(fx, z, fx, z + rowD - 1)) add('divider', fx, z, fx, z + rowD - 1, 3, { seed: fx * 7 + z * 3 }); };
       // Between two homes side by side, a sheet wall the whole depth of the plot: their doors are on the alleys, so the gap between them
       // is nobody's way anywhere. And a garden is fenced in down both sides, open front and back.
       if (prevPlot && prevPlot.x1 + 4 === x && HOMES.has(prevPlot.kind) && HOMES.has(kind) && frng() < .6) fence(x - 2);
-      if (kind === 'garden') { fence(x - 2); fence(x + w + 1); }
-      prevPlot = { kind, x1: x + w - 1 };
-      x += w + 3;
+      if (kind === 'garden') { fence(x - 2); fence(x + ww + 1); }
+      prevPlot = { kind, x1: x + ww - 1 };
+      x += ww + 3;
     }
     z += rowD + 3;
   }
@@ -1057,7 +1292,7 @@ export function planCamp(def, id, r, ground) {
   // way; leaves and crops do not. Homes, tents and halls are no longer solid right through: their walls are, their doorways are not,
   // and the floor inside is as walkable as the street, so people go in at the door instead of through the wall.
   {
-    const HOUSES = new Set(['shack', 'hall', 'rowhouse', 'tent', 'bunk', 'shelter']);
+    const HOUSES = new Set(['shack', 'hall', 'rowhouse', 'tent', 'bunk', 'shelter', ...HOME_KINDS]);
     for (const p of c.parts) if (HOUSES.has(p.t)) {
       for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) solid[(x - r.x0) + (z - r.z0) * W] = 0;
     }
@@ -1076,11 +1311,30 @@ export function planCamp(def, id, r, ground) {
     const YARDS = new Set(['garden', 'crops', 'school']);
     for (const p of c.parts) if (YARDS.has(p.t)) for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) { const i = (x - r.x0) + (z - r.z0) * W; layer[i] = 0; layer[i + W * D] = 0; }
     for (let i = 0; i < W * D; i++) if (blocks(layer[i]) || blocks(layer[i + W * D])) solid[i] = 1;
+    // Where somebody can sit on each bed while nobody is in it, read off the beds as built: on the foot end, or on either side halfway
+    // up, wherever it is mattress under them and open floor where their legs go.
+    {
+      const idAt = (x, z, up) => { const i = at(Math.floor(x), YB + up, Math.floor(z)); return i < 0 ? -1 : layer[i]; };
+      const clear = (x, z) => idAt(x, z, 0) === 0 && idAt(x, z, 1) === 0;
+      for (const p of c.pois) {
+        if (p.kind !== 'sleep' || p.bar) continue;
+        const yw = p.yaw || 0, fx = Math.sin(yw), fz = Math.cos(yw), sx = fz, sz = -fx, seats = [];
+        for (const k of [.9, .3]) {
+          const x = p.x + fx * k, z = p.z + fz * k;
+          if (isBed(idAt(x, z, 0)) && clear(x + fx, z + fz)) { seats.push({ x, z, yaw: yw }); break; }
+        }
+        for (const sg of [-1, 1]) {
+          const x = p.x - fx * .8 + sx * sg * .45, z = p.z - fz * .8 + sz * sg * .45;
+          if (isBed(idAt(x, z, 0)) && clear(x + sx * sg * .85, z + sz * sg * .85)) seats.push({ x, z, yaw: Math.atan2(sx * sg, sz * sg) });
+        }
+        if (seats.length) p.seats = seats;
+      }
+    }
     // Every home's doorway is a way in, and the step either side of it, whatever the walking grid makes of a door one or two blocks
     // wide: otherwise half of them fall between its cells and the people who live there are shut out.
     const open = (x, z) => { if (inR(x, z)) solid[(x - r.x0) + (z - r.z0) * W] = 0; };
     for (const p of c.parts) {
-      if (p.t === 'shack' || p.t === 'hall') {
+      if (p.t === 'shack' || p.t === 'hall' || HOME_KINDS.includes(p.t)) {
         const cx = (p.x0 + p.x1) >> 1;
         for (let x = cx - 1; x <= cx + 1; x++) for (let z = p.z1 - 1; z <= p.z1 + 1; z++) open(x, z);
       } else if (p.t === 'rowhouse') {
@@ -1098,6 +1352,27 @@ export function planCamp(def, id, r, ground) {
     if (solid[x + z * W] || ground[wz * WX + wx] === G.WATER) nav[(x >> 1) + (z >> 1) * NW] = 1;
   }
   c.nav = nav; c.navW = NW; c.navD = ND;
+  // The drill ground: open floor on or by the square, clear of the hall's steps, the ranks two and a half apart facing whoever calls it.
+  {
+    const [rows, cols] = DRILL[def.key] || [2, 2], SP = 2.5, w = Math.ceil(cols * SP) + 2, d = Math.ceil(rows * SP) + 6, h = c.hall;
+    const open = (x0, z0) => {
+      for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) if (!inR(x, z) || solid[(x - r.x0) + (z - r.z0) * W]) return false;
+      return true;
+    };
+    let best = null, bd = 1e9;
+    for (let dz = -90; dz <= 90; dz += 2) for (let dx = -90; dx <= 90; dx += 2) {
+      const x0 = px + dx - (w >> 1), z0 = pz + dz - (d >> 1), mx = x0 + w / 2, mz = z0 + d / 2, dd = Math.hypot(mx - px, mz - pz);
+      if (dd < 34 + w / 2 || dd >= bd) continue;
+      if (h && mx > h.x0 - 16 && mx < h.x1 + 16 && mz > h.z0 - 16 && mz < h.z1 + 16) continue;
+      if (!open(x0, z0)) continue;
+      best = [x0, z0]; bd = dd;
+    }
+    if (best) {
+      const [x0, z0] = best;
+      c.drill = { cmd: { x: x0 + w / 2, z: z0 + 1.5, yaw: 0, kind: 'drillcmd' }, ranks: [], hours: DRILL_HOURS[def.key] || [[.32, .37]] };
+      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) c.drill.ranks.push({ x: x0 + 1 + SP * (j + .5), z: z0 + 6 + SP * i, yaw: Math.PI, kind: 'drill' });
+    }
+  }
   return c;
 }
 
@@ -1328,6 +1603,458 @@ export const courtRangeCells = () => {
   for (const [x] of R.targets) out.push(...rangeNest(x, R.line));
   return out;
 };
+
+// A town hall on the square (see HALLS). One plan inside, the same in every camp so everyone knows where things are: cots in by the
+// door, benches down to the clerk's table at the back, the keeper's lectern up on the right, a stove in the left-hand wall. Around it,
+// whatever building the camp had: the Refuge's old public library, the Docks' container loft, Concord's fairground pavilion, the Guard's
+// Quonset drill hall, Providence's Grange, the Exchange's cannery shed, Triage's health centre, St. Brigid's stone parish hall.
+const COMMONS = {
+  library: { WH: 9, roof: 'flat', top: M.ROOF_GRAVEL, rim: M.LIMESTONE, floor: M.TILE, aisle: M.CARPET, bench: M.WOOD_D, glass: M.GLASS_T,
+    wall: (a, y) => (y === YB || y === YB + 4 ? M.CONCRETE_D : y === YB + 8 ? M.LIMESTONE : M.CONCRETE), win: (a, y) => a % 4 >= 1 && a % 4 <= 2 && y >= YB + 1 && y <= YB + 6 && y !== YB + 4 },
+  netloft: { WH: 7, roof: 'shallow', top: M.RUST, floor: M.WOOD_FLOOR, aisle: M.PLANK, bench: M.WOOD, glass: M.GLASS_K,
+    wall: (a, y) => (y === YB + 3 ? M.RUST : [M.CONT_R, M.CONT_B, M.CONT_O, M.CONT_G][(Math.floor(a / 6) + (y > YB + 3 ? 2 : 0)) % 4]), win: (a, y) => a % 6 === 3 && y === YB + 2 },
+  pavilion: { WH: 6, roof: 'stripe', top: M.BARN_R, floor: M.WOOD_FLOOR, aisle: M.PLANK, bench: M.PLANK, glass: M.GLASS_T,
+    wall: (a, y) => (a % 4 === 0 ? M.LOG : y <= YB + 2 ? M.PLANK : M.TENT_W), win: () => false },
+  quonset: { WH: 5, roof: 'arch', top: M.CONT_G, floor: M.CONCRETE, aisle: M.CONCRETE_D, bench: M.WOOD_D, glass: M.GLASS_K,
+    wall: (a) => (a % 4 === 0 ? M.STEEL_D : M.CONT_G), win: (a, y) => a % 4 === 2 && y === YB + 2 },
+  grange: { WH: 6, roof: 'gable', top: M.SHINGLE, ridge: M.WOOD_D, floor: M.WOOD_FLOOR, aisle: M.WOOD_D, bench: M.WOOD_D, glass: M.GLASS_T,
+    wall: (a, y) => (y === YB ? M.WOOD_D : M.BARN_R), win: (a, y) => a % 5 >= 2 && a % 5 <= 3 && y >= YB + 2 && y <= YB + 3 },
+  shed: { WH: 7, roof: 'saw', top: M.ROOF_TIN, floor: M.CONCRETE_D, aisle: M.CONCRETE, bench: M.PLANK, glass: M.GLASS_K,
+    wall: (a, y) => (y === YB ? M.BRICK_B : a % 3 === 0 ? M.RUST : M.CONT_R), win: (a, y) => y === YB + 5 && a % 4 < 2 },
+  ward: { WH: 6, roof: 'flat', top: M.ROOF_GRAVEL, rim: M.CONCRETE, floor: M.TILE, aisle: M.TILE, bench: M.WOOD, glass: M.GLASS_T,
+    wall: (a, y) => (y === YB ? M.CONCRETE : M.PLASTER), win: (a, y) => a % 4 !== 0 && y >= YB + 2 && y <= YB + 3 },
+  parish: { WH: 7, roof: 'gable', top: M.ROOF_TAR, ridge: M.SCHIST, floor: M.WOOD_FLOOR, aisle: M.GRANITE, bench: M.WOOD_D, glass: M.GLASS_T,
+    wall: (a, y) => (a % 7 === 0 || y === YB ? M.SCHIST : M.GRANITE), win: (a, y) => a % 5 === 2 && y >= YB + 2 && y <= YB + 5 },
+};
+function stampCommons(p, put) {
+  const { x0, z0, x1, z1, side, D, Wd } = p, S = COMMONS[p.style], mid = Wd >> 1, WH = S.WH, hv = D >> 1;
+  const L = side === 'W' ? (v, y, u, id) => put(x1 - v, y, z0 + u, id) : side === 'E' ? (v, y, u, id) => put(x0 + v, y, z1 - u, id)
+    : side === 'N' ? (v, y, u, id) => put(x1 - u, y, z1 - v, id) : (v, y, u, id) => put(x0 + u, y, z0 + v, id);
+  // How high the roof is over each line across, for the roofs that slope; the arch is its own wall.
+  const R = mid + .5, inArch = (u, y) => Math.hypot(u - mid, y - YB) <= R;
+  const roofY = (u, v) => {
+    const k = Math.min(u + 1, Wd - u);
+    if (S.roof === 'flat') return YB + WH;
+    if (S.roof === 'shallow') return YB + WH + Math.floor(k / 3);
+    if (S.roof === 'stripe') return YB + WH + Math.floor(k * .55);
+    if (S.roof === 'gable') return YB + WH + Math.min(u, Wd - 1 - u);
+    if (S.roof === 'saw') return YB + WH + Math.floor(((v - 2) % 6) * .6);
+    return YB + Math.floor(Math.sqrt(Math.max(0, R * R - (u - mid) ** 2)));
+  };
+  const door = (v, u, y) => v === 2 && Math.abs(u - mid) <= (p.style === 'shed' || p.style === 'netloft' ? 3 : 2) && y <= YB + (p.style === 'library' || p.style === 'shed' ? 5 : 4);
+  // The floor, the porch out front, and the walls.
+  for (let v = 0; v < D; v++) for (let u = 0; u < Wd; u++) L(v, G0, u, v < 2 ? (p.style === 'library' ? M.LIMESTONE : p.style === 'shed' || p.style === 'ward' ? M.CONCRETE_D : M.PLANK) : Math.abs(u - mid) <= 2 ? S.aisle : S.floor);
+  if (S.roof === 'arch') {
+    // The Quonset: one curve of corrugated sheet from the ground over to the ground, its ribs dark; the two ends boarded up flat.
+    for (let v = 2; v < D; v++) for (let u = 0; u < Wd; u++) for (let y = YB; y <= YB + mid + 1; y++) {
+      if (!inArch(u, y)) continue;
+      const edge = !inArch(u - 1, y) || !inArch(u + 1, y) || !inArch(u, y + 1);
+      const end = v === 2 || v === D - 1;
+      if (end) { if (!door(v, u, y)) L(v, y, u, Math.abs(u - mid) >= 5 && Math.abs(u - mid) <= 6 && y >= YB + 3 && y <= YB + 4 ? S.glass : M.CONT_G); }
+      else if (edge) L(v, y, u, S.wall(v, y));
+    }
+    // Sandbags either side of the door.
+    for (let u = 0; u < Wd; u++) if (Math.abs(u - mid) > 3) for (let v = 0; v <= 1; v++) { L(v, YB, u, M.SANDBAG); if (h2(u, v) % 2) L(v, YB + 1, u, M.SANDBAG); }
+  } else {
+    for (let v = 2; v < D; v++) for (let u = 0; u < Wd; u++) {
+      const sideWall = u === 0 || u === Wd - 1, endWall = v === 2 || v === D - 1;
+      if (!sideWall && !endWall) continue;
+      const a = endWall ? u : v, top = endWall ? roofY(u, v) - 1 : YB + WH - 1 + (S.roof === 'saw' ? roofY(u, v) - YB - WH : 0);
+      for (let y = YB; y <= top; y++) {
+        if (door(v, u, y)) continue;
+        const corner = sideWall && endWall;
+        const glassOk = !corner && y < YB + WH && (endWall ? (v === 2 ? Math.abs(u - mid) > 4 : Math.abs(u - mid) > 7) : v > 3 && v < D - 2 && Math.abs(v - hv) > 2);
+        L(v, y, u, glassOk && S.win(a, y) ? S.glass : corner && p.style !== 'pavilion' ? (p.style === 'parish' ? M.SCHIST : p.style === 'grange' ? M.WOOD_D : S.wall(0, y)) : S.wall(a, y));
+      }
+    }
+    // The roof, a block out past the walls at the eaves (the flat ones end at a parapet instead).
+    const flat = S.roof === 'flat';
+    for (let v = flat ? 2 : 1; v <= (flat ? D - 1 : D); v++) for (let u = flat ? 0 : -1; u <= (flat ? Wd - 1 : Wd); u++) {
+      const uu = Math.max(0, Math.min(Wd - 1, u)), y = u < 0 || u >= Wd ? YB + WH - 1 : roofY(uu, Math.max(2, Math.min(D - 1, v)));
+      let id = S.top;
+      if (S.roof === 'stripe') id = ((v >> 1) & 1) ? M.BARN_R : M.TENT_W;
+      if (S.roof === 'gable' && uu === mid) id = S.ridge;
+      L(v, y, u, id);
+      if (S.roof === 'saw' && (v - 2) % 6 === 0 && v > 2) for (let g = y + 1; g <= YB + WH + 3; g++) L(v, g, u, u < 0 || u >= Wd ? S.top : S.glass);
+      if (flat && (u === 0 || u === Wd - 1 || v === 2 || v === D - 1)) L(v, y + 1, u, S.rim);
+    }
+  }
+  // Inside. Cots along both walls in by the door: pillow at the wall, mattress, blanket. The ward has a row of them down one side.
+  const quilts = [M.BLANKET_R, M.BLANKET_B, M.BLANKET_C, M.BLANKET_G, M.BEDROLL];
+  for (const [v, sd] of p.cots || []) {
+    const q = quilts[h2(v + sd * 3, sd ? Wd : D) % quilts.length];
+    if (sd) { L(v, YB, Wd - 3, M.PILLOW); L(v, YB, Wd - 4, M.MATTRESS); L(v, YB, Wd - 5, q); } else { L(v, YB, 2, M.PILLOW); L(v, YB, 3, M.MATTRESS); L(v, YB, 4, q); }
+  }
+  const furnAt = new Set((p.furn || []).filter((f) => f[2] === YB).map((f) => f[0] * 100 + f[1]));
+  // Along the walls: the library's shelves, books and all; everyone else's whatever people left here to keep.
+  for (let v = 10; v <= D - 9; v++) for (const u of [1, Wd - 2]) {
+    if ((u === 1 && (Math.abs(v - hv) <= 2 || p.style === 'ward')) || furnAt.has(v * 100 + u)) continue;
+    if (p.style === 'library') { for (let y = YB; y <= YB + 3; y++) L(v, y, u, y === YB + 3 ? M.WOOD_D : M.SHELF); continue; }
+    const k = h2(v, u) % 7;
+    if (k < 2) L(v, YB, u, M.CRATE);
+    else if (k === 2) { L(v, YB, u, M.WOOD_D); L(v, YB + 1, u, M.CANVAS); }
+  }
+  // The stove in the left-hand wall: a surround, the logs (the flames are the camp's own fire), and its flue up through the roof.
+  const stone = p.style === 'parish' ? M.SCHIST : p.style === 'library' ? M.LIMESTONE : M.BRICK_R;
+  for (const dv of [-1, 1]) for (let y = YB; y <= YB + 2; y++) L(hv + dv, y, 1, stone);
+  L(hv, YB, 1, M.LOG); L(hv, YB + 1, 1, 0); L(hv, YB + 2, 1, stone);
+  for (let dv = -1; dv <= 1; dv++) { L(hv + dv, YB + 3, 1, M.WOOD_D); L(hv + dv, YB + 3, 2, M.WOOD_D); }
+  const flueTop = S.roof === 'arch' ? roofY(1, hv) + 3 : roofY(0, hv) + 3;
+  for (let y = YB; y <= flueTop; y++) L(hv, y, S.roof === 'arch' ? 1 : 0, y > YB + 3 && S.roof === 'arch' ? M.IRON : stone);
+  // What the room is for, as the plan laid it out: tables, benches, nets, sofas, chairs.
+  for (const [v, u, y, id] of p.furn || []) L(v, y, u, id);
+  // The clerk's table, and the board behind it with the day's work pinned up; shelves either side.
+  for (let v = D - 7; v <= D - 6; v++) for (let u = mid - 3; u <= mid + 3; u++) L(v, YB, u, M.WOOD);
+  for (let u = mid - 5; u <= mid + 5; u++) for (let y = YB + 1; y <= YB + 4; y++) L(D - 2, y, u, (u + mid) % 2 && y % 2 ? M.TENT_W : M.PLANK);
+  for (const u of [mid - 7, mid - 6, mid + 6, mid + 7]) for (let y = YB; y <= YB + 2; y++) L(D - 2, y, u, M.SHELF);
+  // The camp's colours hung on the back wall either side, and the keeper's lectern.
+  for (const sg of [-1, 1]) for (let y = YB + 2; y <= YB + Math.min(5, WH - 1); y++) L(D - 2, y, mid + sg * 9, y > YB + 3 ? p.flag2 : p.flag1);
+  L(D - 9, YB, Wd - 7, M.WOOD_D); L(D - 9, YB + 1, Wd - 7, M.PLANK);
+  // Lamps on iron brackets off both walls, and down the middle of the library's high room.
+  const ly = S.roof === 'arch' ? YB + 3 : YB + WH - 2;
+  for (const v of [7, hv + 4, D - 5]) { L(v, ly, 1, M.IRON); L(v, ly, 2, M.LAMP); L(v, ly, Wd - 2, M.IRON); L(v, ly, Wd - 3, M.LAMP); }
+  if (p.style === 'library') for (const v of [9, 18, 27]) { L(v, YB + 8, mid, M.IRON); L(v, YB + 7, mid, M.LAMP); }
+  // What makes each one what it is from the outside.
+  const top = roofY(mid, 2);
+  switch (p.style) {
+    case 'library': {
+      // A portico of four columns under a stone lintel, broad steps, and the Refuge's colours hung between the columns.
+      for (const u of [mid - 8, mid - 4, mid + 4, mid + 8]) for (let y = YB; y <= YB + 7; y++) L(0, y, u, M.LIMESTONE);
+      for (let v = 0; v <= 1; v++) for (let u = mid - 9; u <= mid + 9; u++) L(v, YB + 8, u, M.LIMESTONE);
+      for (let k = 0; k <= 2; k++) for (let u = mid - 7 + k * 2; u <= mid + 7 - k * 2; u++) L(1, YB + 9 + k, u, k === 2 ? M.CONCRETE_D : M.LIMESTONE);
+      for (const u of [mid - 6, mid + 6]) for (let y = YB + 3; y <= YB + 7; y++) L(0, y, u, y > YB + 5 ? p.flag2 : p.flag1);
+      break;
+    }
+    case 'netloft': {
+      // A canvas flap rolled up over the wide door, and the signal lamp up a mast off the back of the roof, lit every night.
+      for (let u = mid - 3; u <= mid + 3; u++) L(2, YB + 5, u, M.CANVAS);
+      for (let y = roofY(mid, D - 4); y <= YB + 16; y++) L(D - 4, y, mid, M.IRON);
+      L(D - 4, YB + 17, mid, M.LAMP);
+      for (const dv of [-1, 1]) { L(D - 4 + dv, YB + 17, mid, M.IRON); L(D - 4, YB + 17, mid + dv, M.IRON); }
+      L(D - 4, YB + 18, mid, M.RUST);
+      break;
+    }
+    case 'pavilion': {
+      // Pennants on poles at the peak of each gable.
+      for (const v of [2, D - 1]) { for (let y = top; y <= top + 3; y++) L(v, y, mid, M.IRON); L(v, top + 3, mid + 1, p.flag1); L(v, top + 2, mid + 1, p.flag2); }
+      break;
+    }
+    case 'grange': {
+      // A covered porch on posts, and a little louvred cupola on the ridge.
+      for (const u of [mid - 6, mid + 6]) for (let y = YB; y <= YB + 3; y++) L(0, y, u, M.WOOD_D);
+      for (let v = 0; v <= 1; v++) for (let u = mid - 7; u <= mid + 7; u++) L(v, YB + 4, u, M.ROOF_TIN);
+      for (let v = hv - 1; v <= hv + 1; v++) for (let u = mid - 1; u <= mid + 1; u++) { L(v, top + 1, u, (u + v) % 2 ? M.WOOD : M.PLANK); L(v, top + 2, u, M.PLANK); L(v, top + 3, u, M.SHINGLE); }
+      L(hv, top + 4, mid, M.WOOD_D);
+      L(0, YB, 1, M.HAY); L(0, YB, 2, M.HAY); L(1, YB, 1, M.HAY);
+      break;
+    }
+    case 'shed': {
+      // The loading apron in front of the big door, a lamp over it.
+      L(2, YB + 6, mid, M.LAMP);
+      break;
+    }
+    case 'ward': {
+      // A white awning over the door on two poles, and the red cross up on the front parapet.
+      for (let v = 0; v <= 1; v++) for (let u = mid - 3; u <= mid + 3; u++) L(v, YB + 4, u, M.TENT_W);
+      for (const u of [mid - 3, mid + 3]) for (let y = YB; y <= YB + 3; y++) L(0, y, u, M.IRON);
+      for (let y = YB + 7; y <= YB + 9; y++) L(2, y, mid, M.AWN_R);
+      for (const du of [-1, 1]) L(2, YB + 8, mid + du, M.AWN_R);
+      break;
+    }
+    case 'parish': {
+      // A bellcote on the front gable, the bell hung in its opening.
+      for (let u = mid - 1; u <= mid + 1; u++) for (let y = top + 1; y <= top + 4; y++) if (!(u === mid && y >= top + 2 && y <= top + 3)) L(2, y, u, M.GRANITE);
+      L(2, top + 3, mid, M.IRON);
+      for (let u = mid - 1; u <= mid + 1; u++) L(2, top + 5, u, M.ROOF_TAR);
+      break;
+    }
+  }
+}
+
+// --- Homes made of what each place had standing about when it started --------------------------------------------------------------
+// All of them face the alley to the south (z1) with the door in the middle of the front, like a shack, and their beds (laid out by the
+// plan, which put the sleeping spots on them) along the back or, in the vehicles, end to end down the inside.
+function stampHome(p, box, put) {
+  const { x0, x1, z0, z1 } = p, cx = (x0 + x1) >> 1, cz = (z0 + z1) >> 1, s = p.seed || 0;
+  const lit = p.lit ? M.WIN_LIT : M.GLASS_K;
+  const doorway = (zf, top = YB + 2) => box(cx - 1, YB, zf, cx + 1, top, zf, 0);
+  switch (p.t) {
+    case 'trailer': {
+      // A mobile home off a dealer's lot or a state contract: white sheet on a steel skirt, a band of colour round it, the wheels still
+      // on, an awning over the door and the air unit on the roof that has not run since.
+      box(x0, YB, z0, x1, YB + 3, z1, p.mat);
+      box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 3, z1 - 1, 0);
+      box(x0, YB + 4, z0, x1, YB + 4, z1, p.roof);
+      for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) put(a, YB + 4, b, 0);
+      for (let a = x0; a <= x1; a++) for (const b of [z0, z1]) { put(a, YB, b, M.STEEL_D); put(a, YB + 1, b, p.band); }
+      for (let b = z0; b <= z1; b++) for (const a of [x0, x1]) { put(a, YB, b, M.STEEL_D); put(a, YB + 1, b, p.band); }
+      for (const a of [x0 + 2, x1 - 2]) { put(a, YB, z1, M.TIRE); put(a, YB, z0, M.TIRE); }
+      for (let a = x0 + 2; a < x1 - 1; a += 3) if (Math.abs(a - cx) > 2) { put(a, YB + 2, z1, lit); put(a, YB + 2, z0, M.GLASS_K); }
+      put(x0, YB + 2, cz, M.GLASS_K); put(x1, YB + 2, cz, M.GLASS_K);
+      doorway(z1);
+      box(cx - 2, YB + 3, z1 + 1, cx + 2, YB + 3, z1 + 2, p.awn);
+      box(x0 + 2, YB + 5, z0 + 2, x0 + 3, YB + 5, z0 + 3, M.STEEL_D);
+      if (p.lit) put(cx, YB + 3, cz, M.LAMP);
+      break;
+    }
+    case 'stack': {
+      // Two boxes off the quay welded side by side with the wall between cut out, a third craned up on top for whoever drew the short
+      // straw: a rail round the deck it leaves, the washing out along it, a ladder up the front, and the lamp that is lit every night.
+      box(x0, YB, z0, x1, YB + 4, z1, p.mat);
+      box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 3, z1 - 1, 0);
+      box(x0, YB + 4, cz, x1, YB + 4, cz, M.STEEL_D);
+      for (const a of [x0, x1]) for (const b of [z0 + 2, z1 - 2]) box(a, YB, b, a, YB + 3, b, M.IRON);
+      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      for (let y = YB; y <= YB + 4; y += 2) put(x1 - 1, y, z1, M.IRON);
+      doorway(z1);
+      const u0 = x0 + (s & 1 ? 0 : 2), u1 = u0 + (x1 - x0) - 2;
+      box(u0, YB + 5, z0, u1, YB + 9, z0 + 4, p.mat2);
+      box(u0 + 1, YB + 5, z0 + 1, u1 - 1, YB + 8, z0 + 3, 0);
+      for (const b of [z0 + 1, z0 + 3]) { box(u0, YB + 5, b, u0, YB + 8, b, M.IRON); box(u1, YB + 5, b, u1, YB + 8, b, M.IRON); }
+      box(u0 + 2, YB + 5, z0 + 4, u0 + 3, YB + 7, z0 + 4, 0);
+      put(u1 - 2, YB + 7, z0 + 4, lit);
+      for (let a = x0; a <= x1; a++) put(a, YB + 5, z1, M.IRON);
+      for (let b = z0 + 5; b <= z1; b++) { put(x0, YB + 5, b, M.IRON); put(x1, YB + 5, b, M.IRON); }
+      for (const a of [x0 + 1, x1 - 1]) box(a, YB + 6, z1 - 1, a, YB + 7, z1 - 1, M.WOOD_D);
+      const WASH = [M.TENT_W, M.BLANKET_B, M.AWN_R, M.BLANKET_G, M.TENT_W, 0];
+      for (let a = x0 + 2; a <= x1 - 2; a++) put(a, YB + 7, z1 - 1, WASH[h2(a, s) % WASH.length]);
+      put(x1 - 1, YB + 8, z1 - 1, M.LAMP);
+      break;
+    }
+    case 'lifeboat': {
+      // One of the ferry's own lifeboats, never launched, turned over on timber and lived under: canvas and boards down the sides, the
+      // keel for a ridge, a white band where the gunwale is.
+      for (const a of [x0, x1]) for (const b of [z0, z1]) box(a, YB, b, a, YB + 2, b, M.WOOD_D);
+      box(x0 + 1, YB, z0, x1 - 1, YB + 2, z0, M.CANVAS);
+      box(x0, YB, z0 + 1, x0, YB + 2, z1 - 1, M.PLANK); box(x1, YB, z0 + 1, x1, YB + 2, z1 - 1, M.PLANK);
+      box(x0 + 1, YB, z1, x1 - 1, YB + 1, z1, M.CANVAS);
+      for (let a = x0 + 1; a < x1; a += 3) put(a, YB + 2, z1, M.CANVAS);
+      doorway(z1);
+      const xm = (x0 + x1 + 1) / 2, zm = (z0 + z1 + 1) / 2, half = (z1 - z0 + 1) / 2, L = (x1 - x0 + 1) / 2 + 1;
+      for (let a = x0 - 1; a <= x1 + 1; a++) {
+        const t = Math.abs(a + .5 - xm) / L;
+        const bw = half * (t < .55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - .55) / .45) ** 2)));
+        if (bw < .8) continue;
+        for (let b = z0; b <= z1; b++) {
+          const d = Math.abs(b + .5 - zm);
+          if (d > bw) continue;
+          const yt = YB + 5 - Math.round((d / bw) ** 2 * 2), edge = d > bw - 1.2, yl = edge ? YB + 3 : yt;
+          for (let y = yl; y <= yt; y++) put(a, y, b, d < .6 ? M.WOOD_D : edge && y === YB + 3 ? M.TENT_W : p.mat);
+        }
+      }
+      if (p.lit) put(cx, YB + 3, cz, M.LAMP);
+      break;
+    }
+    case 'stable': {
+      // A bay of the showground's livestock sheds: board walls, a partition between the stalls, half-doors along an open front under a
+      // tin roof that rises to the eave, hay still up in the rafters and canvas hung where the animals' heads used to come over.
+      const ry = (b) => YB + 5 + Math.floor(Math.max(0, b - z0) / 4);
+      box(x0, YB, z0, x1, YB + 4, z0, p.mat);
+      for (let b = z0; b <= z1; b++) for (const a of [x0, x1]) box(a, YB, b, a, ry(b) - 1, b, p.mat);
+      box(x0 + 1, YB, z1, x1 - 1, YB + 1, z1, M.WOOD);
+      for (let a = x0 + 4; a < x1; a += 4) if (Math.abs(a - cx) > 1) box(a, YB, z1, a, YB + 4, z1, M.WOOD_D);
+      box(x0, YB + 4, z1, x1, YB + 4, z1, M.WOOD_D);
+      if (ry(z1) - 1 >= YB + 5) box(x0, YB + 5, z1, x1, ry(z1) - 1, z1, p.mat);
+      for (let a = x0 + 1; a < x1; a++) if (h2(a, s) % 3 === 0) put(a, YB + 3, z1, p.curtain);
+      box(cx, YB, z0 + 1, cx, YB + 1, z0 + 5, M.WOOD_D);
+      box(x0 + 1, YB + 4, z0 + 1, x1 - 1, YB + 4, z0 + 2, M.HAY);
+      for (let b = z0; b <= z1 + 1; b++) box(x0, ry(b), b, x1, ry(b), b, p.roof);
+      for (let a = x0 + 2; a < x1; a += 4) put(a, YB + 4, z1, M.TENT_W);
+      doorway(z1);
+      if (p.lit) put(cx, YB + 4, z1 - 1, M.LAMP);
+      break;
+    }
+    case 'hut': {
+      // A Quonset hut off the Guard's own trucks: ribbed tin bent over in a half-round, a board end wall at each end with the door and
+      // two windows in the front one, a stovepipe through the top, a footlocker by the door.
+      const xm = (x0 + x1) / 2, R = (x1 - x0) / 2 + .8;
+      const top = (a) => YB + Math.max(2, Math.round(6 * Math.sqrt(Math.max(0, 1 - ((a - xm) / R) ** 2))));
+      for (let a = x0; a <= x1; a++) {
+        const t = top(a), lo = a === x0 || a === x1 ? YB : Math.min(t, top(a < xm ? a - 1 : a + 1) + 1);
+        for (let b = z0; b <= z1; b++) for (let y = lo; y <= t; y++) put(a, y, b, (b - z0) % 3 === 0 && y === t ? M.STEEL_D : p.mat);
+        for (const b of [z0, z1]) for (let y = YB; y < lo; y++) put(a, y, b, p.end);
+      }
+      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      doorway(z1);
+      box(cx - 1, YB + 3, z1, cx + 1, YB + 3, z1, M.WOOD_D);
+      const sp = x1 - 2;
+      box(sp, top(sp) + 1, z0 + 2, sp, top(sp) + 2, z0 + 2, M.IRON);
+      put(x0 + 1, YB, z1 - 1, M.CONT_G);
+      if (p.lit) put(cx, YB + 4, cz, M.LAMP);
+      break;
+    }
+    case 'bunker': {
+      // Sandbags three high round the floor, steel plate over, more bags on the plate and a scrap of camouflage net on those; slits to
+      // see out of and a timber lintel over the way in.
+      box(x0, YB, z0, x1, YB + 2, z1, M.SANDBAG);
+      box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 2, z1 - 1, 0);
+      box(x0, YB + 3, z0, x1, YB + 3, z1, M.STEEL_D);
+      for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) if (a === x0 || a === x1 || b === z0 || b === z1 || h2(a * 3, b + s) % 4 === 0) put(a, YB + 4, b, M.SANDBAG);
+      for (let a = x0 + 1; a < x1; a++) for (let b = z0 + 1; b < z1; b++) if (h2(a + s, b * 5) % 3 === 0) put(a, YB + 5, b, M.TENT_G);
+      for (let a = x0 + 2; a < x1 - 1; a += 3) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, 0);
+      doorway(z1);
+      box(cx - 2, YB + 3, z1, cx + 2, YB + 3, z1, M.WOOD_D);
+      put(x0 + 1, YB, z1 - 1, M.CONT_G);
+      if (p.lit) put(x1 - 1, YB + 2, z1 - 1, M.LAMP);
+      break;
+    }
+    case 'cabin': {
+      // Logs off the woodlot with the chinking showing between them, notched at the corners; a pitched roof brought down over a porch
+      // along the front with a chair on it; a fieldstone chimney up the end.
+      const zf = z1 - 1;
+      for (let y = YB; y <= YB + 3; y++) box(x0, y, z0, x1, y, zf, (y - YB) % 2 ? M.PLANK : M.LOG);
+      box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 3, zf - 1, 0);
+      for (const [a, b] of [[x0, z0], [x1, z0], [x0, zf], [x1, zf]]) box(a, YB, b, a, YB + 3, b, M.LOG);
+      const zA = z0 - 1, zB = z1, half = Math.ceil((zB - zA + 1) / 2);
+      let ridge = YB + 4;
+      for (let k = 0; k < half; k++) {
+        const y = YB + 4 + k; ridge = y;
+        box(x0 - 1, y, zA + k, x1 + 1, y, zA + k, p.roof); box(x0 - 1, y, zB - k, x1 + 1, y, zB - k, p.roof);
+        for (let b = zA + k + 1; b < zB - k; b++) { put(x0, y, b, M.PLANK); put(x1, y, b, M.PLANK); }
+      }
+      box(x0 - 1, ridge, zA + half - 1, x1 + 1, ridge, zB - half + 1, M.WOOD_D);
+      for (const a of [x0, x1]) box(a, YB, z1, a, YB + 3, z1, M.LOG);
+      put(x0 + 1, YB, z1, M.WOOD_D);
+      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, zf, lit);
+      put(x0, YB + 2, cz, M.GLASS_K);
+      box(x1, YB, cz, x1, ridge + 1, cz, M.STONE);
+      doorway(zf);
+      if (p.lit) put(cx, YB + 3, cz, M.LAMP);
+      break;
+    }
+    case 'bus': {
+      // The school bus that brought the last of them in, stood on its rims where it ran dry: the seats out, the broken windows boarded or
+      // blanketed, a door cut in its side, the yard behind fenced in with what was left over and a sofa under a tarp there.
+      const xs = x0 + 1, xe = x1 - 1, zb = z1 - 4;
+      box(xs, YB, zb, xe - 3, YB + 4, z1, M.PAINT_Y);
+      box(xs + 1, YB, zb + 1, xe - 4, YB + 4, z1 - 1, 0);
+      box(xs, YB + 5, zb + 1, xe - 3, YB + 5, z1 - 1, M.PAINT_Y);
+      for (let a = xs; a <= xe - 3; a++) for (const b of [zb, z1]) {
+        put(a, YB, b, M.STEEL_D); put(a, YB + 1, b, M.PAINT_K);
+        if (a > xs && a < xe - 3 && (a - xs) % 3) for (let y = YB + 2; y <= YB + 3; y++) {
+          const k = h2(a * 5 + y, b + s) % 9;
+          put(a, y, b, k === 0 ? M.PLANK : k === 1 ? M.BLANKET_R : k === 2 && p.lit ? M.WIN_LIT : M.CAR_GLASS);
+        }
+      }
+      for (let b = zb + 1; b < z1; b++) { box(xe - 3, YB + 2, b, xe - 3, YB + 3, b, M.CAR_GLASS); box(xs, YB + 2, b, xs, YB + 3, b, M.CAR_GLASS); }
+      box(xe - 2, YB, zb, xe, YB + 2, z1, M.PAINT_Y);
+      put(xe, YB + 1, zb + 1, M.HEADLIGHT); put(xe, YB + 1, z1 - 1, M.HEADLIGHT); box(xe, YB + 1, zb + 2, xe, YB + 1, z1 - 2, M.IRON);
+      for (const a of [xs + 2, xe - 2]) { put(a, YB, zb, M.TIRE); put(a, YB, z1, M.TIRE); }
+      doorway(z1);
+      box(x0, YB, z0, x1, YB + 1, z0, M.RUST);
+      for (const a of [x0, x1]) box(a, YB, z0 + 1, a, YB + 1, zb - 1, M.PLANK);
+      box(xs, YB + 4, z0 + 1, xe - 3, YB + 4, zb - 1, M.CANVAS);
+      for (const a of [xs, xe - 3]) box(a, YB, z0 + 1, a, YB + 3, z0 + 1, M.WOOD_D);
+      box(xs + 3, YB, z0 + 2, xs + 5, YB, z0 + 2, M.AWN_R); box(xs + 3, YB + 1, z0 + 1, xs + 5, YB + 1, z0 + 1, M.AWN_R);
+      put(xs + 7, YB, z0 + 2, M.IRON);
+      box(x1 - 2, YB, z0 + 1, x1 - 2, YB + 2, z0 + 1, M.TIRE);
+      if (p.lit) put(cx + 3, YB + 4, cz + 2, M.LAMP);
+      break;
+    }
+    case 'loft': {
+      // Scaffold left up on the cannery when the work stopped, boarded in at the bottom with whatever sheet was going and lived in all the
+      // way up: a plank deck, tarps for walls and a roof, a rail, a mattress up there, a ladder up the front.
+      box(x0, YB, z0, x1, YB + 3, z1, p.mat);
+      box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 3, z1 - 1, 0);
+      for (let a = x0; a <= x1; a++) for (let y = YB; y <= YB + 3; y++) if (h2(a * 7 + y, s) % 5 === 0) { put(a, y, z1, M.RUST); put(a, y, z0, M.PLANK); }
+      box(x0, YB + 4, z0, x1, YB + 4, z1, M.PLANK);
+      for (const a of [x0, cx, x1]) for (const b of [z0, z1]) box(a, YB, b, a, YB + 9, b, M.IRON);
+      box(x0, YB + 5, z1, x1, YB + 5, z1, M.IRON);
+      for (let a = x0; a <= x1; a++) for (let y = YB + 5; y <= YB + 7; y++) {
+        if (h2(a, y + s) % 4) put(a, y, z0, p.roof);
+        if (y > YB + 5 && h2(a + 9, y + s) % 3 === 0) put(a, y, z1, p.roof);
+      }
+      for (let b = z0 + 1; b < z1; b++) for (let y = YB + 5; y <= YB + 7; y++) { if (h2(b, y * 3 + s) % 3) put(x0, y, b, p.roof); if (h2(b + 5, y * 3 + s) % 3) put(x1, y, b, p.roof); }
+      box(x0 + 1, YB + 8, z0 + 1, x1 - 1, YB + 8, z1 - 1, p.roof);
+      box(x0 + 1, YB + 5, z0 + 1, x0 + 2, YB + 5, z0 + 5, M.MATTRESS); put(x0 + 1, YB + 5, z0 + 1, M.PILLOW); put(x0 + 2, YB + 5, z0 + 1, M.PILLOW);
+      for (let y = YB; y <= YB + 4; y += 2) put(x1 - 1, y, z1, M.IRON);
+      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      doorway(z1);
+      if (p.lit) put(cx, YB + 7, z0 + 1, M.LAMP);
+      break;
+    }
+    case 'ambulance': {
+      // An ambulance that came in with a patient and never went out again: its stretcher a bed, a door cut in its side, and a canvas fly
+      // off that side over a cot for whoever is getting better.
+      const xb = x0 + 10, za = z0, zc = z0 + 4;
+      box(x0, YB, za, xb - 3, YB + 4, zc, p.mat);
+      box(x0 + 1, YB, za + 1, xb - 4, YB + 3, zc - 1, 0);
+      box(xb - 2, YB, za, xb, YB + 3, zc, p.mat);
+      for (let b = za + 1; b < zc; b++) { put(xb, YB + 2, b, M.CAR_GLASS); put(xb, YB + 3, b, M.CAR_GLASS); }
+      put(xb - 1, YB + 2, za, M.CAR_GLASS); put(xb - 1, YB + 2, zc, M.CAR_GLASS);
+      put(xb, YB + 1, za + 1, M.HEADLIGHT); put(xb, YB + 1, zc - 1, M.HEADLIGHT);
+      put(xb - 1, YB + 4, za + 1, M.AWN_R); put(xb - 1, YB + 4, zc - 1, M.AWN_B);
+      for (let a = x0; a <= xb; a++) { put(a, YB + 2, za, a >= xb - 1 ? M.CAR_GLASS : M.AWN_R); if (a < xb - 1) put(a, YB + 2, zc, M.AWN_R); }
+      box(x0 + 2, YB + 4, za + 2, x0 + 6, YB + 4, za + 2, M.AWN_R); box(x0 + 4, YB + 4, za + 1, x0 + 4, YB + 4, za + 3, M.AWN_R);
+      for (const a of [x0 + 1, xb - 1]) { put(a, YB, za, M.TIRE); put(a, YB, zc, M.TIRE); }
+      box(x0, YB + 1, za + 1, x0, YB + 3, zc - 1, 0);
+      box(x0 + 3, YB, zc, x0 + 5, YB + 2, zc, 0);
+      for (let b = zc + 1; b <= z1; b++) box(x0, b === z1 ? YB + 3 : YB + 4, b, x1, b === z1 ? YB + 3 : YB + 4, b, p.roof);
+      for (const [a, b] of [[x0, z1], [x1, z1], [x1, zc + 1]]) box(a, YB, b, a, YB + 2, b, M.WOOD_D);
+      box(x1 - 7, YB, z0 + 6, x1 - 7, YB + 2, z0 + 6, M.IRON);
+      put(x0 + 1, YB, z1 - 1, M.CRATE_OPEN);
+      if (p.lit) put(x0 + 5, YB + 3, za + 2, M.LAMP);
+      break;
+    }
+  }
+  for (const [bx, bz, ax] of p.beds || []) layBed((row, col, y, id) => (ax === 'z' ? put(bx + col, y, bz + row, id) : ax === 'x+' ? put(bx + row, y, bz + col, id) : put(bx - row, y, bz + col, id)), 6, 2, bx * 7 + bz * 13);
+}
+
+// The fire and the long table everywhere but the Yard: the same places to sit, made of what each camp has to sit on.
+const FIRE_LOOK = {
+  bryant: { ring: M.CONCRETE_D, seat: M.WOOD, back: M.IRON, pole: true },
+  battery: { ring: M.IRON, seat: M.CRATE_OPEN, back: 0, drum: true, oars: true },
+  wash: { ring: M.STONE, seat: M.PLANK, back: M.WOOD_D },
+  union: { ring: M.SANDBAG, seat: M.CONT_G, back: 0, pole: true },
+  sheep: { ring: M.STONE, seat: M.HAY, back: 0, wheel: true },
+  tompkins: { ring: M.IRON, seat: 'sofa', back: 'sofa', drum: true },
+  morning: { ring: M.STONE, seat: M.PLASTER, back: M.PLASTER },
+  tryon: { ring: M.GRANITE, seat: M.WOOD_D, back: M.WOOD_D, pole: true },
+};
+function stampFire(p, box, put, cx, cz) {
+  const L = FIRE_LOOK[p.style] || FIRE_LOOK.wash, SOFAS = [M.AWN_R, M.BLANKET_B, M.CAR_K, M.BLANKET_G, M.AWN_G];
+  for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) put(cx + a, YB, cz + b, L.ring);
+  if (L.drum) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(cx + a, YB, cz + b, L.ring);
+  put(cx, YB, cz, M.FIRE);
+  [[-3, 0], [3, 0], [0, -3], [0, 3]].forEach(([dx, dz], i) => {
+    const sofa = L.seat === 'sofa', seat = sofa ? SOFAS[h2(cx + i, cz) % SOFAS.length] : L.seat, back = sofa ? seat : L.back;
+    const ox = Math.sign(dx), oz = Math.sign(dz);
+    for (let k = -1; k <= 1; k++) {
+      const a = cx + dx + (dx ? 0 : k), b = cz + dz + (dz ? 0 : k);
+      put(a, YB, b, seat);
+      if (back) box(a + ox, YB, b + oz, a + ox, YB + 1, b + oz, back);
+    }
+  });
+  if (L.pole) { box(cx + 4, YB, cz - 4, cx + 4, YB + 4, cz - 4, M.IRON); put(cx + 3, YB + 4, cz - 4, M.IRON); put(cx + 3, YB + 3, cz - 4, M.LAMP); }
+  if (L.oars) { box(cx + 4, YB, cz + 4, cx + 4, YB + 3, cz + 4, M.WOOD); box(cx - 4, YB, cz + 4, cx - 4, YB + 2, cz + 4, M.WOOD); put(cx - 4, YB + 3, cz + 4, M.LAMP); }
+  if (L.wheel) box(cx + 4, YB, cz + 4, cx + 4, YB + 2, cz + 4, M.TIRE);
+}
+const TABLE_LOOK = {
+  bryant: { top: M.STEEL, leg: M.STEEL_D, bench: M.STEEL_D, canopy: M.ROOF_TIN, post: M.IRON },
+  battery: { top: M.CONT_B, leg: M.IRON, bench: M.CRATE_OPEN },
+  wash: { top: [M.AWN_B, M.TENT_W], leg: M.WOOD_D, bench: M.WOOD_D, bunting: true },
+  union: { top: M.STEEL, leg: M.CONT_G, bench: M.CONT_G, canopy: M.TENT_G, post: M.WOOD_D },
+  sheep: { top: [M.AWN_R, M.TENT_W], leg: M.WOOD_D, bench: M.WOOD },
+  tompkins: { top: M.WOOD_D, leg: M.IRON, bench: 'mixed' },
+  morning: { top: M.TENT_W, leg: M.STEEL_D, bench: M.PLASTER },
+  tryon: { top: M.TENT_W, leg: M.WOOD_D, bench: M.WOOD_D },
+};
+function stampTable(p, box, put) {
+  const { x0, x1, z0 } = p, L = TABLE_LOOK[p.style] || TABLE_LOOK.tryon, BEN = [M.CAR_K, M.PLANK, M.AWN_B, M.RUST, M.WOOD];
+  put(x0 + 1, YB, z0 + 2, L.leg); put(x1 - 1, YB, z0 + 2, L.leg);
+  for (let a = x0; a <= x1; a++) for (let b = z0 + 1; b <= z0 + 3; b++) put(a, YB + 1, b, Array.isArray(L.top) ? L.top[(a + b) & 1] : L.top);
+  for (let a = x0; a <= x1; a++) for (const b of [z0, z0 + 4]) put(a, YB, b, L.bench === 'mixed' ? BEN[h2(a, b) % BEN.length] : L.bench);
+  if (L.canopy) {
+    for (const [a, b] of [[x0, z0], [x1, z0], [x0, z0 + 4], [x1, z0 + 4]]) box(a, YB, b, a, YB + 4, b, L.post);
+    box(x0, YB + 5, z0, x1, YB + 5, z0 + 4, L.canopy);
+  }
+  if (L.bunting) {
+    for (const a of [x0, x1]) box(a, YB + 2, z0 + 2, a, YB + 4, z0 + 2, M.WOOD_D);
+    const FL = [M.AWN_R, M.TENT_W, M.AWN_B, M.PAINT_Y];
+    for (let a = x0 + 1; a < x1; a++) put(a, YB + 4, z0 + 2, FL[(a - x0) % FL.length]);
+  }
+  if (p.lamp) { box(x1 + 1, YB, z0 + 2, x1 + 1, YB + 3, z0 + 2, M.IRON); put(x1, YB + 4, z0 + 2, M.LAMP); put(x1 + 1, YB + 4, z0 + 2, M.IRON); }
+}
 
 function stampPart(p, c, box, put, car, letterAt) {
   const { x0, x1, z0, z1, h } = p;
@@ -1564,6 +2291,7 @@ function stampPart(p, c, box, put, car, letterAt) {
       break;
     }
     case 'firepit': {
+      if (p.style) { stampFire(p, box, put, cxm, czm); break; }
       for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) put(cxm + a, YB, czm + b, M.STONE);
       put(cxm, YB, czm, M.FIRE);
       // Four logs to sit on, set back from the heat.
@@ -1574,6 +2302,7 @@ function stampPart(p, c, box, put, car, letterAt) {
       break;
     }
     case 'table': {
+      if (p.style) { stampTable(p, box, put); break; }
       // A real table: two trestles, a plank top, a bench down each side.
       box(x0 + 1, YB, z0 + 2, x0 + 1, YB, z0 + 2, M.WOOD_D);
       box(x1 - 1, YB, z0 + 2, x1 - 1, YB, z0 + 2, M.WOOD_D);
@@ -1605,6 +2334,22 @@ function stampPart(p, c, box, put, car, letterAt) {
         yard: { wall: M.PLANK, post: M.LOG, a: M.RUST, b: M.RUST, top: M.PLANK, trim: M.LOG },
         clinic: { wall: M.TENT_W, post: M.ALUM, a: M.TENT_W, b: M.TENT_W, top: M.ALUM, trim: M.AWN_R },
         garage: { wall: M.ROOF_TIN, post: M.IRON, a: M.ROOF_TIN, b: M.RUST, top: M.STEEL_D, trim: M.PAINT_K },
+        // The Refuge's market booths: poured concrete and steel, put up by the state as a ration point, a roller shutter over the counter.
+        booth: { wall: M.CONCRETE_D, post: M.STEEL_D, a: M.STEEL, b: M.STEEL_D, top: M.CONCRETE, trim: M.STEEL_D },
+        // A rowing boat turned over on posts for a roof, its hull painted the harbour's blue and white.
+        hull: { wall: M.PLANK, post: M.LOG, a: M.AWN_B, b: M.TENT_W, top: M.WOOD, trim: M.CANVAS },
+        // A showground booth: candy-striped canvas over a board counter.
+        fair: { wall: M.TENT_W, post: M.WOOD_D, a: M.BARN_R, b: M.TENT_W, top: M.PLANK, trim: M.BARN_R },
+        // A supply point: a counter of ammunition boxes behind sandbags, under a green tent.
+        supply: { wall: M.SANDBAG, post: M.WOOD_D, a: M.TENT_G, b: M.TENT_G, top: M.CRATE_AMMO, trim: M.TENT_G },
+        // A farm stand: rough boards, a tin roof, produce in open crates on the counter.
+        farmstand: { wall: M.PLANK, post: M.LOG, a: M.ROOF_TIN, b: M.RUST, top: M.CRATE_OPEN, trim: M.WOOD },
+        // Car doors and bonnets bolted together, a counter of tyres.
+        scrapbox: { wall: [M.CAR_R, M.CAR_B, M.CAR_S, M.RUST][sd % 4], post: M.IRON, a: M.CAR_R, b: M.RUST, top: M.TIRE, trim: M.STEEL_D },
+        // A white tent with its front rolled up, a red stripe round it.
+        medtent: { wall: M.TENT_W, post: M.ALUM, a: M.TENT_W, b: M.TENT_W, top: M.ALUM, trim: M.AWN_R },
+        // A church fete stall: stone sides, a shingled roof, a board counter.
+        fete: { wall: M.GRANITE, post: M.WOOD_D, a: M.SHINGLE, b: M.SHINGLE_B, top: M.WOOD_D, trim: M.PLANK },
       }[style];
       // A striped awning is all cloth, whatever colour its stripes are: a stripe in the stall's sign colour is the cloth of that colour,
       // or the canvas stripes either side of it would be held still by it and only the ends would move in the wind.
@@ -1625,18 +2370,18 @@ function stampPart(p, c, box, put, car, letterAt) {
       for (let l = 1; l < lenL; l++) for (let y = YB; y < YB + 4; y++) T(l, depth, y, S.wall);
       // A floor inside, not the bare ground: boards under most, steel in a container, concrete in a garage, gravel in a yard.
       if (style !== 'clinic') {
-        const fl = { kiosk: M.WOOD_FLOOR, container: M.STEEL_D, garage: M.CONCRETE, yard: M.GRAVEL }[style] || M.PLANK;
+        const fl = { kiosk: M.WOOD_FLOOR, container: M.STEEL_D, garage: M.CONCRETE, yard: M.GRAVEL, booth: M.CONCRETE, scrapbox: M.CONCRETE_D, medtent: M.TILE, fete: M.GRANITE, farmstand: M.GRAVEL }[style] || M.PLANK;
         for (let l = 0; l <= lenL; l++) for (let d = 0; d <= depth; d++) T(l, d, G0, fl);
       }
       // The roof.
       const roofTo = depth;
-      for (let l = 0; l <= lenL; l++) for (let d = 0; d <= roofTo; d++) T(l, d, YB + 4, l % 2 ? RA : RB);
-      if (style === 'awning' || style === 'cart') {
+      for (let l = 0; l <= lenL; l++) for (let d = 0; d <= roofTo; d++) T(l, d, YB + 4, style === 'scrapbox' ? [M.CAR_R, M.CAR_B, M.RUST, M.ROOF_TIN, M.CAR_S][h2(l + x0, d + z0) % 5] : l % 2 ? RA : RB);
+      if (style === 'awning' || style === 'cart' || style === 'fair') {
         // Out over the street on a slope, so whoever is buying stands in the shade of it.
         for (let l = 0; l <= lenL; l++) { T(l, -1, YB + 4, l % 2 ? RA : RB); T(l, -2, YB + 3, l % 2 ? RA : RB); }
       } else if (style !== 'container') {
         // Every stall keeps its customers dry: something run out over the front, whatever it was made of. Patched, not matched.
-        const over = { kiosk: [M.ROOF_TAR, M.RUST], tarp: [tarp, M.CANVAS], yard: [M.RUST, M.STEEL], clinic: [M.TENT_W, M.CANVAS], garage: [M.ROOF_TIN, M.RUST] }[style] || [S.a, S.b];
+        const over = { kiosk: [M.ROOF_TAR, M.RUST], tarp: [tarp, M.CANVAS], yard: [M.RUST, M.STEEL], clinic: [M.TENT_W, M.CANVAS], garage: [M.ROOF_TIN, M.RUST], booth: [M.STEEL, M.ALUM], hull: [M.AWN_B, M.TENT_W], supply: [M.TENT_G, M.CANVAS], farmstand: [M.ROOF_TIN, M.RUST], scrapbox: [M.RUST, M.CAR_S], medtent: [M.TENT_W, M.TENT_W], fete: [M.ROOF_TAR, M.SHINGLE] }[style] || [S.a, S.b];
         for (let l = 0; l <= lenL; l++) { const q = h2(l + x0, z0 + 7) % 5 ? 0 : 1; T(l, -1, YB + 4, over[q]); T(l, -2, YB + 4, over[(l + q) % 2]); }
       } else if (style === 'kiosk') {
         // A proper pitched roof and a board across the front.
@@ -1663,6 +2408,35 @@ function stampPart(p, c, box, put, car, letterAt) {
         for (const l of [1, lenL - 1]) { T(l, 2, YB, M.PILLOW); T(l, 3, YB, M.MATTRESS); T(l, 4, YB, M.BLANKET_G); }
         T(2, 4, YB, M.IRON); T(2, 4, YB + 1, M.IRON); T(2, 4, YB + 2, M.ALUM);
         T(lenL - 2, 4, YB, M.SHELF); T(lenL - 2, 4, YB + 1, M.ALUM);
+      }
+      if (style === 'booth') {
+        // A roller shutter's housing over the counter, a lit sign board on top, and a steel kerb along the roof.
+        for (let l = 0; l <= lenL; l++) { T(l, 0, YB + 5, M.SHUTTER); T(l, depth, YB + 5, M.STEEL_D); }
+        for (let l = 2; l <= lenL - 2; l++) T(l, 1, YB + 5, l === 2 || l === lenL - 2 ? M.STEEL_D : sign);
+        for (let l = 3; l <= lenL - 3; l += 3) T(l, 1, YB + 6, M.LAMP);
+      } else if (style === 'hull') {
+        // The boat's own curve over the roof: gunwales along both sides, rising to the keel down the middle.
+        const md = depth >> 1;
+        for (let l = 0; l <= lenL; l++) for (let d = 1; d < depth; d++) { const k = Math.abs(d - md); if (k <= 1) T(l, d, YB + 5, k ? M.AWN_B : M.WOOD_D); }
+        T(0, md, YB + 6, M.WOOD_D); T(lenL, md, YB + 6, M.WOOD_D);
+      } else if (style === 'fair') {
+        // Pennants on the corner posts.
+        for (const l of [0, lenL]) { T(l, 0, YB + 5, S.post); T(l, 0, YB + 6, sd % 2 ? M.PAINT_Y : M.AWN_B); }
+      } else if (style === 'supply') {
+        // The tent's ridge, a step higher down the middle.
+        for (let l = 0; l <= lenL; l++) for (let d = 1; d < depth; d++) T(l, d, YB + 5, M.TENT_G);
+      } else if (style === 'farmstand') {
+        // A lean-to roof, higher at the back, and a hay bale at each end of the counter.
+        for (let l = 0; l <= lenL; l++) for (let d = depth >> 1; d <= depth; d++) T(l, d, YB + 5, d === depth ? M.RUST : M.ROOF_TIN);
+        T(1, 1, YB, M.HAY); T(lenL - 1, 1, YB, M.HAY);
+      } else if (style === 'medtent') {
+        // A red cross on the roof.
+        const mid = lenL >> 1, md = depth >> 1;
+        for (let k = -1; k <= 1; k++) { T(mid + k, md, YB + 5, M.AWN_R); T(mid, md + k, YB + 5, M.AWN_R); }
+      } else if (style === 'fete') {
+        // A pitched shingle roof, a board on top with the stall's colour.
+        for (let l = 0; l <= lenL; l++) { for (let d = 1; d < depth; d++) T(l, d, YB + 5, S.a); for (let d = 2; d < depth - 1; d++) T(l, d, YB + 6, S.b); }
+        for (let l = 2; l <= lenL - 2; l++) T(l, 0, YB + 5, sign);
       }
       // What they are selling, along the back and in the corners.
       const back = depth - 1;
@@ -2119,6 +2893,8 @@ function stampPart(p, c, box, put, car, letterAt) {
       for (let y = top; y < top + 2; y++) T(1, y, D - 2, S.brut ? M.STEEL_D : S.wall);
       break;
     }
+    case 'commons': stampCommons(p, put); break;
+    case 'trailer': case 'stack': case 'lifeboat': case 'stable': case 'hut': case 'bunker': case 'cabin': case 'bus': case 'loft': case 'ambulance': stampHome(p, box, put); break;
     case 'hallchurch': {
       // A timber neighbourhood church that has had a hard few months. It has been a town office ever since. It faces east, onto the square.
       const D = x1 - x0 + 1, Wd = z1 - z0 + 1, mid = Wd >> 1, C = (v, y, u, id) => put(x1 - v, y, z0 + u, id);
