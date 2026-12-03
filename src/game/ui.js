@@ -820,6 +820,7 @@ export class UI {
     this.updateMarkers();
     this.updateFloaters(dt);
     this.updateNpcMarks(dt);
+    this.updatePlayerDots();
 
     // These turn with the player, so they get every frame. Everything else on the HUD can wait.
     this.drawCompass();
@@ -2802,6 +2803,26 @@ export class UI {
         m.el.className = `npc-mark ${t.cls}`;
       }
     }
+  }
+
+  // In co-op, unless the host turned them off (Deathmatch does): a small green dot over every other player's head.
+  updatePlayerDots() {
+    const g = this.g, co = g.coop, on = co && co.inGame && co.settings && co.settings.dots !== false && !this.modal;
+    const list = on ? co.markers().filter((m) => !m.dead && m.y !== undefined) : [];
+    if (!this.pdots) this.pdots = [];
+    const vp = g.renderer.viewProj, host = $('overhead');
+    while (this.pdots.length < list.length) { const el = document.createElement('div'); el.className = 'player-dot'; host.appendChild(el); this.pdots.push(el); }
+    this.pdots.forEach((el, i) => {
+      const m = list[i];
+      if (!m) { el.style.display = 'none'; return; }
+      const x = m.x, y = m.y + 4.1, z = m.z;
+      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+      const nx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, ny = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
+      if (w <= 0 || Math.abs(nx) > 1.02 || Math.abs(ny) > 1.02) { el.style.display = 'none'; return; }
+      el.style.display = 'block';
+      el.style.left = `${(nx * .5 + .5) * 100}%`;
+      el.style.top = `${(.5 - ny * .5) * 100}%`;
+    });
   }
 
   // A line of overheard speech, shown at the bottom of the screen.

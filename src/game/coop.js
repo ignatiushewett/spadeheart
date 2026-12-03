@@ -36,9 +36,9 @@ const deathOf = (S) => S.death || (S.keep ? 'keep' : 'lose');
 const SPAWNS = [['with', 'With a player'], ['away', 'Away from everyone']];
 // Ready-made sets of settings. Changing any one of them after makes it Custom.
 const PRESETS = {
-  survival: { name: 'Survival', note: 'The standard game: the standard kit in Carver Yard, lose what you carry, come back beside a player.', set: { loadout: 'survival', camp: 'garvey', keep: false, death: 'lose', ff: true, spawn: 'with', respawn: 12, range: 72 } },
-  deathmatch: { name: 'Deathmatch', note: 'A random kit in a random settlement, a new one each time you die, friendly fire, room to spread out, and come back away from everyone.', set: { loadout: 'random', camp: 'random', keep: false, death: 'kit', ff: true, spawn: 'away', respawn: 5, range: 104 } },
-  creative: { name: 'Creative', note: 'Every weapon and endless building blocks, keep what you carry, no friendly fire.', set: { loadout: 'creative', keep: true, death: 'keep', ff: false, spawn: 'with', respawn: 5, range: 72 } },
+  survival: { name: 'Survival', note: 'The standard game: the standard kit in Carver Yard, lose what you carry, come back beside a player.', set: { loadout: 'survival', camp: 'garvey', keep: false, death: 'lose', ff: true, spawn: 'with', respawn: 12, range: 72, dots: true } },
+  deathmatch: { name: 'Deathmatch', note: 'A random kit in a random settlement, a new one each time you die, friendly fire, room to spread out, and come back away from everyone.', set: { loadout: 'random', camp: 'random', keep: false, death: 'kit', ff: true, spawn: 'away', respawn: 5, range: 104, dots: false } },
+  creative: { name: 'Creative', note: 'Every weapon and endless building blocks, keep what you carry, no friendly fire.', set: { loadout: 'creative', keep: true, death: 'keep', ff: false, spawn: 'with', respawn: 5, range: 72, dots: true } },
 };
 const presetOf = (S) => Object.keys(PRESETS).find((k) => Object.entries(PRESETS[k].set).every(([key, v]) => S[key] === v)) || 'custom';
 const LORE_OK = (c) => !!CAMP_START[c.key];   // a settlement someone can start out in
@@ -206,6 +206,7 @@ export class Coop {
           ['coop-respawn', 'Respawn time', RESPAWNS.map((s) => [s, `${s} seconds`]), S.respawn],
           ['coop-keep', 'On death', DEATHS, deathOf(S)],
           ['coop-ff', 'Friendly fire', [['on', 'On'], ['off', 'Off']], S.ff ? 'on' : 'off'],
+          ['coop-dots', 'Player markers', [['on', 'On'], ['off', 'Off']], S.dots !== false ? 'on' : 'off'],
           ['coop-range', 'Guest range', RANGES.map((q) => [q.r, `${q.name}, ${q.r} m`]), cur.r],
         ];
         for (const [id, label, opts, val] of rows) {
@@ -254,6 +255,7 @@ export class Coop {
     setting('coop-keep', (v) => { this.settings.death = v; this.settings.keep = v === 'keep'; });
     setting('coop-respawn', (v) => { this.settings.respawn = +v; });
     setting('coop-ff', (v) => { this.settings.ff = v === 'on'; });
+    setting('coop-dots', (v) => { this.settings.dots = v === 'on'; });
     const nm = document.getElementById('coop-name');
     if (nm) nm.addEventListener('change', () => {
       const v = nm.value.trim().slice(0, 20);
@@ -288,6 +290,7 @@ export class Coop {
       camp: s.camp === 'random' || camps.some((c) => c.key === s.camp && LORE_OK(c)) ? s.camp : START_CAMP,
       keep: s.keep === true,
       ff: s.ff !== false,
+      dots: s.dots !== false,
       respawn: RESPAWNS.includes(s.respawn) ? s.respawn : RESPAWN_S,
       loadout: LOADOUTS.some(([k]) => k === s.loadout) ? s.loadout : 'survival',
       death: DEATHS.some(([k]) => k === s.death) ? s.death : (s.keep === true ? 'keep' : 'lose'),
