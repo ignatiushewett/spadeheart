@@ -35,10 +35,14 @@ export class Shutters {
     return list;
   }
 
+  raidNear(s, st) { return !!(s && s.raid && s.raid.near && s.raid.near.some(([x, z]) => (x - st.cx) ** 2 + (z - st.cz) ** 2 < 42 * 42)); }
+
   // Whether this stall wants its shutter down now.
   wantDown(c, st) {
     const g = this.g, s = g.campSim.state[c.id];
     if (!s || s.status !== 'holding') return false;
+    // Raiders in the lanes nearby: most of the stalls round them come down, quickly.
+    if (this.raidNear(s, st) && h2(st.i * 11 + 7, c.id) < .8) return true;
     const r = h2(c.id * 131 + st.i, Math.floor(g.day + g.tod - .5));
     const t = g.tod, shut = .8 + r * .1, opens = .2 + h2(st.i, c.id) * .06;
     const night = t > shut || t < opens;
@@ -64,7 +68,7 @@ export class Shutters {
         const want = this.wantDown(c, st) ? 1 : 0;
         if (!st.init) { st.init = true; st.target = st.down = want; if (want) this.place(st, false); }
         else if (want !== st.target) {
-          st.waitT = (st.waitT ?? 2 + h2(st.i * 5 + 1, c.id * 3 + Math.floor(g.day)) * 28) - dt;
+          st.waitT = (st.waitT ?? (want && this.raidNear(g.campSim.state[c.id], st) ? .5 + h2(st.i * 5 + 1, c.id) * 4 : 2 + h2(st.i * 5 + 1, c.id * 3 + Math.floor(g.day)) * 28)) - dt;
           if (st.waitT <= 0) { st.target = want; st.waitT = undefined; }
         } else st.waitT = undefined;
         const before = st.down;

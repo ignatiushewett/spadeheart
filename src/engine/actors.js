@@ -192,9 +192,10 @@ const bodyDetail = (part, box) => {
   part(-4, 25, -4, 4, 29, 4, 156, () => SLOT.HAT);
   part(-3, 29, -3, 3, 30, 3, 156, () => SLOT.HAT);
   part(-3, 13, -4, 3, 20, -2, 0, () => SLOT.PACK);
-  // Long sleeves, for rows that have them (flag 2): over each forearm down to the wrist, just proud of it.
-  box(-7.14, 12.4, -1.14, -3.86, 15.9, 2.14, 159, SLOT.SHIRT);
-  box(3.86, 12.4, -1.14, 7.14, 15.9, 2.14, 159, SLOT.SHIRT);
+  // Long sleeves, for rows that have them (flag 2): over each forearm down to the wrist, just proud of it, and up past the elbow so
+  // the end of the forearm never shows bare when it bends.
+  box(-7.14, 12.4, -1.14, -3.86, 16.4, 2.14, 159, SLOT.SHIRT);
+  box(3.86, 12.4, -1.14, 7.14, 16.4, 2.14, 159, SLOT.SHIRT);
   // A faction armband on each sleeve, just proud of the arm on every side so it never z-fights.
   box(-7.2, 17, -1.2, -3.8, 19, 2.2, 2, SLOT.BAND);
   box(3.8, 17, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);

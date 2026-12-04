@@ -1910,13 +1910,17 @@ export class CampSim {
   startRaid(id, size) {
     const g = this.g, c = g.layout.camps[id], s = this.state[id];
     const dir = rand() * Math.PI * 2, side = 'NESW'[Math.floor(((dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4];
-    s.raid = { size, left: size, side, dir, t: 90 + rand() * 60, spawned: false, shots: 0, blown: false, out: false };
+    s.raid = { size, left: size, side, dir, t: 200 + rand() * 100, age: 0, pop0: s.folk + s.guards, spawned: false, shots: 0, blown: false, out: false, lost: 0, killed: 0, wrecked: 0, charges: [], chargeT: 12, newsT: 40, near: [], nearT: 0, in: false };
     this.openTally(s).raid = true;
     s.drawing = true;
     s.quiet = 0;
     const lore = LORE[c.key], who = lore.cast.find((m) => m.role === 'leader');
     this.radio(c, `Raiders at the ${sideOf(dir)} wall! Masks, the lot of them. They are not here for us, they are here for the stores.`, this.dead[who.id] ? c.name : who.name);
+    this.raidNote(c, `Raid on ${c.name}: ${size} raiders at the ${sideOf(dir)} wall.`, 'bad');
   }
+
+  // How a raid is going, on your screen, for any settlement you know: when it starts, when they are in, every so often, and how it ends.
+  raidNote(c, text, kind = '') { if (this.known(c) && !this.passing) this.g.ui.toast(text, kind, 7); }
 
   updateRaid(c, s, dt) {
     const g = this.g, R = s.raid;
@@ -1924,7 +1928,45 @@ export class CampSim {
     if (s.real) {
       if (!R.spawned) g.npcs.spawnRaid(c, s);
       const alive = g.npcs.raidCount(c.id);
-      if (R.spawned && (R.t <= 0 || alive < R.size * .4) && !R.out) {
+      // Where they are inside the wall, for the stalls to shut on and for the reports.
+      if ((R.nearT -= dt) <= 0) {
+        R.nearT = .5;
+        R.near = g.npcs.list.filter((m) => m.raidCamp === c.id && !m.dead && !m.raidOut && g.horde.campAt(m.x, m.z, -1)).map((m) => [m.x, m.z]);
+        if (!R.in && R.near.length) { R.in = true; this.raidNote(c, `Raiders are inside ${c.name.replace(/\.$/, '')}.`, 'bad'); }
+      }
+      if (R.spawned && !R.out) {
+        R.age += dt;
+        R.newsT -= dt;
+        if (R.newsT <= 0) {
+          R.newsT = 35;
+          this.raidNote(c, `${c.name}: ${alive} raiders still fighting, ${R.killed} down. ${R.lost} of ours lost${R.wrecked ? `, ${R.wrecked} building${R.wrecked > 1 ? 's' : ''} blown` : ''}.`);
+        }
+        // Charges: every so often one of them inside is sent to put one against a building.
+        if (R.blown && R.near.length && (R.chargeT -= dt) <= 0) {
+          R.chargeT = 9 + rand() * 9 - Math.min(5, R.size * .12);
+          g.npcs.raidCharge(c);
+        }
+        // Wrecked past what it can stand, and the people left get out while they can.
+        // Not in the first three minutes, whatever happens, and not while the crew is down to its last few: it takes a long fight to
+        // decide a place is lost. Then a good part of it blown, or most of its people dead, or enough of both.
+        const pop = Math.max(20, R.pop0 || 0), harm = R.wrecked / (10 + R.size * .3) + R.lost / (pop * .6);
+        if (R.age > 180 && harm >= 1 && alive >= R.size * .4 && s.status === 'holding' && !s.evac) {
+          R.out = true; R.lost0 = true;
+          g.npcs.raidRetreat(c.id);
+          this.raidNote(c, `${c.name} cannot hold: the raiders have wrecked it. The settlement is evacuating.`, 'bad');
+          this.openOp(c, s);
+          if (g.ui.clearRadio) g.ui.clearRadio(c.name);
+          this.evacuate(c, s);
+          return;
+        }
+      }
+      for (let i = R.charges.length - 1; i >= 0; i--) {
+        const q = R.charges[i];
+        q.fuse -= dt;
+        if ((q.beep = (q.beep || 0) - dt) <= 0) { q.beep = q.fuse < 1.5 ? .18 : .6; g.audio.simple('beep', q.x, q.y, q.z); }
+        if (q.fuse <= 0) { R.charges.splice(i, 1); R.wrecked++; g.explode(q.x, q.y + .6, q.z, 4.6, 16, 160, true, true); }
+      }
+      if (R.spawned && (R.t <= 0 || alive < R.size * .2) && !R.out) {
         R.out = true;
         g.npcs.raidRetreat(c.id);
         this.radio(c, 'They are pulling back! They are running!');
@@ -1943,6 +1985,7 @@ export class CampSim {
   endRaid(c, s) {
     const g = this.g, R = s.raid;
     s.raid = null;
+    if (s.real && !R.lost0) this.raidNote(c, `${c.name} drove the raiders off: ${R.killed} of them killed, ${R.lost} of ours lost${R.wrecked ? `, ${R.wrecked} building${R.wrecked > 1 ? 's' : ''} blown` : ''}.`, 'good');
     if (!s.real && s.pool <= 0) this.endSiege(c, s, true);
     // Twenty rifles going for three minutes carries for miles. Everything that heard it comes to see.
     const odds = Math.min(.6, .12 + R.shots / 2500);

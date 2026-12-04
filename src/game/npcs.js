@@ -245,6 +245,8 @@ const SERMONS_REV = [
 // Kill this many of a settlement's people inside its wall within this many seconds of play, and you are barred from it for good.
 const SPREE_KILLS = 3, SPREE_WINDOW = 300;
 const RAIDER_BREAK = ['Forget this!', "I'm out!", 'Not worth it!', 'Go, go, go!'];
+// Damage a second, on average, between a raid and the people it is fighting, whatever the gun (twice this on a hit, half the time).
+const RAID_DPS = { raider: 7, guard: 9, folk: 5 };
 const RAID_CREW = ['gunman', 'shotgun', 'rusher', 'gunman', 'scav', 'gunner', 'gunman', 'bomber', 'rusher', 'marksman', 'scav', 'shotgun'];
 const RAID_BARKS = ['Stores first! Then we go!', 'Grab what you can carry!', 'Keep them off me!', "Don't stop, don't stop!", 'Who has eyes on the stores?', 'Two minutes, then we are gone!'];
 const WANDERER_BARKS = ['We keep moving. That is the whole plan.', 'Watch the side streets.', 'Did you hear that?', 'Do not stop here. Not here.', 'How far now?', 'I had a house, you know. Up on Convent.', 'Keep your voice down.', 'Somebody back there was still alive when we left.'];
@@ -2905,7 +2907,7 @@ export class NPCs {
       const role = RAIDER_ROLES[key];
       let x = 0, z = 0, ok = false;
       for (let k = 0; k < 20 && !ok; k++) {
-        const out = 18 + rand() * 18, side = (rand() - .5) * 34;
+        const out = 16 + rand() * 30, side = (rand() - .5) * 76;
         x = Math.floor(R.bx + ox * out + (horiz ? side : 0)); z = Math.floor(R.bz + oz * out + (horiz ? 0 : side));
         ok = x > 2 && z > 2 && x < WX - 2 && z < WZ - 2 && !!w.walk[(x >> 1) + (z >> 1) * w.walkW] && !H.campAt(x, z, 4);
         // Not stood inside a wreck, a bus or a wall.
@@ -2917,8 +2919,8 @@ export class NPCs {
       m.raidCamp = c.id;
       m.raider = role;
       m.maxHp = m.hp;
-      m.flank = (rand() - .5) * 30;
-      m.grenades = 0;
+      m.flank = (rand() - .5) * 64;
+      m.grenades = role.grenades || (rand() < .2 ? 1 : 0);
       m.crew = R.size;
       m.homeX = x; m.homeZ = z;
       m.dx = 0; m.dz = 0;
@@ -2971,8 +2973,12 @@ export class NPCs {
         else if (d < close[4][0]) { close[4] = [d, h]; close.sort((a, b) => a[0] - b[0]); }
       }
       let open = null;
-      if (n.armed) for (const [d, h] of close) if (d < n.gun.range ** 2 && this.clearShot(n, h.x, h.y + 1.8, h.z)) { open = h; break; }
-      n.foe = open || (close[0] ? close[0][1] : null);
+      if (n.armed) {
+        const pick = Math.floor(rand() * 3);
+        let seen = 0;
+        for (const [d, h] of close) if (d < n.gun.range ** 2 && this.clearShot(n, h.x, h.y + 1.8, h.z)) { open = h; if (seen++ >= pick) break; }
+      }
+      n.foe = open || (close.length ? close[Math.floor(rand() * Math.min(2, close.length))][1] : null);
       n.foeOpen = !!open;
       // The camp's people come first. But stand close enough, or shoot one of them, and you are part of this as well.
       const fd = n.foe ? Math.hypot(n.foe.x - n.x, n.foe.z - n.z) : 999;
@@ -2984,7 +2990,13 @@ export class NPCs {
       if (!n.onPlayer) n.seenP = false;
     }
     let tx, tz, stop = 1;
-    const breachIn = () => { tx = R.bx - R.ox * 12; tz = R.bz - R.oz * 12; };
+    // Strung out along the wall, they make for the outside of the hole first, then go through it: straight at the inside from
+    // halfway down the wall only walks them along it.
+    const breachIn = () => {
+      const lat = R.ox === 0 ? Math.abs(n.x - R.bx) : Math.abs(n.z - R.bz);
+      if (!inside && lat > 3.5) { tx = R.bx + R.ox * 6; tz = R.bz + R.oz * 6; }
+      else { tx = R.bx - R.ox * 12; tz = R.bz - R.oz * 12; }
+    };
     if (n.raidOut) {
       if (inside) breachIn(); else { tx = R.bx + R.ox * 40; tz = R.bz + R.oz * 40; }
       if (!inside && Math.hypot(n.x - tx, n.z - tz) < 16) { n.raidCamp = undefined; n.calm = true; n.homeX = tx + R.ox * 160; n.homeZ = tz + R.oz * 160; return; }
@@ -2995,10 +3007,28 @@ export class NPCs {
       tx = P.x; tz = P.z;
       stop = n.armed ? Math.min(role.hold, 12) : 1.8;
     } else if (!inside) breachIn();
+    else if (n.charge) { tx = n.charge.x; tz = n.charge.z; stop = 1.1; }
     else if (n.foe) {
       tx = n.foe.x; tz = n.foe.z;
       stop = n.armed ? Math.min(role.hold, 15) : 1.6;
-    } else { tx = c.spots.plaza.x; tz = c.spots.plaza.z; stop = 4; }
+    } else {
+      // Spread through the whole place, homes and workshops as much as the market: of a few spots picked at random, the one furthest
+      // from where the rest of the crew are headed.
+      if (!n.raidGoal || Math.hypot(n.raidGoal.x - n.x, n.raidGoal.z - n.z) < 5) {
+        const spots = c.raidSpots || (c.raidSpots = c.pois.filter((p) => !p.bar && p.kind !== 'patrol'));
+        const goals = [];
+        for (const m of this.raiders) if (m !== n && m.raidCamp === c.id && !m.dead && m.raidGoal) goals.push(m.raidGoal);
+        let best = c.spots.plaza, bs = -1;
+        for (let k = 0; k < 6 && spots.length; k++) {
+          const p = spots[Math.floor(rand() * spots.length)];
+          let near = 1e9;
+          for (const q of goals) near = Math.min(near, (q.x - p.x) ** 2 + (q.z - p.z) ** 2);
+          if (near > bs) { bs = near; best = p; }
+        }
+        n.raidGoal = best;
+      }
+      tx = n.raidGoal.x; tz = n.raidGoal.z; stop = 3;
+    }
     const dx = tx - n.x, dz = tz - n.z, dist = Math.hypot(dx, dz);
     let moving = false;
     if (dist > stop) {
@@ -3038,6 +3068,15 @@ export class NPCs {
     }
     if (!moving) this.walkStep(n, 0, 0, dt, dp);
     n.state = n.aim > 0 ? 3 : moving ? .7 : 0;
+    if (n.charge && !n.raidOut && dist <= stop + .5) {
+      n.state = 6;
+      if ((n.charge.set += dt) >= 2.6) {
+        R.charges.push({ x: n.x, y: n.y, z: n.z, fuse: 5 + rand() * 2 });
+        n.charge = null;
+        g.ui.floatSay(n, pickOf(['Charge set! Move!', 'Clear! Clear!', 'Thirty seconds! No, five!', 'Get back from it!']), 1.8);
+      }
+      return;
+    }
     if (n.barkT <= 0 && dp < 40 && rand() < .5) { n.barkT = 10 + rand() * 16; g.ui.floatSay(n, pickOf(RAID_BARKS), 2.2); }
     if (n.cd > 0) return;
     n.cd = n.gun && n.gun.rate ? n.gun.rate * (1.4 + rand()) : .9;
@@ -3069,10 +3108,12 @@ export class NPCs {
     }
     // Armed and with a line on someone. This is mostly about keeping heads down while the others load up.
     if (n.armed && n.foe && !n.foe.dead && n.foeOpen && (n.foe.x - n.x) ** 2 + (n.foe.z - n.z) ** 2 < n.gun.range ** 2) {
+      const fd = Math.hypot(n.foe.x - n.x, n.foe.z - n.z);
+      if (n.grenades > 0 && fd > 9 && fd < 30 && (n.nadeT = (n.nadeT ?? 3 + rand() * 8) - n.cd) <= 0 && rand() < .5) { this.throwAt(n, n.foe.x, n.foe.y, n.foe.z); return; }
       this.fire(n, n.foe.x, n.foe.y + 1.8, n.foe.z, n.gun, true);
       R.shots++;
       H.noise(n.x, n.z, 26, .3);
-      if (rand() < .08) this.hurt(n.foe, n.gun.dmg * .45);
+      if (rand() < .5) this.hurt(n.foe, Math.max(.3, n.cd) * RAID_DPS.raider * (.6 + rand() * .8));
       return;
     }
     if (this.selfDefence(n, dp, false)) { if (n.armed) { R.shots++; H.noise(n.x, n.z, 26, .3); } }
@@ -4159,6 +4200,33 @@ export class NPCs {
     if (hit) P.damage(gun.dmg * (gun.fall ? Math.max(.35, 1 - dp / gun.fall) : 1) * this.raiderHits(), n.x, n.z, 'shot');
   }
 
+  // A lob at a spot: into a knot of defenders, or through a doorway.
+  throwAt(n, x, y, z) {
+    const g = this.g, P = g.player, d = Math.max(4, Math.hypot(x - n.x, z - n.z));
+    n.grenades--;
+    n.nadeT = 6 + rand() * 8;
+    n.aim = .6;
+    n.yaw = Math.atan2(x - n.x, z - n.z);
+    const T = d / 15;
+    P.projectiles.push({ kind: 'grenade', hostile: true, x: n.x + Math.sin(n.yaw) * .8, y: n.y + 2.4, z: n.z + Math.cos(n.yaw) * .8, vx: (x - n.x) / T, vy: (y + .5 - n.y - 2.4) / T + 11 * T, vz: (z - n.z) / T, t: 0, fuse: Math.max(1.6, T + .9), radius: 3.6, strength: 11, dmg: 150, sticky: false, stuck: false, beep: 0 });
+    g.audio.simple('swing', n.x, n.y, n.z);
+    if (rand() < .6) g.ui.floatSay(n, pickOf(['Fire in the hole!', 'Grenade!', 'Get some!']), 1.6);
+  }
+
+  // One of a crew inside the wall is sent to blow a building: a stall, a house, a workshop, whatever is near them.
+  raidCharge(c) {
+    const crew = this.list.filter((m) => m.raidCamp === c.id && !m.dead && !m.raidOut && !m.charge && !m.onPlayer && this.g.horde.campAt(m.x, m.z, -1));
+    if (!crew.length) return;
+    const n = crew[Math.floor(rand() * crew.length)];
+    let best = null, bd = 1e9;
+    for (const p of c.pois) {
+      if (p.bar || (p.kind !== 'shop' && p.kind !== 'sleep' && p.kind !== 'work' && p.kind !== 'browse')) continue;
+      const d = Math.hypot(p.x - n.x, p.z - n.z) * (.6 + rand() * .8);
+      if (d > 8 && d < 40 && d < bd) { bd = d; best = p; }
+    }
+    if (best) { n.charge = { x: best.x, z: best.z, set: 0 }; n.path = null; n.pathT = 0; }
+  }
+
   // A lob that lands about where you are standing now, not where you are going.
   throwGrenade(n, dp) {
     const g = this.g, P = g.player;
@@ -4601,7 +4669,8 @@ export class NPCs {
       if (foe && this.clearShot(n, foe.x, foe.y + 1.8, foe.z)) {
         if (!this.squareUp(n, foe.x, foe.z)) { n.cd = Math.min(n.cd, .1); return false; }
         this.fire(n, foe.x, foe.y + 1.8, foe.z, n.gun, true);
-        if (rand() < .35) this.hurt(foe, n.gun.dmg * (dp > 60 ? .1 : .5));
+        if (n.raidCamp !== undefined) { if (rand() < .5) this.hurt(foe, Math.max(.3, n.cd) * RAID_DPS.raider * (.6 + rand() * .8)); }
+        else if (rand() < .35) this.hurt(foe, n.gun.dmg * (dp > 60 ? .1 : .5));
         return true;
       }
     }
@@ -4616,7 +4685,7 @@ export class NPCs {
         if (!this.squareUp(n, foe.x, foe.z)) { n.cd = Math.min(n.cd, .1); return false; }
         this.fire(n, foe.x, foe.y + 1.8, foe.z, n.gun, true);
         // Most of the shots fired at a crew inside the wall come from people who bake bread for a living.
-        if (foe.raidCamp !== undefined) { if (rand() < .2) this.hurt(foe, n.gun.dmg * .3); }
+        if (foe.raidCamp !== undefined) { if (rand() < .5) this.hurt(foe, Math.max(.4, n.cd) * (n.kind === 'guard' || n.kind === 'sentry' ? RAID_DPS.guard : RAID_DPS.folk) * (.6 + rand() * .8)); }
         else if (rand() < .4) this.hurt(foe, n.gun.dmg * (dp > 60 ? .1 : .5));
         return true;
       }
@@ -5332,7 +5401,9 @@ export class NPCs {
     if (n.kind === 'wanderer' && n.fromCamp >= 0 && n.dest >= 0) this.g.director.diedOnRoad(n.fromCamp, n.dest);
     const g = this.g;
     n.dead = true;
+    if (n.camp >= 0 && n.kind !== 'raider') { const S = g.campSim.state[n.camp]; if (S && S.raid) S.raid.lost++; }
     if (n.kind === 'raider') {
+      if (n.raidCamp !== undefined && g.campSim.state[n.raidCamp].raid) g.campSim.state[n.raidCamp].raid.killed++;
       if (n.raidCamp !== undefined && g.campSim.state[n.raidCamp].rec) g.campSim.state[n.raidCamp].rec.raiders++;
       g.jobs.onRaiderKilled(n);
       const boss = n.raider && n.raider.boss, gear = RAIDER_LOOT[n.weaponName] || [null, null];
@@ -6242,7 +6313,7 @@ export class Jobs {
     this.active.push(nu);
     // The group hears about it from you.
     const N = this.g.npcs, crew = N.followers.filter((f) => !f.dead);
-    if (tell && (crew.length || g.coop)) {
+    if (tell && (crew.length || this.g.coop)) {
       N.crewType(`Taking commission work at ${c.name.replace(/\.$/, '')}. Operation ${op.name}, a spade a kill if they hold. Over.`,
         () => { if (crew.length) N.crewReply(pickOf(crew), pickOf(['Copy. We will make it count. Out.', 'Roger. Point us at them. Out.', 'Better than nothing. Out.', 'Copy that. Eyes on the wall. Out.'])); });
     }

@@ -271,6 +271,8 @@ export class UI {
     }
     click('death-respawn', () => g.respawn());
     document.querySelectorAll('#devmenu [data-dev]').forEach((b) => b.addEventListener('click', () => g.devAction(b.dataset.dev)));
+    const raidN = document.getElementById('dev-raid-size');
+    if (raidN) raidN.addEventListener('input', () => { document.getElementById('dev-raid-n').textContent = `${raidN.value} raiders`; });
     click('death-menu', () => g.quitToMenu());
     click('death-restart', () => g.restartSurvival());
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { g.resume(); }));

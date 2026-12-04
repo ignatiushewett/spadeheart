@@ -878,6 +878,16 @@ class Game {
       note(this.photoMode ? 'Screenshot mode: no HUD, no weapon, and the dead ignore you. F4 for this menu.' : 'Screenshot mode: off.');
     } else if (kind === 'fall') {
       this.skipToFall(note);
+    } else if (kind === 'raid') {
+      // A crew of the size on the slider, over the wall of the nearest settlement that is still standing, as a real raid would come.
+      const sim = this.campSim, size = +(document.getElementById('dev-raid-size') || {}).value || 12;
+      let best = null, bd = 1e9;
+      for (const c of this.layout.camps) {
+        const s = sim.state[c.id], d = Math.hypot(c.cx - P.x, c.cz - P.z);
+        if (s.status === 'holding' && !s.raid && !s.evac && d < bd) { bd = d; best = c; }
+      }
+      if (!best) note('No settlement free for a raid right now.');
+      else { sim.startRaid(best.id, size); note(`${size} raiders coming over the wall at ${best.name}.`); }
     } else if (kind === 'evac') {
       const sim = this.campSim;
       let best = null, bd = 1e9;
