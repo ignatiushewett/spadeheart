@@ -68,6 +68,9 @@ const MENU_VIEW = 704;
 const MENU_FIDELITY = { potato: { view: 192, fog: 1.4, ss: false }, low: { view: 320, fog: .9, ss: false }, medium: { view: 448, fog: .6, ss: false }, high: { view: 576, fog: .4, ss: true }, ultra: { view: MENU_VIEW, fog: .3, ss: true } };
 const MENU_VEIL_MAX = 45;   // seconds the title screen waits on black for the view to build, at most
 const MENU_SHOT = { angle: -.18, dist: 185, height: 88, turn: -.32, pitch: -.14, fov: 1.05, flight: 125, startHeight: 30, startOff: 44, startPitch: -.1 };
+// From that shot the camera drifts slowly up the coast: out over the sea past the end of the spit, then north along the shore, turning
+// a little to the left to keep the land in view. At the end it goes to black and starts again from the beginning.
+const MENU_DRIFT = { via: { x: 4905, z: 3560 }, end: { x: 4960, z: 2980 }, secs: 380, turn: -.38, fade: 2.6 };
 // The version name, shown only where the commit cannot be found (a copy of the files with no git folder and no stamp).
 export const VERSION = 'v1';
 // The commit this copy is, once it is known (see the bottom of this file). The menu shows it; co-op players compare it.
@@ -2264,8 +2267,13 @@ class Game {
     if (this.campSim) { this.campSim.alarm = null; this.campSim.alarmLevel = 0; }
     this.ui.showHUD(false);
     this.ui.open('menu', false);
-    this.tod = rand();
+    // Dawn coming up over the sea.
+    this.tod = .232 + rand() * .035;
     this.weather.randomise();
+    this.menuDrift = 0;
+    this.menuDriftFade = 0;
+    this.menuUp = false;
+    this.menuBuiltT = 0;
     // (The flight is framed on the old marina lots in the bay, where the Docks used to be.)
     const lady = this.layout.structs.find((s) => s.type === 'statue'), bat = { cx: 4120, cz: 3400 };
     const bx = bat.cx - lady.x, bz = bat.cz - lady.z, bd = Math.hypot(bx, bz);
@@ -3180,17 +3188,33 @@ class Game {
     cam.roll = Math.sin(k * Math.PI) * .012;
     this.menuFocus = Math.hypot(C.bx - cam.x, C.bz - cam.z) * (1 - look) + MENU_SHOT.dist * look;
     cam.fov = MENU_SHOT.fov;
+    // Then up the coast, once the view is up: easing away from the shot and easing to a stop at the far end (along a curve that goes
+    // through the point off the spit, so it never crosses the land), then black, and back to the start.
+    if (this.menuFlight >= 1) {
+      const D = MENU_DRIFT, veil = document.getElementById('menu-veil');
+      if (this.menuFilled && this.menuUp) this.menuDrift = Math.min(D.secs, (this.menuDrift || 0) + dt);
+      if (this.menuDrift >= D.secs) {
+        if (!this.menuDriftFade) { this.menuDriftFade = D.fade; veil.className = 'dim'; }
+        else if ((this.menuDriftFade -= dt) <= 0) { this.menuDriftFade = 0; this.menuDrift = 0; veil.className = 'out'; }
+      }
+      const s0 = (this.menuDrift || 0) / D.secs, s = s0 * s0 * (3 - 2 * s0), q = 1 - s;
+      const A = R.to, B = D.end, cx = 2 * D.via.x - (A.x + B.x) / 2, cz = 2 * D.via.z - (A.z + B.z) / 2;
+      cam.x = q * q * A.x + 2 * q * s * cx + s * s * B.x;
+      cam.z = q * q * A.z + 2 * q * s * cz + s * s * B.z;
+      cam.yaw = R.yawTo + D.turn * s;
+    }
     // What is loaded in full sits out ahead of the camera, not round it: a little of what is at its feet, and as far up the bay as the
     // distance allows, out towards the far end of Severn.
     const ahead = Math.max(0, this.world.viewRadius - 230);
     this.world.update(cam.x + Math.sin(cam.yaw) * ahead, cam.z - Math.cos(cam.yaw) * ahead);
     const W = this.world, built = W.columns && W.columns.length ? (W.scan || 0) / W.columns.length : 0;
     this.menuVeilT = (this.menuVeilT || 0) + dt;
-    // Up as soon as the ground near the shot is built (the columns go nearest first): the distance has its stand-ins now, which look
-    // like the real thing, so there is no need to wait for every block out to the edge of the view before showing any of it.
-    const nearPart = Math.min(.985, (220 / Math.max(220, this.world.viewRadius)) ** 2);
-    if (this.menuVeilT >= 0 && (built > nearPart || this.menuVeilT > MENU_VEIL_MAX)) {
+    // Up only once all of it is built, out to the edge of the view, and has had a moment to settle: nothing pops in once you can see
+    // it. (If it never quite gets there, the wait gives up in the end and shows what there is.)
+    this.menuBuiltT = built >= 1 && this.menuFilled ? (this.menuBuiltT || 0) + dt : 0;
+    if (this.menuVeilT >= 0 && (this.menuBuiltT > .6 || this.menuVeilT > MENU_VEIL_MAX)) {
       this.menuVeilT = -1e9;
+      this.menuUp = true;
       const veil = document.getElementById('menu-veil');
       if (veil.classList.contains('on')) { veil.classList.add('out'); veil.classList.remove('on'); }
     }
