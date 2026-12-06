@@ -1,6 +1,7 @@
 // Game shell: boot, state machine, main loop, saving and the glue between systems.
 import { FarTrees } from './engine/fartrees.js';
 import { FarHorde } from './engine/farhorde.js';
+import { FarGrass } from './engine/fargrass.js';
 import { Renderer, QUALITY } from './engine/renderer.js';
 import { World } from './engine/world.js';
 import { FarCity, buildCityMap } from './engine/farcity.js';
@@ -272,6 +273,7 @@ class Game {
     this.far = new FarCity(gl, this.layout);
     this.far.trees = new FarTrees(gl, this.layout, this.far.skirt);
     this.far.horde = new FarHorde(gl, this.layout);
+    this.far.grass = new FarGrass(gl, this.layout);
     const t3 = performance.now();
     console.log(`city map ${(t2 - t1) | 0} ms, far ${(t3 - t2) | 0} ms`);
     this.ui.loading('', .7, '', false, true);
@@ -2267,6 +2269,9 @@ class Game {
     if (this.campSim) { this.campSim.alarm = null; this.campSim.alarmLevel = 0; }
     this.ui.showHUD(false);
     this.ui.open('menu', false);
+    // The buttons come up after the view does, not with it.
+    clearTimeout(this.menuUiT);
+    document.getElementById('menu').classList.add('wait');
     // Dawn coming up over the sea.
     this.tod = .232 + rand() * .035;
     this.weather.randomise();
@@ -2312,6 +2317,15 @@ class Game {
     this.dogs.reset();
     this.npcs.followers.length = 0;
     this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; });
+  }
+
+  // The title's buttons, once the view is there to be seen: a moment after the black has gone, and after the first click if the screen
+  // asking for it is still up.
+  menuShowUi() {
+    clearTimeout(this.menuUiT);
+    const boot = document.getElementById('boot-veil');
+    if (boot && boot.classList.contains('on') && !boot.classList.contains('out')) { this.menuUiT = setTimeout(() => this.menuShowUi(), 200); return; }
+    this.menuUiT = setTimeout(() => document.getElementById('menu').classList.remove('wait'), 1800);
   }
 
   newGame(diff, campId = 0, kit = 'veteran') {
@@ -2967,10 +2981,11 @@ class Game {
   loop(now) {
     this.schedule();
     // Keeps its own clock, so a limit that does not divide evenly into the screen's refresh still averages out right.
-    // Paused, or on a menu, it is held to sixty whatever the setting: with V-Sync off in the desktop app nothing else holds it, and a
+    // Paused (a menu over the game), it is held to sixty whatever the setting: with V-Sync off in the desktop app nothing else holds it, and a
     // paused frame costs next to nothing, so it ran at thousands a second, flooding the card and making the menu stutter. (Loading
     // keeps its pace: it does its work a frame at a time.)
-    const idle = this.state === 'menu' || (this.state === 'play' && !!this.ui.modal && !LIVE_MODALS.has(this.ui.modal) && !this.coop);
+    // (The title screen moves now, so it is not one of them: it runs at whatever the setting says, like the game.)
+    const idle = this.state === 'play' && !!this.ui.modal && !LIVE_MODALS.has(this.ui.modal) && !this.coop;
     const cap = idle ? Math.min(this.settings.fpsCap || 60, 60) : this.settings.fpsCap;
     if (cap) {
       const gap = 1000 / cap;
@@ -3062,6 +3077,9 @@ class Game {
     r.setTimeOfDay(this.tod);
     // Where the settlement flags' poles are, so they can be waved out from them.
     if (!r.flagPoles && this.layout) r.flagPoles = new Float32Array(this.layout.camps.flatMap((c) => c.parts.filter((q) => q.t === 'flag').map((q) => [q.x0, q.z0, 0])).slice(0, 24).flat());
+    r.zNear = this.state === 'menu' ? 3 : .2;
+    // The title screen's slow drift keeps its far edges from crawling by laying each frame over the last (Renderer: HISTORY_FS).
+    r.history = this.state === 'menu';
     r.grain = this.settings.grain ?? .3;
     r.grassWave = !!this.settings.grassWave;
     r.swayK = this.settings.sway ?? 1;
@@ -3217,6 +3235,7 @@ class Game {
       this.menuUp = true;
       const veil = document.getElementById('menu-veil');
       if (veil.classList.contains('on')) { veil.classList.add('out'); veil.classList.remove('on'); }
+      this.menuShowUi();
     }
     if (!this.menuFilled && (this.world.loadMask[(Math.floor(C.bx) >> 5) + (Math.floor(C.bz) >> 5) * CW] || built > .985)) {
       this.menuFilled = true;

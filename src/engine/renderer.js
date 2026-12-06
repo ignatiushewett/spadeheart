@@ -71,6 +71,7 @@ export class Renderer {
     this.pTree = P(SH.TREE_VS, SH.TREE_FS, 'tree');
     this.pHorde = P(SH.HORDE_VS, SH.HORDE_FS, 'farhorde');
     this.pGrass = P(SH.GRASS_VS, SH.GRASS_FS, 'grass');
+    this.pFarGrass = P(SH.FAR_GRASS_VS, SH.FAR_GRASS_FS, 'farGrass');
     this.pGround = P(SH.GROUND_VS, SH.GROUND_FS, 'ground');
     this.pWater = P(SH.WATER_VS, SH.WATER_FS, 'water');
     this.pSky = P(SH.FS_VS, SH.SKY_FS, 'sky');
@@ -90,6 +91,7 @@ export class Renderer {
     this.pRays = P(SH.FS_VS, SH.RAYS_FS, 'rays');
     this.pComposite = P(SH.FS_VS, SH.COMPOSITE_FS, 'composite');
     this.pFXAA = P(SH.FS_VS, SH.FXAA_FS, 'fxaa');
+    this.pHistory = P(SH.FS_VS, SH.HISTORY_FS, 'history');
     this.pVolume = P(SH.FS_VS, SH.VOLUME_FS, 'volume');
     this.pVolBlit = P(SH.FS_VS, SH.VOLUME_BLIT_FS, 'volumeBlit');
     this.pRain = P(SH.RAIN_VS, SH.RAIN_FS, 'rain');
@@ -324,6 +326,7 @@ export class Renderer {
     const gl = this.gl, f = this.fbos;
     const kill = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); };
     [f.scene, f.cine, f.composite, f.ao, f.aoB, f.rays, f.vol, ...f.bloom].forEach(kill);
+    (f.hist || []).forEach(kill);
     gl.deleteTexture(f.depth); gl.deleteTexture(f.depthCopy);
     gl.deleteRenderbuffer(f.cineDepth);
     gl.deleteFramebuffer(f.depthCopyFBO);
@@ -464,6 +467,7 @@ export class Renderer {
 
   beginFrame(dt, cam) {
     this.time += dt;
+    this.frameDt = dt;
     // Water runs down glass and walls at its own pace: a slow crawl in a drizzle, quick in a downpour. Kept as its own clock so a change
     // in the rain changes the speed, not where every run is.
     const rn = this.rain || 0;
@@ -478,7 +482,9 @@ export class Renderer {
     this.camPos = [cam.x, cam.y, cam.z];
     const rollX = Math.cos(cam.yaw) * Math.sin(cam.roll || 0), rollZ = Math.sin(cam.yaw) * Math.sin(cam.roll || 0);
     lookAt(this.view, cam.x, cam.y, cam.z, cam.x + fx, cam.y + fy, cam.z + fz, rollX, Math.cos(cam.roll || 0), rollZ);
-    perspective(this.proj, cam.fov, asp, .2, 9000);
+    // (The title screen's camera is up in the air with nothing near it: a nearer plane further out buys the depth precision that keeps
+    // the far shore and the sea from fighting on the horizon as it moves.)
+    perspective(this.proj, cam.fov, asp, this.zNear || .2, 9000);
     multiply(this.viewProj, this.proj, this.view);
     invert(this.invViewProj, this.viewProj);
     invert(this.invProj, this.proj);
@@ -529,7 +535,7 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(p.u.uDepth, 4);
     gl.uniform2f(p.u.uResolution, this.width, this.height);
-    gl.uniform2f(p.u.uNearFar, .2, 9000);
+    gl.uniform2f(p.u.uNearFar, this.zNear || .2, 9000);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthMask(false);
@@ -775,6 +781,21 @@ export class Renderer {
         gl.uniform2f(pt.u.uWorldSize, WX, WZ);
         far.trees.draw(gl, pt);
       }
+      // The grass out there, past the strands, wherever it grows: built or not, nothing else is drawn of it that far off.
+      if (far.grass && this.grassStrands !== false && this.quality.grass !== false && !this.underwater) {
+        const pfg = this.pFarGrass.use();
+        this.frameUniforms(pfg);
+        gl.uniform1i(pfg.u.uLoadMask, 2);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.texPalette);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(pfg.u.uPalette, 1);
+        gl.uniform2f(pfg.u.uWorldSize, WX, WZ);
+        gl.uniform3f(pfg.u.uCamForward, this.camForward[0], this.camForward[1], this.camForward[2]);
+        gl.uniform1f(pfg.u.uGrassT, this.grassT || 0);
+        gl.uniform1f(pfg.u.uSway, sway);
+        far.grass.draw(gl, pfg);
+      }
       // And the dead out there, past the real ones.
       if (far.horde && far.horde.count && far.horde.show) {
         const ph = this.pHorde.use();
@@ -875,8 +896,47 @@ export class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
+    this.settleHistory();
     if (drawTransparentExtras) drawTransparentExtras(gl);
     gl.bindVertexArray(null);
+  }
+
+  // On the title screen, the solid scene laid over the frames before it (HISTORY_FS) and put back, before the rain and the sprites go on
+  // over it: those are drawn fresh every frame, never smeared. Off everywhere else, and the history let go of, so coming back to it never
+  // starts from a stale picture.
+  settleHistory() {
+    const gl = this.gl, f = this.fbos, w = this.width, h = this.height;
+    const kill = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); };
+    if (!this.history) { if (f.hist) { f.hist.forEach(kill); f.hist = null; } return; }
+    if (!f.hist) { const HF = this.hdr ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]; f.hist = [this.makeTarget(w, h, ...HF, 'linear'), this.makeTarget(w, h, ...HF, 'linear')]; f.histOk = false; }
+    const [prev, next] = f.hist;
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.depthMask(false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, next.fbo);
+    gl.viewport(0, 0, w, h);
+    const p = this.pHistory.use();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f.scene.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prev.tex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(p.u.uTex, 0);
+    gl.uniform1i(p.u.uHist, 1);
+    gl.uniform2f(p.u.uTexel, 1 / w, 1 / h);
+    // As much of the new frame in each time as makes the same blend over the same time whatever the frame rate.
+    gl.uniform1f(p.u.uK, f.histOk ? 1 - Math.exp(-Math.max(this.frameDt || .016, .001) / .05) : 1);
+    gl.bindVertexArray(this.emptyVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    f.hist = [next, prev];
+    f.histOk = true;
+    // Back into the scene, colour only: its depth stays for what is drawn next.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, next.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.scene.fbo);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.scene.fbo);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
   }
 
   // Blood on the ground round the camera: how much (r) and the height of the surface it is on (g), a block to a texel.
@@ -1042,7 +1102,7 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(p.u.uDepth, 4);
     gl.uniform2f(p.u.uResolution, this.width, this.height);
-    gl.uniform2f(p.u.uNearFar, .2, 9000);
+    gl.uniform2f(p.u.uNearFar, this.zNear || .2, 9000);
   }
 
   post(viewModelDraw, fx) {
@@ -1069,7 +1129,7 @@ export class Renderer {
       const pb = this.pBlurAO.use();
       gl.uniform1i(pb.u.uTex, 1);
       gl.uniform1i(pb.u.uDepth, 0);
-      gl.uniform2f(pb.u.uNearFar, .2, 9000);
+      gl.uniform2f(pb.u.uNearFar, this.zNear || .2, 9000);
       target(f.ao);
       bind(1, f.aoB.tex);
       gl.uniform2f(pb.u.uDir, 2 / w, 0);
@@ -1094,7 +1154,7 @@ export class Renderer {
       gl.uniform1f(p.u.uFocus, this.focus);
       gl.uniform1f(p.u.uAperture, q.dof ? this.aperture : 0);
       gl.uniform2f(p.u.uTexel, 1 / w, 1 / h);
-      gl.uniform2f(p.u.uNearFar, .2, 9000);
+      gl.uniform2f(p.u.uNearFar, this.zNear || .2, 9000);
       fs();
     }
 
@@ -1117,7 +1177,7 @@ export class Renderer {
       bind(1, f.depth);
       gl.uniform1i(pb.u.uTex, 0);
       gl.uniform1i(pb.u.uDepth, 1);
-      gl.uniform2f(pb.u.uNearFar, .2, 9000);
+      gl.uniform2f(pb.u.uNearFar, this.zNear || .2, 9000);
       gl.uniform2f(pb.u.uTexel, 1 / f.vol.w, 1 / f.vol.h);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1139,12 +1199,14 @@ export class Renderer {
       gl.bindVertexArray(this.emptyVAO);
     }
 
+    const sceneTex = f.cine.tex;
+
     // Bloom pyramid
     const chain = f.bloom;
     {
       target(chain[0]);
       const p = this.pBright.use();
-      bind(0, f.cine.tex);
+      bind(0, sceneTex);
       gl.uniform1i(p.u.uTex, 0);
       gl.uniform1f(p.u.uThreshold, 1.0);
       fs();
@@ -1190,7 +1252,7 @@ export class Renderer {
     if (q.rays && sunVis > .002) {
       const p = this.pRays.use();
       bind(0, f.depth);
-      bind(1, f.cine.tex);
+      bind(1, sceneTex);
       gl.uniform1i(p.u.uDepth, 0);
       gl.uniform1i(p.u.uScene, 1);
       gl.uniform2f(p.u.uSunUV, su, sv);
@@ -1213,7 +1275,7 @@ export class Renderer {
     target(f.composite);
     {
       const p = this.pComposite.use();
-      bind(0, f.cine.tex);
+      bind(0, sceneTex);
       bind(1, chain[0].tex);
       bind(2, q.ssao ? f.aoB.tex : f.ao.tex);
       bind(3, f.rays.tex);

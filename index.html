@@ -33,12 +33,17 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .mono { font-family: var(--mono); }
 
 /* Main menu */
-#menu { flex-direction: column; justify-content: flex-end; align-items: flex-end; padding: 0 6vw 8vh 0; box-sizing: border-box; background: radial-gradient(ellipse 40vw 55vh at 100% 100%, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 100%); }
+#menu { flex-direction: column; justify-content: center; align-items: center; }
+/* A little more shade behind the name than the rest, so it holds up over a bright sky. */
+#menu .menu-title { position: relative; }
+#menu .menu-title::before { content: ''; position: absolute; inset: -30px -64px; z-index: -1; background: radial-gradient(closest-side, rgba(0,0,0,.32), rgba(0,0,0,0)); pointer-events: none; }
 .menu-title { display: flex; align-items: center; justify-content: center; width: 224px; gap: 13px; margin: 0 0 22px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.85)) drop-shadow(0 0 22px rgba(0,0,0,.65)); }
 .menu-title svg { width: 45px; height: 42px; flex: none; }
 .menu-title h1 { font-family: var(--title); white-space: nowrap; flex: none; margin: 0; color: var(--ink); font-size: 38px; font-weight: 700; line-height: 1; letter-spacing: .035em; }
 /* The first A is a spade, cut to the same height and weight as the letters round it. */
 .menu-title h1 .logo-a svg { height: .7em; width: auto; margin: 0 .03em; vertical-align: baseline; display: inline-block; }
+#menu { transition: opacity 1.4s ease; }
+#menu.wait { opacity: 0; pointer-events: none; transition: none; }
 #menu .menu-list { gap: 6px; width: 224px; }
 #menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: rgba(14,14,13,.62); border: 1px solid rgba(233,228,216,.16); backdrop-filter: blur(6px); transition: color .12s, background .12s, border-color .12s; }
 #menu .menu-list button:hover, #menu .menu-list button:focus-visible { color: var(--amber); background: rgba(42,17,15,.78); border-color: var(--amber); transform: none; outline: none; }

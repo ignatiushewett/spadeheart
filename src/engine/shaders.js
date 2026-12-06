@@ -1129,6 +1129,92 @@ void main(){
   outCol=vec4(applyFog(c,vWorld),1.);
 }`;
 
+// Grass in the distance (FarGrass): tufts of three spikes, turned to face you, laid out on a grid round you from where the strands
+// thin out to where the haze takes them. They come in and go out a few pixels at a time, never all at once, and none of them is
+// thinner than a pixel or two.
+export const FAR_GRASS_VS = COMMON + FRAME_UNIFORMS + /* glsl */`
+uniform sampler2D uFarGrassH;     // the ground's height, built (r, g) and as the far scenery has it (b, a)
+uniform sampler2D uFarGrassKind;  // which grass: 1 and 2 green, 3 dry
+uniform sampler2D uLoadMask;
+uniform sampler2D uPalette;
+uniform vec2 uWorldSize;
+uniform vec3 uCamForward;
+uniform float uGrassT;
+uniform float uSway;
+uniform float uStreetY;
+uniform int uSide;
+uniform float uSpace;
+uniform vec4 uBand;
+out vec3 vWorld;
+out float vUp;
+flat out vec3 vCol;
+flat out float vFade;
+vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+void main(){
+  int id=gl_InstanceID;
+  gl_Position=vec4(2.,2.,2.,1.);
+  vWorld=vec3(0.); vUp=0.; vCol=vec3(0.); vFade=0.;
+  vec2 cell=floor(uCam.xz/uSpace)-float(uSide/2)+vec2(float(id%uSide),float(id/uSide));
+  vec2 h=hash22(cell+3.7), h2=hash22(cell+29.1), h3=hash22(cell+57.3);
+  vec2 p=(cell+h)*uSpace;
+  vec2 d=p-uCam.xz;
+  float dist=length(d);
+  if(dist<uBand.x||dist>uBand.w) return;
+  // Out of sight to the side or behind: nothing to work out.
+  vec2 fwd=uCamForward.xz;
+  if(length(fwd)>.3&&dot(d/dist,normalize(fwd))<.35) return;
+  if(any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,uWorldSize))) return;
+  vec2 uv=p/uWorldSize;
+  int kind=int(textureLod(uFarGrassKind,uv,0.).r*255.+.5);
+  if(kind==0) return;
+  // In patches: thick in some places, bare in others.
+  float clump=hash22(floor(p/9.)+1.3).x;
+  if(h2.x>.3+clump*.65) return;
+  // How many are in at this distance: a tuft comes in when the share reaches its own number, a few pixels of it at a time.
+  float share=smoothstep(uBand.x,uBand.y,dist)*(1.-smoothstep(uBand.z,uBand.w,dist));
+  if(h3.x>=share) return;
+  vFade=clamp((share-h3.x)/.2,0.,1.);
+  vec4 t=textureLod(uFarGrassH,uv,0.);
+  bool built=textureLod(uLoadMask,uv,0.).r>.5;
+  vec2 e=built?t.rg:t.ba;
+  float ground=uStreetY+e.x*255.+e.y-16.+(built?.02:-.06);
+  // Three spikes, the middle one the tallest, overlapping at the root; bigger further off, where one stands for a few.
+  int s=gl_VertexID/3, c=gl_VertexID%3;
+  float grow=mix(1.,2.2,smoothstep(uBand.x,uBand.w,dist));
+  float W=(1.5+.9*h.y)*grow, H=(.75+.6*h2.y)*(.75+.5*clump)*grow;
+  float x0=-.5+float(s)*.3333-.07, x1=x0+.4666;
+  float tip=s==1?1.:.62+.3*hash22(cell+float(s)*9.1).x;
+  vec2 q=c==0?vec2(x0,0.):c==1?vec2(x1,0.):vec2((x0+x1)*.5+(float(s)-1.)*.12,tip);
+  vec3 right=vec3(-d.y,0.,d.x)/dist;
+  // The wind, as the strands near you have it.
+  float wind=((sin(uGrassT*2.7-(p.x+p.y)*.31+h.y*1.6)*.5+.5)*.16)*uSway;
+  vec2 lean=normalize(vec2(1.,.4))*wind*H;
+  vec3 wp=vec3(p.x,ground,p.y)+right*q.x*W+vec3(lean.x*q.y,q.y*H,lean.y*q.y);
+  vWorld=wp; vUp=q.y;
+  int top=kind==1?${M.GRASS}:kind==2?${M.GRASS2}:${M.GRASS_DRY};
+  vCol=pow(texelFetch(uPalette,ivec2(top,0),0).rgb,vec3(2.2))*(.8+.3*h3.y);
+  gl_Position=uViewProj*vec4(wp,1.);
+}`;
+
+export const FAR_GRASS_FS = COMMON + FRAME_UNIFORMS + LIGHTING + /* glsl */`
+in vec3 vWorld;
+in float vUp;
+flat in vec3 vCol;
+flat in float vFade;
+layout(location=0) out vec4 outCol;
+void main(){
+  if(vFade<1.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>vFade) discard;
+  float dist=length(vWorld-uCam);
+  // Dark down at the roots, catching the light at the tips: a tuft reads against the ground by that, not by its outline.
+  vec3 albedo=vCol*mix(.38,1.2,vUp*vUp);
+  float wet=uWet;
+  albedo*=mix(1.,.8,wet);
+  vec3 nn=normalize(vec3(0.,1.,0.)+normalize(uCam-vWorld)*.35);
+  vec3 c=shade(albedo,vWorld,nn,1.,mix(.65,1.,vUp),dist);
+  if(wet>0.) c+=(mix(uHorizon,uSkyCol,.5)*.8)*.6*wet*.5*mix(.65,1.,vUp);
+  outCol=vec4(applyFog(c,vWorld),1.);
+}`;
+
 export const GROUND_VS = COMMON + FRAME_UNIFORMS + /* glsl */`
 layout(location=0) in vec2 aPos;
 uniform float uY;
@@ -2601,6 +2687,30 @@ void main(){
   float edge=abs(dot(normalize(vN),v));
   float k=pow(edge,2.2)*pow(max(1.-vT,0.),1.7)*soft*clamp((vViewZ-1.)/5.,0.,1.);
   outCol=vec4(uBeamCol*k,0.);
+}`;
+
+// The title screen's drift: each frame laid over the ones before it, so the edges of things far off stop crawling as the camera moves
+// across them by less than a pixel a frame. What came before is held to the range of the pixels round this one now, so anything that
+// has moved on (a lamp going out) leaves no ghost behind. Only the solid scene goes through it: the rain is drawn over it afterwards.
+export const HISTORY_FS = COMMON + /* glsl */`
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform sampler2D uHist;
+uniform vec2 uTexel;
+uniform float uK;
+out vec4 outCol;
+void main(){
+  vec4 c4=texture(uTex,vUV);
+  vec3 c=c4.rgb, lo=c, hi=c;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    if(x==0&&y==0) continue;
+    vec3 n=texture(uTex,vUV+uTexel*vec2(x,y)).rgb;
+    lo=min(lo,n); hi=max(hi,n);
+  }
+  vec3 h=clamp(texture(uHist,vUV).rgb,lo,hi);
+  vec3 o=mix(h,c,uK);
+  if(any(isnan(o))||any(isinf(o))) o=c;
+  outCol=vec4(o,c4.a);
 }`;
 
 export const BRIGHT_FS = COMMON + /* glsl */`
