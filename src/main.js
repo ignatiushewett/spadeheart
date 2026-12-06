@@ -2324,6 +2324,7 @@ class Game {
     this.clearLoadedWorld();
     this.jobs.active = [];
     this.jobs.offerDay = {};
+    this.jobs.convoy = null; this.jobs.courierDay = -1;
     this.campSim.reset();
     this.director.reset();
     this.horde.campStatusChanged(false);
@@ -2856,6 +2857,7 @@ class Game {
     this.horde.bankAll();
     this.jobs.active = [];
     this.jobs.offerDay = {};
+    this.jobs.convoy = null; this.jobs.courierDay = -1;
     this.npcs.list.length = 0;
     this.dogs.reset();
     this.npcs.followers.length = 0;

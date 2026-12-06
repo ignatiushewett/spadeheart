@@ -36,6 +36,7 @@ const SENTRY_PACE = 1.6;      // blocks a second: a slow, watchful walk
 const SENTRY_PAUSE = 6;       // seconds stood at each end of the beat, give or take
 const SPECIFIC = new Set([...Object.values(CAMP_TALK).flat(), ...Object.values(LORE).flatMap((l) => (l.barks ? Object.values(l.barks).flat() : []))]);
 import { makePersona } from './dialogue.js';
+import { jobText } from './jobtext.js';
 
 const rand = Math.random;
 // What people in a camp say when it is going wrong.
@@ -3527,7 +3528,7 @@ export class NPCs {
         this.raiders.push(n);
       } else if (n.kind === 'roamer' || n.kind === 'wanderer') {
         if (dp > 340) {
-          if (n.kind === 'wanderer' && n.fromCamp >= 0 && g.campSim.state[n.fromCamp].status === 'holding') g.campSim.state[n.fromCamp].outOfSight = (g.campSim.state[n.fromCamp].outOfSight || 0) + 1;
+          if (n.kind === 'wanderer' && !n.courier && n.fromCamp >= 0 && g.campSim.state[n.fromCamp].status === 'holding') g.campSim.state[n.fromCamp].outOfSight = (g.campSim.state[n.fromCamp].outOfSight || 0) + 1;
           this.list.splice(i, 1);
           continue;
         }
@@ -4028,6 +4029,14 @@ export class NPCs {
       const m = new NPC('raider', x, w.terrainTop(Math.floor(x), Math.floor(z)), z, { weapon: pickOf(role.weapons), variant: wardrobeRow(['raider']), hp: role.hp * tough * (.9 + rand() * .2), name: pickOf(RAIDER_NAMES), title: 'Raider biker' });
       m.gang = gang; m.bounty = 0; m.homeX = x; m.homeZ = z; m.raider = role; m.maxHp = m.hp; m.flank = rand() * 6.283;
       m.grenades = 0; m.hunting = false; m.crew = 3; m.den = null; m.dx = 0; m.dz = 1;
+      this.list.push(m);
+      return m;
+    }
+    if (kind === 'courier') {
+      // A settlement's own rider, in its own colours, armed for the road.
+      const c = g.layout.camps[gang];
+      const m = new NPC('wanderer', x, w.terrainTop(Math.floor(x), Math.floor(z)), z, { weapon: pickOf(['smg', 'shotgun', 'rifle', 'pistol']), kid: false, variant: wardrobeRow(c ? c.wardrobe : ['medium']), hp: 320, name: randomName(), title: `${c ? c.name : ''} courier` });
+      m.dest = -1; m.squad = { members: [m] }; m.flank = rand() * 6.283; m.fromCamp = gang; m.courier = true;
       this.list.push(m);
       return m;
     }
@@ -5378,6 +5387,9 @@ export class NPCs {
   // People out on the streets know how to keep a bite from landing properly. And a crew you haven't met yet is still
   // there when you arrive: the dead can wear them down, but they don't get to finish them before you get there.
   bitten(n) {
+    // Nothing on foot gets a bite into someone going past on a bike; stopped, a courier is still up on it and kicking.
+    if (n.onBike && Math.abs(n.onBike.v) > 3) return;
+    if (n.courier) { this.hurt(n, 3); return; }
     if (n.raider) {
       if (!n.aggro && n.hp < n.maxHp * .5) return;
       this.hurt(n, 1.5);
@@ -6076,14 +6088,21 @@ export class NPCs {
   rumor() { return pickOf(RUMORS); }
 }
 
-// --- Jobs --------------------------------------------------------------------------------------
-const JOB_TITLES = {
-  kill: ['Thin the crowd', 'Street sweeping', 'Clear a route', 'Pest control'],
-  bounty: ['Bounty', 'Wanted', 'Dead or alive', 'Road agents'],
-  fetch: ['Bring back the cache', 'Dead drop recovery', 'Courier run', 'Medical run'],
-  hold: ['Hold the relay', 'Light the beacon', 'Radio mast repair'],
-};
+// What a courier run carries, and why it cannot go any other way.
+const COURIER_CARGO = [
+  { what: 'a case of antibiotics', why: '{to} has a fever going through the bunks and nothing to treat it with. We have a little to spare, if it gets there this week.' },
+  { what: 'seed potatoes and the trade ledger', why: 'The planting at {to} failed. We owe them for the winter, and this squares it.' },
+  { what: 'a radio valve and a soldering kit', why: 'The set at {to} has been dead for days. Without it, nobody hears them if something comes.' },
+  { what: 'letters', why: 'A bag of letters, both ways. Half the people here have someone at {to}, and the radio is no place to say most of it.' },
+  { what: 'rifle rounds', why: '{to} asked for ammunition after their last bad night, and they will pay for it in fuel. A loud load to carry, so it goes quickly.' },
+  { what: 'a surgeon’s kit', why: '{to} has someone who can use it and nothing to use. We have the kit and nobody who can.' },
+  { what: 'a sealed packet for their council', why: 'Something {from} wants {to} to read before anyone else does. Nobody here will say what.' },
+  { what: 'insulin, packed in ice', why: 'It has to reach {to} before the ice goes. That is the whole job.' },
+];
+const sideWord = (k) => ({ N: 'north', E: 'east', S: 'south', W: 'west' })[k] || 'main';
+const COURIER_RIDE = ['Keep up. We do not stop for stragglers.', 'Stay in the line. If we stop, you stop.', 'Lights on if it gets dark. We go when I say.', 'Road is clear as far as we know. That is not very far.'];
 
+// --- Jobs --------------------------------------------------------------------------------------
 export class Jobs {
   constructor(game) {
     this.g = game;
@@ -6100,7 +6119,15 @@ export class Jobs {
       // The day's run of each kind of work, and then a second, harder run of the same: further out, more to do, better paid. For
       // whoever wants the hard end of the board before the board would have got round to offering it.
       const types = ['kill', 'fetch', 'hold', 'bounty'];
-      this.offers[campId] = [...types.map((t) => this.make(c, t)), ...types.map((t) => this.make(c, t, .3))];
+      // No two on the same board under the same name.
+      const list = [], seen = new Set();
+      for (const harder of [0, .3]) for (const t of types) {
+        let job = this.make(c, t, harder);
+        for (let k = 0; k < 6 && seen.has(job.title); k++) job = this.make(c, t, harder);
+        seen.add(job.title);
+        list.push(job);
+      }
+      this.offers[campId] = list;
     }
     return this.offers[campId];
   }
@@ -6131,22 +6158,31 @@ export class Jobs {
     const dist = Math.max(c.x0 - x, x - c.x1, c.z0 - z, z - c.z1);
     const place = L.describe(x, z);
     const where = place.cross ? `${place.cross}, ${place.district}` : place.district;
-    const title = JOB_TITLES[type][Math.floor(rand() * JOB_TITLES[type].length)];
+    // Who put it on the board, and the words for it: named for the street or the thing, and a reason of its own.
+    const cast = (LORE[c.key] ? LORE[c.key].cast : []).filter((m) => m.role !== 'leader');
+    const poster = cast.length ? pickOf(cast) : null;
+    const area = place.district.split(' · ')[0], street = place.cross ? place.cross.split(' & ')[0] : '';
+    const dir = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][Math.round(Math.atan2(z - c.cz, x - c.cx) / (Math.PI / 4) + 8) % 8];
+    const words = (extra) => jobText({ r: rand, type, street, area, place: place.cross || area, dir, camp: c.name.replace(/\.$/, ''), poster: poster ? (poster.name.split(' ').find((w) => !/\.$/.test(w)) || poster.name) : 'the clerk', ...extra });
     // Pay is for the work: so much for every block of the way out (and back), and so much for what has to be done there. A job round the
     // corner pays about what a shift on the wall does; a long way out into the city, with a lot to do, pays several times that.
     const base = 25 + dist * .42;
     let job;
     if (type === 'kill') {
       const n = Math.round(10 + p * 45 + rand() * (8 + p * 12));
-      job = { type, title, need: n, got: 0, reward: Math.round(base + n * 2), desc: `Kill ${n} infected around ${where}. We need that block quiet.`, where };
+      const t = words({ n });
+      job = { type, title: t.title, need: n, got: 0, reward: Math.round(base + n * 2), desc: t.desc, where };
     } else if (type === 'fetch') {
-      job = { type, title, reward: Math.round(base * 1.3 + 15), desc: `A cache was left at ${where} when the last team got swarmed. Get it. It is marked on your map.`, where };
+      const t = words({});
+      job = { type, title: t.title, cache: t.cache, reward: Math.round(base * 1.3 + 15), desc: t.desc, where };
     } else if (type === 'bounty') {
       const gang = Math.max(2, Math.min(11, Math.round(2.5 + p * 6.5 + (rand() - .3) * 2.2)));
       const boss = pickOf(RAIDER_NAMES);
-      job = { type, title: `${title}: ${boss}`, gang, left: gang, spawned: false, reward: Math.round(base * 1.1 + gang * 38), desc: `${boss} and ${gang - 1 > 1 ? `${gang - 1} others have` : gang > 1 ? 'one other has' : 'nobody else has'} been robbing our people around ${where}. Put a stop to it.`, where };
+      const t = words({ boss, gang });
+      job = { type, title: t.title, boss, gang, left: gang, spawned: false, reward: Math.round(base * 1.1 + gang * 38), desc: t.desc, where };
     } else {
-      job = { type, title, time: 40, held: 0, reward: Math.round(base * 1.35 + 20), desc: `Run a relay at ${where} and keep within range for 40 seconds. The transmitter is loud, so expect company.`, where };
+      const t = words({ time: 40 });
+      job = { type, title: t.title, time: 40, held: 0, reward: Math.round(base * 1.35 + 20), desc: t.desc, where };
     }
     // The far end of the board (its harder run of offers) is not one-person work: the camp will not send you out there alone.
     job.crewNeed = !harder ? 0 : p >= HARD_CREW[1] ? 2 : p >= HARD_CREW[0] ? 1 : 0;
@@ -6156,6 +6192,9 @@ export class Jobs {
     job.y = STREET_Y;
     job.campId = c.id;
     job.status = 'offer';
+    if (poster) job.poster = `${poster.name}, ${poster.title}`;
+    job.hard = harder > 0;
+    job.dir = dir;
     job.bonus = green
       ? pickOf(['ammo_pistol', 'bandage', 'medkit', 'jacket', 'ammo_shell', 'pistol', 'shotgun', 'backpack'])
       : rand() < .35 ? ['medkit', 'grenade', 'antibiotic', 'dynamite', 'ammo_rifle'][Math.floor(rand() * 5)] : null;
@@ -6875,10 +6914,221 @@ export class Jobs {
     this.refreshCrowds();
   }
 
+  // --- Courier runs -----------------------------------------------------------------------------
+  // Now and then a settlement sends something to another by bike: a few of its riders in a line, and a seat in it for anyone who
+  // has a bike of their own. It is posted in the morning, it leaves at its hour from the gate facing the way it goes, and it does
+  // not wait. Ride with them the whole way and you are paid when you get there.
+  courierRuns() {
+    const g = this.g, L = g.layout, sim = g.campSim, day = Math.floor(g.day);
+    if (this.courierDay === day) return this.couriers || {};
+    this.courierDay = day;
+    const out = this.couriers = {};
+    for (const c of L.camps) {
+      if (sim.state[c.id].status !== 'holding' || rand() > .34 || this.active.some((j) => j.type === 'courier' && j.fromId === c.id)) continue;
+      const others = L.camps.filter((o) => o.id !== c.id && sim.state[o.id].status === 'holding').sort((a, b) => Math.hypot(a.cx - c.cx, a.cz - c.cz) - Math.hypot(b.cx - c.cx, b.cz - c.cz));
+      if (!others.length) continue;
+      const to = others[Math.floor(rand() * Math.min(3, others.length))];
+      const ux = to.cx - c.cx, uz = to.cz - c.cz, ul = Math.hypot(ux, uz) || 1;
+      const gateOf = (k, sx, sz) => k.gates.reduce((a, q) => { const ox = q.side === 'W' ? -1 : q.side === 'E' ? 1 : 0, oz = q.side === 'N' ? -1 : q.side === 'S' ? 1 : 0, d = ox * sx + oz * sz; return !a || d > a.d ? { q, d, ox, oz } : a; }, null);
+      const go = gateOf(c, ux / ul, uz / ul), come = gateOf(to, -ux / ul, -uz / ul);
+      if (!go || !come) continue;
+      const cargo = pickOf(COURIER_CARGO), dist = Math.round(ul);
+      const nm = (k) => k.name;
+      out[c.id] = {
+        id: this.nextId++, from: c.id, to: to.id, leave: day + .3 + rand() * .42, riders: 3 + Math.floor(rand() * 3),
+        pay: Math.round(90 + dist * .32), dist, side: go.q.side, what: cargo.what,
+        why: cargo.why.replace(/\{to\}/g, nm(to)).replace(/\{from\}/g, nm(c)),
+        start: [go.q.cx + go.ox * 16, go.q.cz + go.oz * 16, Math.atan2(go.ox, -go.oz)],
+        goal: [come.q.cx + come.ox * 18, come.q.cz + come.oz * 18],
+      };
+      if (sim.known(c)) sim.radio(c, `Courier run to ${nm(to)} today, leaving ${g.ui.clockText(out[c.id].leave)} from the ${sideWord(go.q.side)} gate. There is a seat in the line for anyone with their own bike. See the Town Hall.`);
+    }
+    return out;
+  }
+
+  courierFor(campId) { return this.courierRuns()[campId] || null; }
+
+  // The way by road to the far gate, worked out once when the line leaves: every road cell (four blocks a side) counts its steps to
+  // the road nearest the gate. A rider follows the count down; off the road, or nearly there, they make straight for the gate.
+  courierRoute(goal, blocked = new Set()) {
+    const L = this.g.layout, W = this.g.world, S = 4, NX = Math.ceil(WX / S), NZ = Math.ceil(WZ / S), dist = new Int32Array(NX * NZ).fill(-1), q = new Int32Array(NX * NZ);
+    // Road, and clear: nothing standing on it (a barricade, a wreck, a wall across it) anywhere in the cell.
+    const clear = (x, z) => { const y = Math.floor(W.terrainTop(x, z)); return !W.solid(x, y, z) && !W.solid(x, y + 1, z); };
+    const road = (cx, cz) => {
+      const x = cx * S, z = cz * S;
+      return x + 3 < WX && z + 3 < WZ && !blocked.has(cx + cz * NX) && L.ground[(z + 2) * WX + x + 2] === G.ROAD && clear(x + 1, z + 1) && clear(x + 3, z + 1) && clear(x + 1, z + 3) && clear(x + 3, z + 3);
+    };
+    const gx = Math.floor(goal[0] / S), gz = Math.floor(goal[1] / S);
+    let tail = 0;
+    for (let r = 6; r <= 60 && !tail; r += 6) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      const cx = gx + dx, cz = gz + dz, k = cx + cz * NX;
+      if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ || dx * dx + dz * dz > r * r || dist[k] >= 0 || !road(cx, cz)) continue;
+      dist[k] = 0; q[tail++] = k;
+    }
+    for (let head = 0; head < tail; head++) {
+      const k = q[head], cx = k % NX, cz = (k - cx) / NX, d = dist[k] + 1;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, nz = cz + dz, n = nx + nz * NX;
+        if ((dx || dz) && nx >= 0 && nz >= 0 && nx < NX && nz < NZ && dist[n] < 0 && road(nx, nz)) { dist[n] = d; q[tail++] = n; }
+      }
+    }
+    return { S, NX, NZ, dist, blocked, goal };
+  }
+
+  // The lead rider is stuck at (x, z): the road there does not go through, whatever it looked like. Round it, and the count again.
+  // But if going round would be a long way round, it was most likely something in the way for a moment (the dead, another bike): the
+  // road stays as it was.
+  courierBlocked(b) {
+    const cv = this.convoy, r = cv && cv.route;
+    if (!r) return;
+    const x = b.x + Math.sin(b.yaw) * 5, z = b.z - Math.cos(b.yaw) * 5, cx = Math.floor(x / r.S), cz = Math.floor(z / r.S);
+    // (Measured from just behind the rider, on their side of what is in the way: past it, the count is short either way.)
+    const near = (q) => { let best = -1; const bx = Math.floor((b.x - Math.sin(b.yaw) * 8) / q.S), bz = Math.floor((b.z + Math.cos(b.yaw) * 8) / q.S); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const d = q.dist[bx + dx + (bz + dz) * q.NX]; if (d >= 0 && (best < 0 || d < best)) best = d; } return best; };
+    const blocked = new Set(r.blocked);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) blocked.add(cx + dx + (cz + dz) * r.NX);
+    const next = this.courierRoute(r.goal, blocked), was = near(r), now = near(next);
+    if (was >= 0 && now >= 0 && now <= was * 1.25 + 40) cv.route = next;
+  }
+
+  // Which way the road goes from here toward the far gate: toward the lowest count within a few cells, or null if there is no road here.
+  courierFlow(x, z) {
+    const r = this.convoy && this.convoy.route;
+    if (!r) return null;
+    const { S, NX, NZ, dist } = r, cx = Math.floor(x / S), cz = Math.floor(z / S);
+    let best = -1, bx = 0, bz = 0;
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+      const nx = cx + dx, nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= NX || nz >= NZ) continue;
+      const d = dist[nx + nz * NX];
+      if (d >= 0 && (best < 0 || d < best || (d === best && dx * dx + dz * dz < (bx - cx) ** 2 + (bz - cz) ** 2))) { best = d; bx = nx; bz = nz; }
+    }
+    if (best <= 0) return null;
+    const vx = bx * S + 2 - x, vz = bz * S + 2 - z, l = Math.hypot(vx, vz);
+    return l > .5 ? [vx / l, vz / l] : null;
+  }
+
+  hasBike() { const B = this.g.bikes; return !!(B.ride || B.list.some((b) => b.owned && !b.broken && !b.npc)); }
+
+  signCourier(c, run) {
+    if (!run || run.taken || !this.hasBike()) return false;
+    const g = this.g, to = g.layout.camps[run.to], nm = (k) => k.name;
+    run.taken = true;
+    const job = {
+      id: run.id, type: 'courier', campId: c.id, fromId: c.id, toId: run.to, title: `Courier run to ${nm(to)}`,
+      desc: `Ride with ${nm(c)}'s couriers to ${nm(to)}, carrying ${run.what}. They leave ${g.ui.clockText(run.leave)} from the ${sideWord(run.side)} gate, and they do not wait. Bring your own bike, and stay with them.`,
+      reward: run.pay, status: 'active', leave: run.leave, riders: run.riders, start: run.start, goal: run.goal,
+      x: run.start[0], z: run.start[1], y: STREET_Y,
+    };
+    this.active.push(job);
+    this.took(job);
+    g.ui.toast(`Courier run signed: ${nm(c)} to ${nm(to)}`);
+    return job;
+  }
+
+  courierFail(j, why) {
+    const g = this.g;
+    if (this.convoy && this.convoy.job === j) {
+      for (const b of this.convoy.bikes) if (b.npc) { const n = b.npc; g.bikes.unseat(n, false); b.locked = true; n.dest = j.toId; }
+      this.convoy = null;
+    }
+    const i = this.active.indexOf(j);
+    if (i >= 0) this.active.splice(i, 1);
+    g.ui.banner('Courier run over', why);
+    g.campSim.logNews({ kind: 'contract', campId: j.campId, title: j.title, text: why });
+  }
+
+  courierStep(j, dt) {
+    const g = this.g, P = g.player, B = g.bikes, now = g.campSim.now(), to = g.layout.camps[j.toId];
+    const cv = this.convoy && this.convoy.job === j ? this.convoy : null;
+    if (!cv) {
+      // Saved and loaded on the road: the line went on without you.
+      if (j.riding) { this.courierFail(j, 'The convoy went on without you.'); return; }
+      if (g.campSim.state[j.fromId].status !== 'holding' || g.campSim.state[j.toId].status !== 'holding') { this.courierFail(j, 'The run is off. One end of it is not there any more.'); return; }
+      const atGate = Math.hypot(P.x - j.start[0], P.z - j.start[1]) < 70;
+      if (now >= j.leave - .025 && !j.warned && !atGate) { j.warned = true; g.ui.toast(`The courier run to ${to.name} leaves soon from the gate.`, 'bad', 6); }
+      if (now < j.leave) return;
+      if (atGate && B.ride) {
+        const bikes = B.spawnConvoy(j.start[0], j.start[1], j.start[2], j.riders, j.goal, j.fromId);
+        this.convoy = { job: j, bikes, waitT: 0, route: this.courierRoute(j.goal) };
+        j.riding = true;
+        const lead = bikes[0].npc;
+        if (lead) g.ui.floatSay(lead, pickOf(COURIER_RIDE), 3.2);
+        g.ui.toast(`The couriers are off to ${to.name.replace(/\.$/, '')}. Stay with them.`);
+        return;
+      }
+      if (now > j.leave + .03) this.courierFail(j, B.ride || atGate ? 'They left without you.' : 'They left without you. You needed to be at the gate, on your bike.');
+      return;
+    }
+    const alive = cv.bikes.filter((b) => b.npc && !b.npc.dead);
+    if (!alive.length) { this.convoy = null; this.courierFail(j, 'The convoy did not make it. Nobody is paying for that.'); return; }
+    const lead = alive.find((b) => !b.ai.lead || !alive.includes(b.ai.lead)) || alive[0];
+    // Whoever is in front now leads, and the rest follow them.
+    if (lead.ai.lead) { lead.ai.lead = null; lead.ai.goal = j.goal; lead.ai.from = [lead.x, lead.z]; }
+    for (const b of alive) if (b !== lead && b.ai.lead !== lead && !alive.includes(b.ai.lead)) b.ai.lead = lead;
+    // A rider caught on something and left well behind, somewhere you cannot see, is back in the line: on the leader's track, in their place.
+    alive.forEach((b, i) => {
+      if (b === lead || Math.hypot(b.x - lead.x, b.z - lead.z) < 60 || Math.hypot(b.x - P.x, b.z - P.z) < 45) return;
+      // (Where they come back is on the road the line has just ridden, far enough back, and never close by you: behind you, as a rule,
+      // so they catch up from out of sight.)
+      const tr = lead.ai.trail, back = 7 * (i + 1);
+      let tx = null, tz = null, ty = lead.yaw, acc = 0;
+      for (let k = tr.length - 1; k > 0; k--) {
+        acc += Math.hypot(tr[k][0] - tr[k - 1][0], tr[k][1] - tr[k - 1][1]);
+        if (acc >= back && Math.hypot(tr[k - 1][0] - P.x, tr[k - 1][1] - P.z) >= 40) { tx = tr[k - 1][0]; tz = tr[k - 1][1]; ty = Math.atan2(tr[k][0] - tx, -(tr[k][1] - tz)); break; }
+      }
+      if (tx === null) return;
+      b.x = tx; b.z = tz; b.y = b.sy = B.ground(tx, tz, g.world.terrainTop(Math.floor(tx), Math.floor(tz)) + 2);
+      b.yaw = ty; b.v = Math.max(0, lead.v * .8);
+      if (b.npc) { b.npc.x = tx; b.npc.z = tz; }
+    });
+    j.x = lead.x; j.z = lead.z;
+    // Wedged: six seconds without getting anywhere, and not waiting on you. Back on the road, a little further along it.
+    const pr = cv.prog || (cv.prog = { x: lead.x, z: lead.z, t: 0 });
+    if (lead.ai.hold || lead.ai.there || Math.hypot(lead.x - pr.x, lead.z - pr.z) > 6) { pr.x = lead.x; pr.z = lead.z; pr.t = 0; }
+    else if ((pr.t += dt) > 6 && cv.route) {
+      const r = cv.route, bx = Math.floor(lead.x / r.S), bz = Math.floor(lead.z / r.S);
+      let best = -1, hx = 0, hz = 0;
+      for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) {
+        const d = r.dist[bx + dx + (bz + dz) * r.NX];
+        if (d > 0 && (best < 0 || d < best)) { best = d; hx = bx + dx; hz = bz + dz; }
+      }
+      if (best > 0) {
+        let nx = hx, nz = hz;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const d = r.dist[hx + dx + (hz + dz) * r.NX]; if (d >= 0 && d < best) { nx = hx + dx; nz = hz + dz; } }
+        const x = hx * r.S + 2, z = hz * r.S + 2;
+        lead.x = x; lead.z = z; lead.y = lead.sy = B.ground(x, z, g.world.terrainTop(x, z) + 2);
+        lead.yaw = Math.atan2(nx - hx, -(nz - hz)); lead.v = 0; lead.ai.stuckT = 0; lead.ai.backT = 0;
+        if (lead.npc) { lead.npc.x = x; lead.npc.z = z; }
+      }
+      pr.x = lead.x; pr.z = lead.z; pr.t = 0;
+    }
+    const d = Math.hypot(P.x - lead.x, P.z - lead.z);
+    // Keeping it together: easing off when you drop back, stopping when you are well behind, and gone if you are lost.
+    if (d > 420) { this.courierFail(j, 'You lost the convoy.'); return; }
+    const behind = Math.hypot(P.x - j.goal[0], P.z - j.goal[1]) > Math.hypot(lead.x - j.goal[0], lead.z - j.goal[1]) - 8;
+    lead.ai.slow = !behind ? undefined : d > 110 ? 0 : d > 60 ? 6 : d > 35 ? 13 : undefined;
+    if (!lead.ai.there) lead.ai.hold = behind && d > 110;
+    if (lead.ai.there && d < 70) {
+      // There. Paid at the gate, and the riders walk the bikes in.
+      for (const b of alive) { const n = b.npc; B.unseat(n, false); b.locked = true; n.dest = j.toId; n.fromCamp = j.fromId; }
+      this.convoy = null;
+      const i = this.active.indexOf(j);
+      if (i >= 0) this.active.splice(i, 1);
+      P.scrip += j.reward;
+      P.discovered[j.toId] = true;
+      g.stats.jobs++;
+      g.ui.banner(`Delivered to ${to.name}`, `The couriers paid you ${j.reward.toLocaleString('en-US')} spades at the gate.`);
+      g.audio.simple('coin');
+      g.campSim.logNews({ kind: 'contract', campId: j.campId, title: j.title, text: `Delivered. Paid ${SPADE} ${j.reward.toLocaleString('en-US')}.` });
+    }
+  }
+
   update(dt) {
     const g = this.g, P = g.player, H = g.horde;
+    this.courierRuns();
     for (const j of this.active.slice()) {
       if (j.status !== 'active') continue;
+      if (j.type === 'courier') { this.courierStep(j, dt); continue; }
       const d = Math.hypot(P.x - j.x, P.z - j.z);
       if (j.type === 'defend') continue;
       if (j.type === 'night') { this.endNights(j, g.campSim.now()); continue; }
@@ -6973,6 +7223,7 @@ export class Jobs {
     if (!s) return;
     this.active = s.active || [];
     for (const j of this.active) if (j.type === 'bounty') j.spawned = false;
+    this.convoy = null; this.courierDay = -1;
     this.nextId = s.nextId || 1;
     // A save from before the town halls: whatever was owed moves there, and a defence under way becomes the commission it would be now.
     const sim = this.g.campSim, camps = this.g.layout.camps;

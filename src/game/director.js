@@ -389,6 +389,7 @@ export class Director {
   walkedIn(from, to) {
     const d = this.displaced.find((e) => e.from === from && e.to === to && e.left > 0);
     if (d) d.left--;
+    this.g.campSim.fallArrived(from, to);
     const s = this.g.campSim.state[to], c = this.g.layout.camps[to];
     s.folk = Math.min(c.folk * 1.3, s.folk + 1);
   }
@@ -411,6 +412,7 @@ export class Director {
         if (next) this.displaced.push({ from: d.from, to: next.id, left: Math.round(d.left * .7), until: now + .8 });
         continue;
       }
+      sim.fallArrived(d.from, d.to);
       s.folk = Math.min(c.folk * 1.3, s.folk + d.left * .9);
       s.guards = Math.min(c.guards.length, s.guards + d.left * .03);
     }

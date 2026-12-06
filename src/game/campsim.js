@@ -246,6 +246,7 @@ export class CampSim {
     this.alarmLevel = alarm ? (this.state[alarm.id].evac ? 2 : this.state[alarm.id].fullT > 0 ? 1 : 0) : 0;
     this.updateCascades(dt);
     this.civTick(dt);
+    this.fallNewsTick();
     this.updateFlares(dt);
   }
 
@@ -679,6 +680,75 @@ export class CampSim {
   // Each settlement's civilian radio: two hosts who keep it on the air, read the weather and pass on what people bring them, and talk
   // between themselves when nothing else is happening; and the people who run things, the stalls, the clinic, the church, the kitchen,
   // who come on with their own news. It goes on its log for anyone who wants to read it, and is called out over yours only if you ask.
+  // --- Word of a fall ---------------------------------------------------------------------------------
+  // A settlement that falls goes quiet at once, but nobody anywhere else knows why until somebody tells them. The one its people run
+  // to hears it first, from the first of them through the gate. Everywhere else hears later and later the further away it is:
+  // passed on from the refuge over the radio and by runners, or, with no refuge, from whoever goes to see why it has gone quiet.
+  fallWord(c, refuge) {
+    const g = this.g, now = this.now(), dist = (a, b) => Math.hypot(a.cx - b.cx, a.cz - b.cz);
+    // Days for a block of the way: on foot, running (the refuge), passed on afterwards (slower), and found out by going to look (slowest).
+    const FOOT = 1 / 4500, PASSED = 1 / 4000, LOOK = 1 / 2000;
+    const refAt = refuge ? now + .02 + dist(c, refuge) * FOOT : 0, due = {}, via = {};
+    for (const o of g.layout.camps) {
+      if (o.id === c.id) continue;
+      if (refuge && o.id === refuge.id) { due[o.id] = refAt; via[o.id] = 'gate'; continue; }
+      const look = now + .1 + dist(c, o) * LOOK, passed = refuge ? refAt + .05 + dist(refuge, o) * PASSED : Infinity;
+      due[o.id] = Math.min(look, passed);
+      via[o.id] = passed < look ? 'refuge' : 'look';
+    }
+    (this.fallNews || (this.fallNews = [])).push({ from: c.id, to: refuge ? refuge.id : -1, at: now, due, via, told: [] });
+  }
+
+  // Its people coming in at the gate: whatever the reckoning said, this settlement knows now.
+  fallArrived(from, to) {
+    const e = (this.fallNews || []).find((q) => q.from === from && q.due[to] !== undefined && !q.told.includes(to));
+    if (!e) return;
+    const now = this.now(), early = e.due[to] - now;
+    e.due[to] = Math.min(e.due[to], now);
+    // The refuge passes it on from when they actually got there, so everything it relays comes that much sooner too.
+    if (to === e.to && early > 0) for (const k of Object.keys(e.due)) if (e.via[k] === 'refuge' && !e.told.includes(+k)) e.due[k] = Math.max(now, e.due[k] - early);
+  }
+
+  fallNewsTick() {
+    const list = this.fallNews;
+    if (!list || !list.length) return;
+    const now = this.now();
+    for (const e of list) for (const k of Object.keys(e.due)) {
+      const id = +k;
+      if (e.due[k] > now || e.told.includes(id)) continue;
+      e.told.push(id);
+      this.hearFall(e, id);
+    }
+    this.fallNews = list.filter((e) => e.told.length < Object.keys(e.due).length);
+  }
+
+  hearFall(e, id) {
+    const g = this.g, c = g.layout.camps[id], s = this.state[id], from = g.layout.camps[e.from];
+    if (!c || !from || s.status !== 'holding') return;
+    const name = from.name.replace(/\.$/, ''), ref = e.to >= 0 ? g.layout.camps[e.to].name.replace(/\.$/, '') : '';
+    const ago = this.now() - e.at, when = ago < .3 ? 'earlier today' : ago < 1.4 ? 'yesterday' : `${Math.round(ago)} days ago`;
+    const how = e.via[id];
+    const text = how === 'gate' ? pickFrom([
+      `People from ${name} are coming in at the gate with whatever they could carry. ${name} has fallen. There will be more of them behind.`,
+      `The first of them from ${name} are inside now. They say the wall went all at once. Anyone with a spare blanket, bring it to the hall.`,
+      `${name} is gone. Its people are at our gate, and we are letting them in. Make room where you can.`,
+    ]) : how === 'refuge' ? pickFrom([
+      `Word from ${ref}: ${name} fell ${when}. What is left of its people are sheltering there.`,
+      `${ref} says ${name} went under ${when}. They took in the ones who got out.`,
+      `It is confirmed, from ${ref}. ${name} has fallen. They have its survivors.`,
+    ]) : pickFrom([
+      `Nobody has heard from ${name} since ${when}. A runner went to look. The dead are inside the walls.`,
+      `${name} has been silent since ${when}. We sent someone. It has fallen.`,
+      `The radio at ${name} stopped ${when}, and now we know why. It is overrun.`,
+    ]);
+    const [h] = this.civHosts(c);
+    this.civSend(c, { who: `${h[0]} ${h[1]}, Host`, text, topic: 'news' });
+    // Standing in the place as the news arrives, you hear it there and then.
+    const P = g.player;
+    if (!this.passing && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1) g.ui.toast(`News reaches ${c.name.replace(/\.$/, '')}: ${name} has fallen.`, 'bad', 7);
+    (s.heardFalls || (s.heardFalls = [])).push({ from: e.from, at: this.now() });
+  }
+
   civTick(dt) {
     const g = this.g, live = g.layout.camps.filter((c) => this.known(c) && this.state[c.id].status === 'holding');
     // A station you have just found has been on the air all along: the last few hours of it, back-filled.
@@ -1857,6 +1927,7 @@ export class CampSim {
     const gotOut = wasReal ? Math.max(10, g.npcs.stillRunning(c.id) + (s.outOfSight || 0)) : Math.max(10, s.folk * .6 + 8);
     s.outOfSight = 0;
     if (refuge) g.director.flee(c, refuge, gotOut);
+    this.fallWord(c, refuge);
     this.openTally(s).gotOut = gotOut;
     this.closeTally(c, s, 'fell');
     s.status = 'overrun';
@@ -2138,7 +2209,7 @@ export class CampSim {
       const through = s.breaches.length && inn[k] >= 30 ? inn[k] : 0;
       return { ...s, pool: s.pool + at[k] + inn[k] - through, resumeInside: through };
     });
-    return { state, elapsed: this.elapsed, dead: this.dead, refugees: this.refugees, lastReport: this.lastReport, news: this.news, opNames: this.opNames, lastCamp: this.lastCamp };
+    return { state, elapsed: this.elapsed, dead: this.dead, refugees: this.refugees, fallNews: this.fallNews || [], lastReport: this.lastReport, news: this.news, opNames: this.opNames, lastCamp: this.lastCamp };
   }
 
   fromSave(d) {
@@ -2149,6 +2220,7 @@ export class CampSim {
     this.elapsed = d.elapsed;
     this.dead = d.dead || {};
     this.refugees = d.refugees || [];
+    this.fallNews = d.fallNews || [];
     this.opNames = d.opNames || [];
     this.lastCamp = d.lastCamp ?? -1;
     for (let id = 0; id < this.state.length; id++) {

@@ -613,6 +613,8 @@ export class UI {
     setTimeout(() => d.remove(), secs * 1000);
   }
 
+  clockText(t) { return clockOf(((t % 1) + 1) % 1); }
+
   banner(title, text) {
     const b = $('banner');
     b.children[0].textContent = title;
@@ -2369,71 +2371,166 @@ export class UI {
     } }];
   }
 
-  contractsMenu(n) {
-    this.hideContractPage();
-    const g = this.g, c = g.layout.camps[n.camp], s = g.campSim.state[n.camp], op = s.op, next = s.opNext, j = g.jobs.opJob(n.camp), patJob = g.jobs.active.find((a) => a.type === 'patrol' && a.campId === n.camp), pat = patJob && patJob.status === 'active', nightJob = g.jobs.nightOf(n.camp), clr = nightJob && nightJob.status === 'active';
+  // The town hall's board, laid out like the bag or a trader's counter: what is on offer down the left, the one you have picked on
+  // the right, with all of it in writing and the button to take it. Two tabs, the day's commissions and the standing contracts.
+  // All of it lives in the dialog (#dlg-jobs), so a co-op guest at the counter sees and works the same board.
+  contractsMenu(n, sel) { this.jobBoard(n, 'contracts', sel); }
+
+  workMenu(sel) {
+    const g = this.g, n = this.dlgNpc;
+    if (n.kind === 'clerk') { this.jobBoard(n, 'work', sel); return; }
+    // Anyone else with something for you asks you themselves.
     $('dlg-jobs').innerHTML = '';
-    const signed = j && j.plan === 'vanguard', target = op || next;
-    const dd = op ? g.campSim.opDayOf(op) : null;
-    this.say(op ? `Operation ${op.name}, ${dd.text.toLowerCase()}.${dd.over ? ' It is running long. Anyone on a contract can take an early payout from me, at a cut.' : ` It is ${g.campSim.opLength(op.predict)}, if it goes to plan.`} It is not too late to sign on. Patrols and night shifts are always open.` : next ? `Operation ${next.name} is on the board, ${g.campSim.opLength(next.predict)}. It starts in about ${g.campSim.opNoticeHours(s)} hours, and you can sign for it now. Patrols and night shifts are always open.` : 'Nothing on the board for an operation yet. You will hear when there is. Patrols and night shifts are always open.');
-    const shift = `${SP} ${OP_PAY.shift} a shift`;
-    const cards = [
-      { tag: '', title: 'Patrol contract', pay: shift, meta: 'Walk the corners round the settlement and keep them clear.',
-        state: pat ? 'Signed' : patJob ? 'Pay waiting' : signed || clr ? 'Under contract' : '', off: pat || !!patJob || signed || clr, fn: () => this.contractCard(n, 'patrol') },
-      { tag: '', title: 'Night shift contract', pay: shift, meta: 'Hold the wall through the night and make your quota.',
-        state: clr ? 'Signed' : nightJob ? 'Pay waiting' : signed || pat ? 'Under contract' : '', off: clr || !!nightJob || signed || pat, fn: () => this.contractCard(n, 'night') },
-      { tag: '', title: target ? `Operation ${target.name}` : 'No operation posted', pay: target ? `${SP} ${OP_PAY.vanguard} a kill` : '',
-        meta: target ? (op ? 'Under way now.' : `Starts in about ${g.campSim.opNoticeHours(s)} hours.`) : 'You will hear on the radio when there is one.',
-        state: signed ? 'Joined' : !target ? '' : pat || clr ? 'Under contract' : j && j.void ? 'Terminated' : '', off: !target || signed || pat || clr || !!(j && j.void), fn: () => this.contractCard(n, 'vanguard') },
-    ];
-    this.board(cards);
+    const back = { label: 'Let us talk about something else.', fn: () => { $('dlg-jobs').innerHTML = ''; this.say(this.smallTalk()); this.renderOptions(); } };
+    this.setChoices(g.dialogue.topics(n).filter((q) => q.job || q.pay).map((t) => this.topicChoice(n, t, () => this.workMenu())), back);
+  }
+
+  jobBoard(n, tab, sel) {
+    const g = this.g, P = g.player, c = g.layout.camps[n.camp];
+    this.hideContractPage();
+    const busy = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'migrate').length;
+    const rows = tab === 'work' ? this.workRows(n, busy) : this.contractRows(n);
+    // The clerk says their piece when a tab is opened, not every time you look at a different line.
+    if (sel === undefined) this.say(this.jbWords);
+    const items = rows.filter((r) => !r.head);
+    const cur = items.find((r) => r.key === sel) || items.find((r) => !r.off) || items[0];
+    const box = $('dlg-jobs');
+    box.innerHTML = '';
+    const root = document.createElement('div');
+    root.className = 'jboard';
+    const btn = (cls, html, fn, off) => {
+      const b = document.createElement('button');
+      b.className = cls;
+      b.innerHTML = html;
+      if (off) b.disabled = true;
+      else if (fn) b.addEventListener('click', () => { this.finishLine(); g.audio.simple('ui'); fn(); });
+      return b;
+    };
+    // A title like the bag's or a trader's: the settlement, and whose board it is.
+    const title = document.createElement('div');
+    title.className = 'jb-title';
+    title.innerHTML = `<h2>${c.name}</h2><small>The board, kept by ${n.name}</small>`;
+    root.appendChild(title);
+    // Then the two tabs, and what you have in hand.
+    const head = document.createElement('div');
+    head.className = 'jb-head';
+    head.appendChild(btn(`jb-tab${tab === 'work' ? ' on' : ''}`, 'Commissions', () => this.jobBoard(n, 'work')));
+    head.appendChild(btn(`jb-tab${tab === 'contracts' ? ' on' : ''}`, 'Contracts', () => this.jobBoard(n, 'contracts')));
+    const sum = document.createElement('span');
+    sum.className = 'jb-sum';
+    sum.innerHTML = `<i>${SP} ${fmt(P.scrip)}</i><i>${busy} of 5 jobs taken</i>`;
+    head.appendChild(sum);
+    root.appendChild(head);
+    const body = document.createElement('div');
+    body.className = 'jb-body';
+    const list = document.createElement('div');
+    list.className = 'jb-list';
+    for (const r of rows) {
+      if (r.head) { const h = document.createElement('div'); h.className = 'list-title'; h.textContent = r.head; list.appendChild(h); continue; }
+      list.appendChild(btn(`jb-row${r === cur ? ' on' : ''}${r.off ? ' dim' : ''}`,
+        `<span class="jb-kind ${r.kind || ''}">${r.tag || ''}</span><b>${r.title}</b><span class="jb-pay">${r.pay || ''}</span><span class="jb-sub">${r.sub || ''}</span><span class="jb-state">${r.state || ''}</span>`,
+        () => this.jobBoard(n, tab, r.key)));
+    }
+    if (!items.length) { const e = document.createElement('p'); e.className = 'jb-empty'; e.textContent = 'Nothing on the board today. Come back tomorrow.'; list.appendChild(e); }
+    body.appendChild(list);
+    const det = document.createElement('div');
+    det.className = 'jb-detail';
+    if (cur) {
+      det.innerHTML = cur.detail;
+      if (cur.act) det.appendChild(btn('jb-act', cur.act.label, cur.act.fn, cur.act.off));
+      if (cur.act && cur.act.why) { const w = document.createElement('p'); w.className = 'jb-why'; w.textContent = cur.act.why; det.appendChild(w); }
+    }
+    body.appendChild(det);
+    root.appendChild(body);
+    box.appendChild(root);
     this.setChoices([], { label: 'Let us talk about something else.', fn: () => { $('dlg-jobs').innerHTML = ''; this.say(this.smallTalk()); this.renderOptions(); } });
   }
 
-  workMenu() {
-    const g = this.g, n = this.dlgNpc;
-    $('dlg-jobs').innerHTML = '';
-    const back = { label: 'Let us talk about something else.', fn: () => { $('dlg-jobs').innerHTML = ''; this.say(this.smallTalk()); this.renderOptions(); } };
-    const list = n.kind === 'clerk' ? [] : g.dialogue.topics(n).filter((q) => q.job || q.pay).map((t) => this.topicChoice(n, t, () => this.workMenu()));
-    if (n.kind === 'clerk') {
-      const c = g.layout.camps[n.camp], op = g.campSim.state[n.camp].op, j = g.jobs.opJob(n.camp), words = [];
-      const nightOn = g.jobs.nightOf(n.camp);
-      if (op && !j && !g.jobs.patrolOf(n.camp) && !(nightOn && nightOn.status === 'active')) {
-        words.push(`Operation ${op.name}, ${g.campSim.opDayOf(op).text.toLowerCase()}. Anyone who fights gets ${SP} ${OP_PAY.commission} a kill if we hold.`);
-      }
-      const offers = g.jobs.offersFor(n.camp);
-      // Operation pay is not something you take on, so it does not fill your hands.
-      const full = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'migrate').length >= 5;
-      if (full) words.push('You already have your hands full. Finish something first.');
-      else if (!op) words.push(offers.length ? (g.dialogue.loreOf(n)?.jobIntro || 'Here is what the board says today.') : 'Nothing else until tomorrow.');
-      const TAG = { kill: 'Cull', fetch: 'Fetch', hold: 'Relay', bounty: 'Bounty' };
-      const out = (job) => Math.max(0, Math.round(Math.max(c.x0 - job.x, job.x - c.x1, c.z0 - job.z, job.z - c.z1)));
-      const task = (job) => job.type === 'kill' ? `${job.need} infected` : job.type === 'bounty' ? (job.gang > 1 ? `${job.gang} raiders` : 'one raider') : job.type === 'hold' ? `${job.time} seconds on the relay` : 'one cache';
-      this.board(offers.map((job) => ({ tag: TAG[job.type] || 'Work', state: `${out(job)}m`, title: job.title, pay: `${SP} ${fmt(job.reward)}${job.bonus ? ` + ${ITEMS[job.bonus].name}` : ''}`,
-        meta: `${task(job)}, ${job.where}`, off: full, fn: () => this.jobCard(n, job) })));
-      this.say(words.join(' '));
-    }
-    this.setChoices(list, back);
+  // The day's commissions: the board's run of work, and the harder run further out.
+  workRows(n, busy) {
+    const g = this.g, c = g.layout.camps[n.camp], op = g.campSim.state[n.camp].op, j = g.jobs.opJob(n.camp), nightOn = g.jobs.nightOf(n.camp);
+    const offers = g.jobs.offersFor(n.camp), full = busy >= 5, have = g.npcs.followers.filter((f) => !f.dead).length;
+    const words = [];
+    if (op && !j && !g.jobs.patrolOf(n.camp) && !(nightOn && nightOn.status === 'active')) words.push(`Operation ${op.name}, ${g.campSim.opDayOf(op).text.toLowerCase()}. Anyone who fights gets ${SP} ${OP_PAY.commission} a kill if we hold.`);
+    if (full) words.push('You already have your hands full. Finish something first.');
+    else words.push(offers.length ? (g.dialogue.loreOf(n)?.jobIntro || 'Here is what the board says today.') : 'Nothing else until tomorrow.');
+    this.jbWords = words.join(' ');
+    const TAG = { kill: 'Cull', fetch: 'Fetch', hold: 'Relay', bounty: 'Bounty' };
+    const out = (job) => Math.max(0, Math.round(Math.max(c.x0 - job.x, job.x - c.x1, c.z0 - job.z, job.z - c.z1)));
+    const task = (job) => job.type === 'kill' ? `Put down ${job.need} infected` : job.type === 'bounty' ? (job.gang > 1 ? `${job.gang} raiders` : 'One raider') : job.type === 'hold' ? `${job.time} seconds on the relay` : `Bring back ${job.cache || 'the cache'}`;
+    const row = (job) => {
+      const need = job.crewNeed || 0, pay = `${SP} ${fmt(job.reward)}`, bonus = job.bonus ? ITEMS[job.bonus].name : '';
+      const facts = [['Where', job.where], ['Out from the wall', `${out(job)} m${job.dir ? ` ${job.dir}` : ''}`], ['The job', task(job)]];
+      if (need) facts.push(['Crew', `<em class="${have >= need ? 'ok' : 'bad'}">${need} ${need === 1 ? 'companion' : 'companions'} (you have ${have})</em>`]);
+      const why = full ? 'You have five jobs on. Finish one first.' : have < need ? `Come back with ${need === 1 ? 'someone' : `${need} people`} to watch your back.` : '';
+      return {
+        key: job.id, kind: job.type, tag: TAG[job.type], title: job.title, pay, sub: `${out(job)} m ${job.dir || ''}${need ? ` · crew of ${need}` : ''}`, off: full,
+        detail: `<div class="jb-kicker"><span class="jb-kind ${job.type}">${TAG[job.type]}</span>${job.poster ? `Posted by ${job.poster}` : ''}</div><h3>${job.title}</h3><p class="jb-brief">${job.desc.replace(/ Not alone:.*$/, '')}</p><div class="jb-facts">${facts.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div><div class="jb-money"><b>${pay}</b>${bonus ? `<span>+ ${bonus}</span>` : ''}<p>Paid here when it is done.</p></div>`,
+        act: { label: 'Take the job', off: !!why, why, fn: () => { g.jobs.accept(job); this.jobBoard(n, 'work'); { const L = ['It is yours. It is on your map.', 'Good. I will tell them someone is on it.', 'Noted. Come back here when it is done.']; this.say(L[Math.floor(Math.random() * L.length)]); } } },
+      };
+    };
+    const easy = offers.filter((j) => !j.hard), hard = offers.filter((j) => j.hard), rows = [];
+    if (easy.length) rows.push({ head: 'On the board today' }, ...easy.map(row));
+    if (hard.length) rows.push({ head: 'Further out, for more' }, ...hard.map(row));
+    return rows;
   }
 
-  // A board of cards in the dialog: one for each thing on offer, laid out side by side, as many as there are. Each card is
-  // { tag, state, title, pay, meta, off, fn }: what kind of work, a word on where it stands, what it is, what it pays, and the details.
-  board(cards) {
-    const box = $('dlg-jobs');
-    box.innerHTML = '';
-    const grid = document.createElement('div');
-    grid.className = 'board';
-    for (const c of cards) {
-      const b = document.createElement('button');
-      b.className = `card${c.off ? ' off' : ''}`;
-      // The small line over the title only when it says something the title does not: the kind of job, or where it stands.
-      const head = c.tag || c.state ? `<span class="tag"><span>${c.tag || ''}</span>${c.state ? `<i>${c.state}</i>` : ''}</span>` : '';
-      b.innerHTML = `${head}<b>${c.title}</b>${c.pay ? `<span class="pay">${c.pay}</span>` : ''}${c.meta ? `<span class="meta">${c.meta}</span>` : ''}`;
-      if (c.off) b.disabled = true;
-      else b.addEventListener('click', () => { this.finishLine(); this.g.audio.simple('ui'); c.fn(); });
-      grid.appendChild(b);
-    }
-    box.appendChild(grid);
+  // The standing contracts: patrol, night shift, and the operation if there is one.
+  contractRows(n) {
+    const g = this.g, c = g.layout.camps[n.camp], s = g.campSim.state[n.camp], op = s.op, next = s.opNext, j = g.jobs.opJob(n.camp), patJob = g.jobs.active.find((a) => a.type === 'patrol' && a.campId === n.camp), pat = patJob && patJob.status === 'active', nightJob = g.jobs.nightOf(n.camp), clr = nightJob && nightJob.status === 'active';
+    const signed = j && j.plan === 'vanguard', target = op || next, dd = op ? g.campSim.opDayOf(op) : null;
+    this.jbWords = (op ? `Operation ${op.name}, ${dd.text.toLowerCase()}.${dd.over ? ' It is running long. Anyone on a contract can take an early payout from me, at a cut.' : ` It is ${g.campSim.opLength(op.predict)}, if it goes to plan.`} It is not too late to sign on. Patrols and night shifts are always open.` : next ? `Operation ${next.name} is on the board, ${g.campSim.opLength(next.predict)}. It starts in about ${g.campSim.opNoticeHours(s)} hours, and you can sign for it now. Patrols and night shifts are always open.` : 'Nothing on the board for an operation yet. You will hear when there is. Patrols and night shifts are always open.');
+    const shift = `${SP} ${OP_PAY.shift} a shift`;
+    const page = (plan) => this.contractTerms(n, plan);
+    const sign = (plan) => () => {
+      if (plan === 'vanguard') { if (!g.jobs.signOperation(c)) { this.jobBoard(n, 'contracts', plan); return; } }
+      else if (plan === 'night') g.jobs.signNight(c);
+      else g.jobs.signPatrol(c);
+      this.jobBoard(n, 'contracts', plan);
+      this.say(plan === 'patrol' ? 'Signed. The corners are marked on your map.' : 'Signed. I will be counting.');
+    };
+    const row = (plan, title, pay, sub, state, off, why) => ({ key: plan, kind: plan, tag: plan === 'vanguard' ? 'Operation' : 'Contract', title, pay, sub, state, off: false,
+      detail: plan === 'vanguard' && !target ? `<h3>No operation posted</h3><p class="jb-brief">When a big attack is coming the board names it and posts a contract here. You will hear it on the radio.</p>` : this.contractHtml(page(plan)),
+      act: target || plan !== 'vanguard' ? { label: 'Sign it', off: off, why: off ? why : 'Read it through before you sign.', fn: sign(plan) } : null });
+    // A courier run, when one is going: a seat in the line for anyone with a bike.
+    const run = g.jobs.courierFor(n.camp), cj = g.jobs.active.find((a) => a.type === 'courier' && a.fromId === n.camp);
+    const courier = [{ head: 'Courier' }];
+    if (run || cj) {
+      const r = cj || run, to = g.layout.camps[cj ? cj.toId : run.to], toName = to.name, leave = r.leave;
+      const bike = g.jobs.hasBike(), riding = !!(g.bikes && g.bikes.ride), gone = g.campSim.now() > leave + .03 && !cj;
+      const sideW = ({ N: 'north', E: 'east', S: 'south', W: 'west' })[run ? run.side : ''] || '';
+      // (A guest's conversation runs on the host's game: the run would follow the host, so it is the host's to sign.)
+      const remote = !!this.remote, off = !!cj || gone || !bike || remote;
+      if (!cj && !gone) this.jbWords += ` And there is a courier run to ${toName} today, if you have a bike.`;
+      const fact = (k, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><span>${k}</span><b>${v}</b></div>`;
+      courier.push({ key: 'courier', kind: 'courier', tag: 'Courier', title: `Courier run to ${toName}`, pay: `${SP} ${fmt(r.reward || r.pay)}`,
+        sub: gone ? 'Already gone' : `Leaves ${clockOf(leave % 1)}${sideW ? ` from the ${sideW} gate` : ''}`, state: cj ? (cj.riding ? 'On the road' : 'Signed') : gone ? 'Gone' : remote ? 'Host signs' : !bike ? 'Needs a bike' : '', off,
+        detail: `<div class="jb-kicker">${c.name} to ${toName} · by motorbike</div><h3>Courier run to ${toName}</h3>`
+          + `<p class="jb-brief">${run ? run.why : ''} ${run ? `It goes as ${run.riders} of our riders in a line, carrying ${run.what}. There is a seat for one more, if you have your own bike.` : 'You are signed on. Be at the gate on your bike when they go.'}</p>`
+          + `<div class="jb-money"><b>${SP} ${fmt(r.reward || r.pay)}</b><span>on arrival</span><p>Paid at the far gate, if you got there with them.</p></div>`
+          + `<div class="jb-facts">${fact('To', toName)}${fact('The road', `${Math.round((run ? run.dist : Math.hypot(to.cx - c.cx, to.cz - c.cz)) / 10) * 10} blocks`)}${fact('They leave', `${clockOf(leave % 1)}${sideW ? `, ${sideW} gate` : ''}`)}${fact('Riders', `${run ? run.riders : cj.riders}, and you`)}</div>`
+          + `<div class="jb-facts risk">${fact('Your own bike', bike ? (riding ? 'You are on it' : 'You have one') : 'You have none', bike ? 'ok' : 'bad')}${fact('Fall behind', 'They wait. Lose them and it is off.')}${fact('If you are late', 'They do not wait.')}</div>`,
+        act: { label: cj ? 'Signed' : 'Ride with them', off, why: cj ? 'Be at the gate on your bike when they leave.' : gone ? 'They have already gone.' : remote ? 'In a group, the host signs for a courier run, and everyone can ride along.' : !bike ? 'You need a motorbike of your own to ride with the couriers.' : 'They leave on time. Be at the gate, on your bike.',
+          fn: () => { if (g.jobs.signCourier(c, run)) this.say(`Good. ${clockOf(leave % 1)}, at the ${sideW || 'main'} gate. Do not be late, they will not wait.`); this.jobBoard(n, 'contracts', 'courier'); } } });
+    } else courier.push({ key: 'courier', kind: 'courier', tag: 'Courier', title: 'No run today', pay: '', sub: 'You will hear on the radio', state: '', off: true,
+      detail: `<h3>No courier run today</h3><p class="jb-brief">Now and then we send something to another settlement by bike, a few riders in a line. When we do it goes up here in the morning, and anyone with their own bike can ride with them for pay.</p>`, act: null });
+    return [
+      { head: 'Always open' },
+      row('patrol', 'Patrol contract', shift, 'The four corners, once a day', pat ? 'Signed' : patJob ? 'Pay waiting' : signed || clr ? 'Under contract' : '', pat || !!patJob || signed || clr,
+        pat ? 'You are already on it.' : patJob ? 'Collect your pay first.' : 'You are under another contract.'),
+      row('night', 'Night shift contract', shift, 'Hold the wall till morning', clr ? 'Signed' : nightJob ? 'Pay waiting' : signed || pat ? 'Under contract' : '', clr || !!nightJob || signed || pat,
+        clr ? 'You are already on it.' : nightJob ? 'Collect your pay first.' : 'You are under another contract.'),
+      { head: 'Operation' },
+      row('vanguard', target ? `Operation ${target.name}` : 'No operation posted', target ? `${SP} ${OP_PAY.vanguard} a kill` : '', target ? (op ? 'Under way now' : `Starts in about ${g.campSim.opNoticeHours(s)} hours`) : 'You will hear on the radio',
+        signed ? 'Joined' : !target ? '' : pat || clr ? 'Under contract' : j && j.void ? 'Terminated' : '', !target || signed || pat || clr || !!(j && j.void),
+        signed ? 'You are on it.' : j && j.void ? 'Your contract on this one was ended.' : 'You are under another contract.'),
+      ...courier,
+    ];
+  }
+
+  contractHtml(p) {
+    const rows = (list) => list.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+    return `${p.banner ? opBannerHtml(p.banner) : ''}<h3>${p.title}</h3><p class="jb-brief">${p.job}</p><div class="jb-money"><b>${p.pay.big}</b><span>${p.pay.unit}</span><p>${p.pay.sub}</p>${p.pay.full ? `<p>${p.pay.full}</p>` : ''}</div><div class="jb-facts">${rows(p.terms)}</div>${p.perks ? `<div class="jb-facts perks"><h4>While you are on it${p.perkNote ? ` <small>(${p.perkNote.toLowerCase()})</small>` : ''}</h4>${rows(p.perks)}</div>` : ''}<div class="jb-facts risk">${rows(p.risks)}</div>`;
   }
 
   // What you would be signing, in writing, before you sign it.
@@ -2449,17 +2546,14 @@ export class UI {
     document.body.classList.remove('reading-contract');
   }
 
-  contractCard(n, plan) {
+  // The terms of a standing contract, as written on its page.
+  contractTerms(n, plan) {
     const g = this.g, c = g.layout.camps[n.camp], s = g.campSim.state[n.camp], op = s.op || s.opNext;
-    const backTo = () => this.contractsMenu(n);
-    if (plan === 'vanguard' && !op) { backTo(); return; }
-    $('dlg-jobs').innerHTML = '';
     const now = g.campSim.now(), full = `${SP} ${fmt(OP_PAY.shift * OP_PAY.nights)} to ${SP} ${fmt(OP_PAY.shiftOp * OP_PAY.nights)}`;
     const rate = { big: `${SP} ${OP_PAY.shift}`, unit: 'a shift', sub: `${SP} ${OP_PAY.shiftOp} a shift during an operation`, full: `${full} for the full contract` };
     const collect = ['Collect', 'Here, after the last shift'];
-    let page;
     if (plan === 'vanguard') {
-      page = {
+      return {
         title: `Join Operation ${op.name}`,
         job: 'Kill infected near the walls until the operation ends. Meet the quota every day.',
         banner: op.name, pay: { big: `${SP} ${OP_PAY.vanguard}`, unit: 'a kill', sub: 'Paid here when it succeeds', full: '' },
@@ -2468,8 +2562,9 @@ export class UI {
         perkNote: s.op ? '' : 'From when the operation starts',
         risks: [['Miss a quota', `Pay docked to about ${Math.round(g.jobs.dockRate(c) * 100)}%`], ['Miss three', 'Contract ends, nothing paid']],
       };
-    } else if (plan === 'night') {
-      page = {
+    }
+    if (plan === 'night') {
+      return {
         title: 'Night shift contract',
         job: `Kill infected near the walls every night for ${OP_PAY.nights} nights.`,
         pay: rate,
@@ -2477,43 +2572,16 @@ export class UI {
         perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day']],
         risks: [['Miss a quota', 'Contract ends, nothing paid']],
       };
-    } else {
-      const start = g.jobs.patrolStartsToday(now);
-      page = {
-        title: 'Patrol contract',
-        job: `Walk to the four marked corners outside the wall once a day, for ${OP_PAY.days} days.`,
-        pay: rate,
-        terms: [['A day runs', `${clockOf(OP_PAY.patrolStart + .0001)} to ${clockOf(OP_PAY.patrolStart + .0001)}`], ['Starts', start ? 'Today' : `Tomorrow, ${clockOf(OP_PAY.patrolStart + .0001)}`], collect],
-        perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day']],
-        risks: [['Miss a day', 'Contract ends, nothing paid']],
-      };
     }
-    this.showContractPage(page);
-    this.say('Read it through before you sign. I am not going to read it to you.');
-    this.setChoices([{ label: 'Sign it', cls: 'quest', fn: () => {
-      if (plan === 'vanguard') { if (!g.jobs.signOperation(c)) { backTo(); return; } }
-      else if (plan === 'night') g.jobs.signNight(c);
-      else g.jobs.signPatrol(c);
-      backTo();
-      this.say(plan === 'patrol' ? 'Signed. The corners are marked on your map.' : 'Signed. I will be counting.');
-    } }], { label: 'Let us talk about something else.', fn: backTo });
-  }
-
-  jobCard(n, job) {
-    const g = this.g;
-    const box = $('dlg-jobs');
-    box.innerHTML = '';
-    const d = document.createElement('div');
-    d.className = 'job';
-    const need = job.crewNeed || 0, have = g.npcs.followers.length;
-    d.innerHTML = `<b>${job.title}</b><p>${job.desc}</p><span class="pay">${SP} ${job.reward}${job.bonus ? ` + ${ITEMS[job.bonus].name}` : ''}</span>${need ? `<span class="pay" style="display:block;margin-top:4px;color:${have >= need ? 'var(--green)' : 'var(--red)'}">Needs ${need} ${need === 1 ? 'companion' : 'companions'} (you have ${have})</span>` : ''}`;
-    box.appendChild(d);
-    // A hard job is only handed to someone who has people with them.
-    if (have < need) {
-      this.setChoices([{ label: `Come back with ${need === 1 ? 'someone' : `${need} people`} to watch your back.`, cls: 'seen', fn: () => this.workMenu() }], { label: 'Let us talk about something else.', fn: () => this.workMenu() });
-      return;
-    }
-    this.setChoices([{ label: 'I will take it', cls: 'quest', fn: () => { g.jobs.accept(job); this.workMenu(); } }], { label: 'Let us talk about something else.', fn: () => this.workMenu() });
+    const start = g.jobs.patrolStartsToday(now);
+    return {
+      title: 'Patrol contract',
+      job: `Walk to the four marked corners outside the wall once a day, for ${OP_PAY.days} days.`,
+      pay: rate,
+      terms: [['A day runs', `${clockOf(OP_PAY.patrolStart + .0001)} to ${clockOf(OP_PAY.patrolStart + .0001)}`], ['Starts', start ? 'Today' : `Tomorrow, ${clockOf(OP_PAY.patrolStart + .0001)}`], collect],
+      perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day']],
+      risks: [['Miss a day', 'Contract ends, nothing paid']],
+    };
   }
 
   smallTalk() {

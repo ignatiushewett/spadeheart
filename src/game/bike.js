@@ -756,7 +756,7 @@ export class Bikes {
       }
       const n = b.npc;
       if (n.dead || !g.npcs.list.includes(n)) { this.unseat(n, true); if (!g.npcs.list.includes(n)) this.list.splice(this.list.indexOf(b), 1); continue; }
-      if (Math.hypot(b.x - P.x, b.z - P.z) > 380) {
+      if (!b.ai.courier && Math.hypot(b.x - P.x, b.z - P.z) > 380) {
         // Out of sight, gone on their way.
         this.list.splice(this.list.indexOf(b), 1);
         const i = g.npcs.list.indexOf(n);
@@ -774,6 +774,27 @@ export class Bikes {
       g.audio.bikeHum(b, b.x, b.y + .8, b.z, b.rev);
     }
     g.audio.bikeHumsKeep(on);
+  }
+
+  // A courier convoy: so many riders in a line behind a leader, setting off from (x, z) the way yaw points, making for goal.
+  spawnConvoy(x, z, yaw, count, goal, from) {
+    const g = this.g, W = g.world, night = g.renderer.sky.night > .5, out = [];
+    let lead = null;
+    // The line starts clear of the gate: the leader furthest out, the last rider just outside it.
+    x += Math.sin(yaw) * 7 * (count - 1); z -= Math.cos(yaw) * 7 * (count - 1);
+    for (let i = 0; i < count; i++) {
+      const bx = x - Math.sin(yaw) * 7 * i, bz = z + Math.cos(yaw) * 7 * i, by = this.ground(bx, bz, W.terrainTop(Math.floor(bx), Math.floor(bz)) + 2);
+      const b = new Bike(bx, by, bz, yaw);
+      b.sy = by;
+      b.light = night;
+      b.ai = { bias: 0, biasT: 0, lead, trail: [], gone: 0, courier: true, from: [x, z], goal: lead ? null : goal };
+      const n = g.npcs.makeRider('courier', bx, bz, from);
+      b.npc = n; n.onBike = b;
+      this.list.push(b);
+      out.push(b);
+      lead = lead || b;
+    }
+    return out;
   }
 
   // A road cell somewhere out of the way, a ride away from you, and the way the road runs there.
@@ -832,6 +853,7 @@ export class Bikes {
     if (n.kind === 'raider' && !ai.stop && P.alive && dp < 46 && W.los(b.x, b.y + 2.6, b.z, P.x, P.y + 1.8, P.z)) {
       for (const o of this.list) if (o.npc && o.npc.gang === n.gang) o.ai.stop = true;
     }
+    if (ai.courier && ai.hold) { keys.KeyS = Math.abs(b.v) > .4; return keys; }
     if (ai.stop) {
       keys.KeyS = Math.abs(b.v) > .6;
       if (Math.abs(b.v) < 1.5) {
@@ -858,6 +880,14 @@ export class Bikes {
       ai.target = Math.max(0, Math.min(23, lead.v + (gap - back) * .8));
     } else {
       if ((ai.biasT -= dt) <= 0) { ai.bias = [-1, 0, 0, 1][Math.floor(Math.random() * 4)]; ai.biasT = 4 + Math.random() * 6; }
+      // A courier leading the line goes the way the road goes to the far gate, not as the crow flies; and if it is stuck against
+      // something, it backs off and turns.
+      const flow = ai.courier && !ai.there ? g.jobs.courierFlow(b.x, b.z) : null;
+      if (ai.courier && !ai.hold && !ai.there) {
+        ai.stuckT = Math.abs(b.v) < 1.2 ? (ai.stuckT || 0) + dt : 0;
+        if (ai.stuckT > 2) { ai.backT = 1.1; ai.stuckT = 0; ai.bias = Math.random() < .5 ? -1 : 1; ai.biasT = 3; g.jobs.courierBlocked(b); }
+      }
+      if (ai.backT > 0) { ai.backT -= dt; keys.KeyS = true; if (ai.bias < 0) keys.KeyD = true; else keys.KeyA = true; return keys; }
       let best = -1e9, ba = 0;
       for (let a = -1.4; a <= 1.41; a += .175) {
         const h = b.yaw + a;
@@ -870,25 +900,31 @@ export class Bikes {
           s += gr === G.ROAD ? 2 : gr === G.WALK || gr === G.PLAZA ? .2 : gr === G.WATER ? -6 : ai.goal ? -.25 : -1.2;
           // Anything standing in the road (a wreck, a bus, a barricade): the whole width of the bike has to clear it, and the
           // nearer it is the more it matters.
-          const y = Math.floor(b.y), rxh = Math.cos(h), rzh = Math.sin(h);
+          // (Up a hill road the ground ahead is higher than the bike: a rise it can ride up is the road, not a wall.)
+          const y0 = Math.floor(b.y), rxh = Math.cos(h), rzh = Math.sin(h);
           for (const w of [-1.1, 0, 1.1]) {
-            const px = Math.floor(cx + rxh * w), pz = Math.floor(cz + rzh * w);
+            const px = Math.floor(cx + rxh * w), pz = Math.floor(cz + rzh * w), ty = Math.floor(W.terrainTop(px, pz));
+            const y = ty > y0 && ty - y0 <= d * .45 + 1 ? ty : y0;
             if (W.solid(px, y, pz) || W.solid(px, y + 1, pz)) { s -= d < 12 ? 9 : 5; break; }
           }
         }
         s -= Math.abs(a) * 1.1;
         // Going somewhere: the way toward it counts for a lot, so they ride out and away instead of round in circles.
-        if (ai.goal) { const gx = ai.goal[0] - b.x, gz = ai.goal[1] - b.z, gl = Math.hypot(gx, gz) || 1; s += (Math.sin(h) * gx - Math.cos(h) * gz) / gl * 7; }
+        if (flow) s += (Math.sin(h) * flow[0] - Math.cos(h) * flow[1]) * 8;
+        else if (ai.goal) { const gx = ai.goal[0] - b.x, gz = ai.goal[1] - b.z, gl = Math.hypot(gx, gz) || 1; s += (Math.sin(h) * gx - Math.cos(h) * gz) / gl * 7; }
         s += a * ai.bias * .8;
         if (s > best) { best = s; ba = a; }
       }
       // Nowhere ahead worth riding: round, and back the way it came.
       // Somewhere further on once they get there, the same way.
-      if (ai.goal && Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 25) { const dx = ai.goal[0] - ai.from[0], dz = ai.goal[1] - ai.from[1]; ai.from = ai.goal; ai.goal = [ai.goal[0] + dx + (Math.random() - .5) * 120, ai.goal[1] + dz + (Math.random() - .5) * 120]; }
+      if (ai.courier && ai.goal && Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 25) { ai.there = true; ai.hold = true; }
+      else if (ai.goal && Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 25) { const dx = ai.goal[0] - ai.from[0], dz = ai.goal[1] - ai.from[1]; ai.from = ai.goal; ai.goal = [ai.goal[0] + dx + (Math.random() - .5) * 120, ai.goal[1] + dz + (Math.random() - .5) * 120]; }
       want = best < 0 && !ai.goal ? b.yaw + Math.PI * .9 * (ai.bias || 1) : b.yaw + ba;
       const sharp = Math.abs(ba);
       ai.target = (n.kind === 'raider' ? 20 : 17.5) - sharp * 9;
       if (best < 0) ai.target = 4;
+      // Riding with someone: no faster than they can keep up.
+      if (ai.courier && ai.slow !== undefined) ai.target = Math.min(ai.target, ai.slow);
       // The leader leaves a line for the others to follow.
       const last = ai.trail[ai.trail.length - 1];
       if (!last || Math.hypot(last[0] - b.x, last[1] - b.z) > 1.5) { ai.trail.push([b.x, b.z]); if (ai.trail.length > 60) ai.trail.shift(); }
