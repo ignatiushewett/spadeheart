@@ -105,7 +105,7 @@ test('all settlements and daily topics play a full rotation, even over long sess
       ai.g.time += 45;
     }
   }
-  // Every exchange there is (the abandoned sites, Tompkins and Tryon, have nobody left to talk).
+  // Every exchange there is. The abandoned sites, Tompkins and Tryon, have nobody left to talk: their 4 talks and 10 stories each went.
   assert.ok(seen.size >= 406);
 });
 
