@@ -13,7 +13,7 @@ const DUSK = .72;       // when the worst of it likes to arrive
 
 // The last evening a camp is likely to see. The poor go first and the rich take a long time about it.
 // Operations run their full length now, so every camp gets a couple more days than it used to.
-const FATE = { tompkins: [12, 14], garvey: [15, 17], wash: [18, 21], morning: [23, 27], tryon: [28, 32], battery: [33, 38], union: [46, 52], sheep: [52, 58], bryant: [58, 68] };
+const FATE = { garvey: [15, 17], wash: [18, 21], morning: [23, 27], battery: [33, 38], union: [46, 52], sheep: [52, 58], bryant: [58, 68] };
 const RESETTLED_FATE = [14, 22];
 const TIER_SIZE = { Poor: .8, Middling: 1, Strong: 1.6, Wealthy: 1.75 };
 // Being there buys a camp time, but never much of it.

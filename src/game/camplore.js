@@ -22,7 +22,7 @@ export const LORE = {
       [
         'Settle down, please. I will wait.',
         'Thank you. A few notices before the reading.',
-        'Somebody has been tearing the maps out of the atlases. I understand why. Bring them back after. The next person needs to know where Esperance is too.',
+        'Somebody has been tearing the maps out of the atlases. I understand why. Bring them back after. The next person needs to find their way home too.',
         'The Concord lists came in this afternoon. Eleven names we were looking for. Four of them are alive. All eleven are on the board.',
         'Odalys asks me to remind you the ration hours have changed. I am reminding you. I am also telling you I do not set them.',
         'Tonight, something short: a poem a woman left in the returns slot, with no name on it. I asked her permission by leaving a note in the same slot. She said yes.',
@@ -37,12 +37,12 @@ export const LORE = {
         'That is all. The stacks close at lights out. Sleep well, the ones by the door especially. It gets easier.',
       ],
     ],
-    jobIntro: 'Odalys keeps the board. Pays on time, every time.',
+    jobIntro: 'I keep the board for Odalys. She pays on time, every time.',
     cast: [
       {
         id: 'reyes', name: 'Odalys Reyes', role: 'leader', title: 'Administrator of the Refuge', weapon: 'pistol', wardrobe: 'L_reyes',
         greet: {
-          first: 'New face. Good. New faces buy things. I am Odalys, and before you ask, nobody elected me. I ran dispatch for Albion Transit for nineteen years, and when the trams stopped I was the only person who still knew where everybody was.',
+          first: 'New face. Good. New faces buy things. I am Odalys, and before you ask, nobody elected me. I ran dispatch for the trams for nineteen years, and when the trams stopped I was the only person who still knew where everybody was.',
           again: ['Back again. Market is open, wall is up, and I have a list.', 'You still have all your fingers. That makes you an asset.', 'Talk fast. I have two caravans and a bad generator.'],
           hurt: 'You are bleeding on my floor. See Doc Abara before you talk to me.',
           night: 'It is late. The wall crew gets nervous at night, so keep that thing pointed down.',
@@ -71,14 +71,14 @@ export const LORE = {
       },
       {
         id: 'lucky', name: 'Lucky Chen', role: 'general', title: 'General Goods', weapon: 'smg', wardrobe: 'civ',
-        greet: { first: 'Lucky. Three generations on Quay Street, and I am the first one who ever sold a can of peaches for more than a car. Do not haggle. I can see you are about to haggle.', again: ['What do you need? Everything is the same price, but sadder.', 'Back again. My favourite regular. I have two regulars.'] },
-        topics: [{ id: 'lucky', ask: 'Why do they call you Lucky?', say: 'Because on the first day I closed early to go to a wedding out in Severn Bay, my cousin. Everybody on my block who stayed open is out there walking around. My cousin did not make it either, so. Lucky. It is a joke. You can laugh, everyone else does.', standing: 1 }],
+        greet: { first: 'Lucky. Three generations behind the same counter, and I am the first one who ever sold a can of peaches for more than a car. Do not haggle. I can see you are about to haggle.', again: ['What do you need? Everything is the same price, but sadder.', 'Back again. My favourite regular. I have two regulars.'] },
+        topics: [{ id: 'lucky', ask: 'Why do they call you Lucky?', say: 'Because on the first day I closed early to go to my cousin\'s wedding out of town. Everybody on my block who stayed open is out there walking around. My cousin did not make it either, so. Lucky. It is a joke. You can laugh, everyone else does.', standing: 1 }],
       },
       {
         id: 'saltz', name: 'Manny Saltz', role: 'arms', title: 'Arms Dealer', weapon: 'shotgun', wardrobe: 'scrap',
-        greet: { first: 'Saltz. Forty years on Exchange Avenue selling diamonds. Turns out a gun is just a diamond with a purpose. What do you carry?', again: ['Ah, the customer returns.', 'For you, I have been saving something. I have been saving it for everyone, but still.'] },
+        greet: { first: 'Saltz. Forty years behind a glass counter selling diamonds. Turns out a gun is just a diamond with a purpose. What do you carry?', again: ['Ah, the customer returns.', 'For you, I have been saving something. I have been saving it for everyone, but still.'] },
         topics: [
-          { id: 'where', ask: 'Where do you get all this?', say: 'The Guard left in a hurry. The police left in a bigger hurry. And up in Esperance you would be shocked what was in the closets. A lady on Belmont Road had a Browning with her initials on it.' },
+          { id: 'where', ask: 'Where do you get all this?', say: 'The Guard left in a hurry. The police left in a bigger hurry. And up in the big houses you would be shocked what was in the closets. One lady had a Browning with her initials on it.' },
           { id: 'tip', ask: 'What should I be carrying out there?', say: 'Rifle for distance, shotgun for the doorway, and something that does not make noise for when you are doing it right. The loudest thing out there should never be you.', standing: 1 },
         ],
       },
@@ -148,7 +148,7 @@ export const LORE = {
       {
         id: 'wen', name: 'Captain Wen Liu', role: 'leader', title: 'Harbormaster', weapon: 'shotgun', wardrobe: 'L_wen',
         greet: {
-          first: 'Wen Liu. Twenty-two years on the Severn Bay ferry, and I never once sank it. The boat behind you ran out of fuel in the third week with four hundred people on board. We walked them up the gangway and built a wall around the gangway.',
+          first: 'Wen Liu. Twenty-two years on the ferry, and I never once sank it. The boat behind you ran out of fuel in the third week with four hundred people on board. We walked them up the gangway and built a wall around the gangway.',
           again: ['Tide is turning. What do you need?', 'Any boats where you came from? No. Nobody ever has boats.'],
           hurt: 'You look like you swam here. Go sit by a fire.',
           night: 'We keep the signal lamp burning all night. Do not ask me who for.',
@@ -158,7 +158,7 @@ export const LORE = {
           { id: 'believe', sub: true, ask: 'Do you think it is still out there?', say: 'I think that three hundred people sleep better for believing it. I think that if I stop lighting the lamp, somebody walks into the water. So. Do I think it is out there? I light the lamp.', standing: 2 },
           { id: 'staten', sub: true, ask: 'Have you tried getting across?', say: 'Twice, on rafts. The current in the mouth of the bay killed one crew. The second crew reached the rock under the light and they signal us at dusk. Three flashes means alive. They did two last night.', set: 'battery_flashes' },
           { id: 'statue', ask: 'The lamp on Severn Rock is lit.', say: 'I know. I watch it every night. It started the same week the radio stopped. There is someone out there on purpose, and they either do not need us or they do not want us. If you swim it, you tell me which.' },
-          { id: 'radio', ask: 'Is there anything I can do about that radio?', req: { standing: 10 }, say: 'The Coast Guard station has a proper transmitter, but the mast is out on the old pleasure pier and the unit up there needs someone to stand beside it long enough to send a burst. It makes a noise you can hear in Dayton. Everything for ten blocks will come to look.', then: ['radio_yes'], once: true },
+          { id: 'radio', ask: 'Is there anything I can do about that radio?', req: { standing: 10 }, say: 'The Coast Guard station has a proper transmitter, but the mast is out on the old pleasure pier and the unit up there needs someone to stand beside it long enough to send a burst. It makes a noise you can hear across the water. Everything for ten blocks will come to look.', then: ['radio_yes'], once: true },
           { id: 'radio_yes', sub: true, ask: 'I will hold it as long as it takes.', say: 'Forty seconds. Then get out. We will all be listening.', job: 'battery_radio' },
           { id: 'radio_done', pay: 'battery_radio', req: { flag: 'battery_radio_done', notFlag: 'battery_radio_paid' }, ask: 'The burst went out. Did you hear anything?', say: 'Static. Then nothing. Then, for eleven seconds, somebody keying a microphone. No voice. Just the click, twice. It might be nothing. Three hundred people are dancing outside right now, so do not tell them that.', standing: 14 },
           { id: 'trust', ask: 'Anything left in the hold?', req: { standing: 25 }, say: 'There is always something in the hold for a friend of the boat. Flare charges, medical. Take it before the kids find it.', give: { dynamite: 1, medkit: 2 }, daily: true },
@@ -178,11 +178,11 @@ export const LORE = {
       {
         id: 'maeve', name: 'Maeve', role: 'captain', title: 'Dockwatch', weapon: 'lmg', wardrobe: 'scrap', spot: 'gate',
         greet: { first: 'You came overland? Through that? You are either very good or very stupid, and I would like to know which before you stand behind me.', again: ['Still got your head.', 'Keep moving, you are in my field of fire.'] },
-        topics: [{ id: 'gun', ask: 'Where did you get an LMG?', say: 'Off a Guard kid on Strand Avenue who did not need it anymore. I learned on my feet. Short bursts. It wants to climb, so you lean into it like a drunk uncle.' }],
+        topics: [{ id: 'gun', ask: 'Where did you get an LMG?', say: 'Off a Guard kid on the seafront who did not need it anymore. I learned on my feet. Short bursts. It wants to climb, so you lean into it like a drunk uncle.' }],
       },
       {
         id: 'carvalho', name: 'Ines Carvalho', role: 'local', title: 'Purser', weapon: 'pistol', wardrobe: 'civ', spot: 'hq', keeper: true,
-        greet: { first: 'You will want a ticket. That is a joke, but not entirely. I was purser on the Severn Bay ferry, the one Wen did not sink. I kept the manifest then and I keep it now: everyone here, and everyone they are waiting for. Ines Carvalho. The Loft is mine. The lamp is everybody\'s.', again: ['The watch is at dusk, up in the Loft.', 'Any word from the coast? No. There never is. Ask me again tomorrow.', 'Mind the nets, they are drying.'] },
+        greet: { first: 'You will want a ticket. That is a joke, but not entirely. I was purser on the ferry, the one Wen did not sink. I kept the manifest then and I keep it now: everyone here, and everyone they are waiting for. Ines Carvalho. The Loft is mine. The lamp is everybody\'s.', again: ['The watch is at dusk, up in the Loft.', 'Any word from the coast? No. There never is. Ask me again tomorrow.', 'Mind the nets, they are drying.'] },
         topics: [
           { id: 'manifest', ask: 'What manifest?', say: 'When the ship comes, and Wen says when, someone will have to say who goes first. I would rather it was a list we argued over in daylight than a crowd on a gangway at night. So everyone is on it, in the order they got here, with one exception: children first. Nobody voted on that. Nobody had to.', then: ['last'] },
           { id: 'last', sub: true, ask: 'Where are you on the list?', say: 'Last. The purser goes last. That is not courage, it is a job description. Wen is second from last, and she pretends that is a coincidence.', standing: 2 },
@@ -252,7 +252,7 @@ export const LORE = {
       },
       {
         id: 'tam', name: 'Tam Nguyen', role: 'medic', title: 'Nursing Student', weapon: 'bat', wardrobe: 'med',
-        greet: { first: 'Second-year nursing at Ballarat State. I am the most qualified person here, and I passed anatomy with a C. So. Hi. Where does it hurt?', again: ['Are you eating? You look like you are not eating.', 'Keep that wound dry.'] },
+        greet: { first: 'Second-year nursing. I am the most qualified person here, and I passed anatomy with a C. So. Hi. Where does it hurt?', again: ['Are you eating? You look like you are not eating.', 'Keep that wound dry.'] },
         topics: [{ id: 'scared', ask: 'How do you do this every day?', say: 'I decided around week two that I would be scared later. It has been forty days and it is still later. Ask me again when somebody else knows how to set a bone.', standing: 1 }],
       },
       {
@@ -262,7 +262,7 @@ export const LORE = {
       },
       {
         id: 'esi', name: 'Esi Mensah', role: 'captain', title: 'Wall Captain', weapon: 'crossbow', wardrobe: 'civ', spot: 'gate',
-        greet: { first: 'I coached the Ballarat State archery team. Fourteen months ago that was the least useful job in Ballarat. Crossbows do not bring company. That is the entire doctrine.', again: ['Quiet shots today.', 'Bolts are reusable, bullets are not. Think about that.'] },
+        greet: { first: 'I coached college archery. Two months ago that was the least useful job in the state. Crossbows do not bring company. That is the entire doctrine.', again: ['Quiet shots today.', 'Bolts are reusable, bullets are not. Think about that.'] },
         topics: [{ id: 'quiet', ask: 'Why not use rifles?', say: 'Every shot you fire is a dinner bell. We kept a rifle on each corner for emergencies, and the rest of us shoot quiet. Our wall has seen a quarter of what Fort Vigil sees, and they have twice the guns.', standing: 1 }],
       },
       {
@@ -327,15 +327,15 @@ export const LORE = {
         topics: [
           { id: 'orders', ask: 'You disobeyed orders?', say: 'I am aware. I think about the court-martial sometimes. I would quite like to be court-martialed. It would mean there was a court.', then: ['anyone', 'rank'] },
           { id: 'anyone', sub: true, ask: 'Have you heard from anyone in command?', say: 'A voice on the net in week two ordered every Guard unit to Atlanta. Sounded very sure of himself. We tried raising him last month. Now it is an automated tone. I had the men stop listening. It was bad for morale.', standing: 1 },
-          { id: 'rank', sub: true, ask: 'Why are they still following you?', say: 'Because I walk the wall at 0300, and I eat last. I was a high school gym teacher in Weston six weeks a year, and a staff sergeant the other forty-six. The stripes do not mean anything now. So I have to.', standing: 2 },
+          { id: 'rank', sub: true, ask: 'Why are they still following you?', say: 'Because I walk the wall at 0300, and I eat last. I was a high school gym teacher six weeks a year, and a staff sergeant the other forty-six. The stripes do not mean anything now. So I have to.', standing: 2 },
           { id: 'civ', ask: 'What about the civilians in here?', say: 'Everyone gets a job and a rifle. Everyone trains at the range, including Mrs. Petrakis, who is seventy-three and shoots better than my corporals. I do not run a refugee settlement. I run a garrison, and they are the garrison.' },
           { id: 'drill', ask: 'Your people look sharp. Any advice?', say: 'Watch your six, watch your ammo, and do not go into a building you cannot get out of. Stack your block kits at the door behind you. Three seconds of plank has saved more lives here than I have.', standing: 1 },
-          { id: 'depot', ask: 'Anything specific you need done?', req: { standing: 10 }, say: 'The armory on Carrow Avenue, in Albion. The old Guard drill hall, our home. We left in a hurry and there are crates of 5.56 behind a door we never got back to. It is thick with them around there. I cannot spare a squad. You look like you can count to forty.', then: ['depot_yes'], once: true },
+          { id: 'depot', ask: 'Anything specific you need done?', req: { standing: 10 }, say: 'The armory on Carrow Avenue. The old Guard drill hall, our home. We left in a hurry and there are crates of 5.56 behind a door we never got back to. It is thick with them around there. I cannot spare a squad. You look like you can count to forty.', then: ['depot_yes'], once: true },
           { id: 'depot_yes', sub: true, ask: 'Consider it done, Sergeant.', say: 'Clear the street first. I want it cold before I send a truck. Dismissed.', job: 'union_depot' },
-          { id: 'depot_done', pay: 'union_depot', req: { flag: 'union_depot_done', notFlag: 'union_depot_paid' }, ask: 'Street outside the armory is clear.', say: 'Good. Truck rolls at first light. You did that alone, and I have men here who will not go into Albion in a squad. You ever want a stripe, you come see me. Here. It is a real M249, and it is not on anyone\'s books.', standing: 15, give: { lmg: 1, ammo_rifle: 200 } },
+          { id: 'depot_done', pay: 'union_depot', req: { flag: 'union_depot_done', notFlag: 'union_depot_paid' }, ask: 'Street outside the armory is clear.', say: 'Good. Truck rolls at first light. You did that alone, and I have men here who will not go into the city in a squad. You ever want a stripe, you come see me. Here. It is a real M249, and it is not on anyone\'s books.', standing: 15, give: { lmg: 1, ammo_rifle: 200 } },
           { id: 'trust', ask: 'Request resupply, Sergeant.', req: { standing: 25 }, say: 'Granted. Sign for it. That is a joke, nobody has signed for anything since August.', give: { ammo_rifle: 90, grenade: 2 }, daily: true },
         ],
-        favours: { union_depot: { title: 'Clear the Carrow Avenue Armory', type: 'kill', u: .115, v: .171, need: 40, reward: 380, desc: 'Put down forty infected around the Guard armory on Carrow Avenue, in Albion, so a truck can get in.' } },
+        favours: { union_depot: { title: 'Clear the Carrow Avenue Armory', type: 'kill', u: .115, v: .171, need: 40, reward: 380, desc: 'Put down forty infected around the old Guard armory on Carrow Avenue, so a truck can get in.' } },
       },
       {
         id: 'petrakis', name: 'Mrs. Petrakis', role: 'local', title: 'Marksman', weapon: 'sniper', wardrobe: 'civ', spot: 'hq',
@@ -406,7 +406,7 @@ export const LORE = {
       {
         id: 'halloran', name: 'Judge Miriam Halloran', role: 'leader', title: 'The Judge', weapon: 'pistol', wardrobe: 'L_halloran',
         greet: {
-          first: 'Miriam Halloran. Ballarat Superior Court, Albion County, retired against my will. You will find we have tomatoes and rules here, and you will find that the first depends on the second. Welcome to Providence. Do try not to be sentenced.',
+          first: 'Miriam Halloran. Superior Court, thirty-one years, retired against my will. You will find we have tomatoes and rules here, and you will find that the first depends on the second. Welcome to Providence. Do try not to be sentenced.',
           again: ['Good to see you. Wipe your boots.', 'You are in my way, dear, but only slightly.'],
           hurt: 'Good heavens. Go to the clinic before you ruin the rug. We do have a rug.',
           night: 'Curfew is at nine. It does not apply to you, but it does apply to my disapproval.',
@@ -416,10 +416,10 @@ export const LORE = {
           { id: 'rules', ask: 'What rules are you talking about?', say: 'No theft, no violence, no weapons discharged inside the wall. Everyone works, everyone stands a watch, and anyone who breaks these faces a hearing. Anyone found guilty is walked to the gate and given three days of food and a head start.', then: ['exile', 'tried'] },
           { id: 'exile', sub: true, ask: 'You send people out there? That is a death sentence.', say: 'Yes. I know exactly what it is. I sent the first one myself, a man who had stolen insulin from a child. He had a lawyer, and I gave him one of ours, and he was walked out by daylight. I did not sleep, and I would do it again. A wall with no law inside it is only a prison that nobody has admitted to yet.', standing: 2 },
           { id: 'tried', sub: true, ask: 'Have you ever found anyone innocent?', say: 'Eleven of nineteen. People forget that part. The hearings are not a formality. If you ever need one, you shall have a very good defense.', standing: 1 },
-          { id: 'food', ask: 'You really grow all this yourselves?', say: 'Eight hundred acres of it, once we are done. The Arnhem families spent a hundred and fifty years making the best soil in Ballarat, and the banks had most of it off them before any of this. There are six thousand mouths inside this wall and in the settlements that trade with us. In three months that is the only thing in the city that matters.', standing: 1 },
-          { id: 'met', ask: 'What about the museums in Albion?', say: 'A Greek vase will not feed anyone. But I have sent two teams for the State House charter, because somebody must, and I will not explain myself further.' },
+          { id: 'food', ask: 'You really grow all this yourselves?', say: 'Eight hundred acres of it, once we are done. The Arnhem families spent a hundred and fifty years making the best soil in the state, and the banks had most of it off them before any of this. There are six thousand mouths inside this wall and in the settlements that trade with us. In three months that is the only thing in the city that matters.', standing: 1 },
+          { id: 'met', ask: 'What about the museums in the city?', say: 'A Greek vase will not feed anyone. But I have sent two teams for the State House charter, because somebody must, and I will not explain myself further.' },
           { id: 'seed', ask: 'Is there a way I could serve Providence?', req: { standing: 10 }, say: 'There is. The Weston co-op kept an heirloom seed bank in the store under the grain elevator, just north of us. We have four strains of everything and that is not enough. It is dangerous ground, and you would be doing it for strangers\' grandchildren.', then: ['seed_yes'], once: true },
-          { id: 'seed_yes', sub: true, ask: 'I will bring you the seeds.', say: 'I expected no less. Mind the Weston road.', job: 'sheep_seeds' },
+          { id: 'seed_yes', sub: true, ask: 'I will bring you the seeds.', say: 'I expected no less. Mind the north road.', job: 'sheep_seeds' },
           { id: 'seed_done', pay: 'sheep_seeds', req: { flag: 'sheep_seeds_done', notFlag: 'sheep_seeds_paid' }, ask: 'Your seed bank, Judge.', say: 'Do you know, in forty-one years on the bench, no one has ever handed me anything that made me cry? Sit down. You are getting the tomatoes. They are not on the market, those tomatoes. You are an honored citizen of Providence, and that is a court order.', standing: 16, give: { medkit: 2, beans: 6, water: 6 } },
           { id: 'trust', ask: 'Could Providence spare provisions?', req: { standing: 25 }, say: 'Citizens draw from the common stores. Here is your ration, and do not sell it, I would know.', give: { beans: 4, water: 4, medkit: 1 }, daily: true },
         ],
@@ -427,7 +427,7 @@ export const LORE = {
       },
       {
         id: 'ellis', name: 'Ellis Boone', role: 'general', title: 'Farm Boss', weapon: 'shotgun', wardrobe: 'civ', spot: 'field',
-        greet: { first: 'Ellis. Ran a community garden in Westmoor for twenty years, and every landlord in Albion told me it was not a real farm. Well. Look at it now. You want tomatoes? You will work for tomatoes.', again: ['Rain would be nice.', 'Mind the rows, those are somebody\'s supper.'] },
+        greet: { first: 'Ellis. Ran a community garden for twenty years, and every landlord in the city told me it was not a real farm. Well. Look at it now. You want tomatoes? You will work for tomatoes.', again: ['Rain would be nice.', 'Mind the rows, those are somebody\'s supper.'] },
         topics: [
           { id: 'tom', ask: 'Are those really tomatoes?', say: 'Brandywines. We had a woman smuggle the seed in her bra through a police checkpoint. Taste one and tell me there is nothing left to fight for.', standing: 1, give: { beans: 1 }, once: true },
           { id: 'horde', ask: 'Do the zombies ever get into the crops?', say: 'They do not eat them. They do not eat anything but us. It took me a while, but I find that a comfort. This whole world still grows if you leave it alone.' },
@@ -458,91 +458,6 @@ export const LORE = {
     barks: {
       guard: ["Movement over by the fields.", "No firing inside the wall, you know the rule.", "They're thin today.", "I can smell the kitchen from up here. It's killing me."],
       folk: ["Watch the rows!", "Hearing's at two.", "Is that a real rug?", "First frost's maybe six weeks out.", "I've got watch at four and weeding at six.", "She found him innocent, you know.", "Who left the greenhouse open?"],
-    },
-  },
-
-  tompkins: {
-    motto: 'No masters. No exceptions. No, you cannot borrow that.',
-    // What Lark says to the hall when it gathers: one of these, a line at a time.
-    addresses: [
-      [
-        'Okay, okay. Can the back hear me? Back? Great.',
-        'Spokes tonight. The kitchen says we are good on rice and bad on salt. Anyone going out east: salt.',
-        'The roof crew says the north end leaks. The roof crew also says it is tired. If you are not roof crew and you have hands, you are roof crew tomorrow.',
-        'Skill share. Sprocket is doing chains and gears. Bella is doing something with lentils she refuses to describe in advance.',
-        'Somebody left a really good coat on the free table. That was a kind thing. Whoever took it, that is fine too. That is what it is for.',
-        'That is spokes. Nobody has to stay. Most of you will. You always do.',
-      ],
-      [
-        'Hi. A quick one, then music, if the guitar survived.',
-        'Someone asked who decided the new latrine rota. Nobody decided. Ten people turned up and argued until it was fair. Come and argue next time.',
-        'We sent forty tins of fish to Concord. They sent back a letter about process. We are framing it.',
-        'Hex says the wall is fine. Hex always says the wall is fine. Hex is usually right. Thank Hex.',
-        'There are people here who slept in doorways before any of this. They are still here, and they are not in doorways. That is not nothing.',
-        'Okay. Music. Be kind to the guitar.',
-      ],
-      [
-        'Evening. Grab a crate, the benches are full.',
-        'The free table is empty, which means it worked. Fill it again tomorrow.',
-        'News from outside. Mother Rat traded the old forklift to the Docks for two nets and a promise. The promise was the good part.',
-        'Skill share tonight is me, teaching you to sweep. I am serious. Everybody thinks they can sweep.',
-        'Nobody here is in charge of you, which means you are. Some nights that is the scariest thing I know.',
-        'Right. Go on. The broom is by the door.',
-      ],
-    ],
-    jobIntro: 'Mother Rat does not give orders. She mentions things that need doing, and looks at you.',
-    cast: [
-      {
-        id: 'rat', name: 'Mother Rat', role: 'leader', title: 'Nobody\'s Boss', weapon: 'bat', wardrobe: 'L_rat',
-        greet: {
-          first: 'Oh, look. Another one who walked past the sign and thinks I am in charge. I am not. Nobody is. I have been squatting on Cannery Row since 1988, I fought the cops on this very dock in the strike, and I have been waiting for the end of the world my entire adult life. Frankly, it has been a little disappointing.',
-          again: ['You again. Grab a paintbrush or get out of the way.', 'Did someone tell you I was in charge? Who was it, I will hit them.'],
-          hurt: 'You look like hell. Go see Sprocket, she has got whiskey and staples.',
-          night: 'Night is when you can hear the hummingbird feeders. No, I will not explain that.',
-          trusted: 'You. I like you. I would never tell you that, so I did not say that.',
-        },
-        topics: [
-          { id: 'ready', ask: 'People say you were ready for this.', say: 'We were ready for it because we had already been thrown out of it. No power on this block since the eighties. We grow our own, we fix our own, and we have been fighting landlords, cops and Giuliani for forty years. A zombie is easy. A zombie does not have a lawyer.', then: ['others', 'ever'] },
-          { id: 'others', sub: true, ask: 'What do you make of the other settlements?', say: 'The Refuge is capitalism with better walls. The Judge is a nice old lady who murders people. the Fort is a bunch of sweet boys saluting a dead government. They are all rebuilding the thing that was killing us already. And in six months they will all be trading with us anyway, because we are the only ones who know how to fix a bicycle.', standing: 1 },
-          { id: 'ever', sub: true, ask: 'Did you ever want it to end?', say: 'Honey, I used to stand on this dock and scream for it. I lost my whole building in the first week, thirty-five years of neighbors. Ask me again when I am drunk.', standing: 2, set: 'rat_truth' },
-          { id: 'paint', ask: 'Why paint the walls?', say: 'Because it is ours. Because Fort Vigil is the color of a bureaucrat. And because when the dead come up to our wall, the last thing they see will be a twelve-foot pink rat with a middle finger. I am not saying they notice. I am saying I notice.' },
-          { id: 'squat', ask: 'What needs doing?', req: { standing: 10 }, say: 'I am not asking you to do anything, because I do not do that. But there is a building on Foundry Street, the Foundry squat, that held out longer than anybody, and the people in there have gone quiet, and somebody ought to go kill everything on that block and see. I just think that is an interesting thing that a person could do.', then: ['squat_yes'], once: true },
-          { id: 'squat_yes', sub: true, ask: 'I am the person who could do it.', say: 'Well, I did not ask you. Remember that when you tell it later. Bring a shotgun.', job: 'tompkins_csquat' },
-          { id: 'squat_done', pay: 'tompkins_csquat', req: { flag: 'tompkins_csquat_done', notFlag: 'tompkins_csquat_paid' }, ask: 'The block around the Foundry squat is clear.', say: 'And the people? No. No, I can see from your face. They went out swinging? Of course they did. I was at their wedding, those two, in 1994, it had a tuba. Take this. It is hers, and she would hate you, and she would want you to have it.', standing: 15, give: { sledge: 1, dynamite: 3 } },
-          { id: 'trust', ask: 'Anything in the free box?', req: { standing: 25 }, say: 'Everything in the free box is free. That is why it is the free box. Do not take the good stuff, I have been saving it. Ah, take the good stuff.', give: { dynamite: 1, ammo_shell: 24, whiskey: 1 }, daily: true },
-        ],
-        favours: { tompkins_csquat: { title: 'Clear the Foundry squat', type: 'kill', u: .7617, v: .0854, need: 35, reward: 320, desc: 'Kill thirty-five infected on the Foundry Street block around the squat, and find out what became of the people inside.' } },
-      },
-      {
-        id: 'sprocket', name: 'Sprocket', role: 'mechanic', title: 'Bike Mechanic', weapon: 'axe', wardrobe: 'scrap',
-        greet: { first: 'Sprocket. She/they, whatever, I have got my hands full. Bike courier, eight years, before all of it. I can get across this town without touching the ground, and I can fix anything with a chain.', again: ['You got parts? I will give you more than Bits does.', 'Hold this. No, not like that.'] },
-        topics: [{ id: 'roofs', ask: 'Without touching the ground?', say: 'Roofs. Fire escapes. Below 14th it is one continuous playground if you are not afraid of it. They are not good on stairs when you have a lead. Their real trick is that they never get bored. Do not be there when they catch up.', standing: 1 }],
-      },
-      {
-        id: 'bella', name: 'Bella Donna', role: 'general', title: 'Kitchen Witch', weapon: 'machete', wardrobe: 'scrap',
-        greet: { first: 'Oh, you are skin and bones, darling. I used to do a show at the Starlight in the Old Quarter, you know, until it fell over. Now I run the kitchen. Same audience, except these ones occasionally say thank you.', again: ['Have you eaten, darling?', 'Soup is soup. Do not ask.'] },
-        topics: [{ id: 'show', ask: 'You still do a show?', say: 'Saturdays. You had better believe it, sweetheart. Sequins do not rot. The world can end if it wants, but I have still got a closing number, and it needs a full house.', standing: 1 }],
-      },
-      {
-        id: 'hex', name: 'Hex', role: 'captain', title: 'Watches the Wall', weapon: 'crossbow', wardrobe: 'scrap', spot: 'gate',
-        greet: { first: 'I am not a captain. Nobody is a captain. I just happen to stand here a lot and tell people where to shoot.', again: ['Keep it down, they are listening.', 'You want a paintbrush or a crossbow? It is the same answer.'] },
-        topics: [{ id: 'skull', ask: 'Who painted the skulls?', say: 'Everyone. One for each of ours who turned. You paint your own friend. It helps. It also makes the wall stronger, because there is less of a gap. Nobody has ever understood that second part.' }],
-      },
-      {
-        id: 'lark', name: 'Lark', role: 'local', title: 'Sweeps the Shed', weapon: 'bat', wardrobe: 'scrap', spot: 'hq', keeper: true,
-        greet: { first: 'Hey. You are new, so: the Shed is open, nobody owns it, and if you take something off the free table you leave something or you do a shift. That is the whole rulebook. I am Lark. I do not run it. I sweep it, which around here is the nearest thing to running anything.', again: ['The Shed is open all night. Skill share at nine, if you have a skill.', 'The free table got a delivery. Mostly socks. Socks are good.', 'Somebody is fixing a guitar in the back. Pray for us.'] },
-        topics: [
-          { id: 'shed', ask: 'What was the Shed?', say: 'The cannery\'s packing shed. Sixty years of fish in tins, then twenty years of nothing, then us. We were squatting it long before the end. The landlord sent bailiffs twice. The dead sent a lot more than that. We held both.', then: ['ready'] },
-          { id: 'ready', sub: true, ask: 'Mother Rat says you were ready for this.', say: 'Ready is a big word. We knew how to feed two hundred people out of a skip, how to fix a roof without asking anybody, and how to decide things without a boss. That turned out to be the whole job. Nobody else had been practising.', standing: 2 },
-          { id: 'nobody', ask: 'How does anything get done with nobody in charge?', say: 'Slowly, out loud, and by whoever cares most. If you care about the roof leaking, congratulations, you are the roof now. People call that chaos. It is only honest about who does the work.' },
-          { id: 'skill', ask: 'What is skill share?', say: 'Anyone who knows something teaches it, at nine, in the Shed. Last night was splinting, the night before was sourdough, and the night before that was padlocks, which I am told was very well attended.' },
-        ],
-        notices: ['Skill share at nine in the Shed. Bring something you know.', 'The free table is restocked. Take what you need, leave what you can, do a shift if you cannot.', 'The Shed cots are first come, first served. Nobody gets moved on. That is the point.'],
-      },
-    ],
-    barks: {
-      guard: ["Pink side's quiet.", "Oh, that was a good one.", "Who's on the barrel? It's getting low.", "Nice try, grandpa."],
-      folk: ["Nobody's in charge here. That's kind of the point.", "It's a statement. Also, yeah, it's a weapon.", "Who took my wrench?", "Free box is open.", "Soup's up!", "They came for the gardens in 2004 too. We won that one."],
     },
   },
 
@@ -580,23 +495,23 @@ export const LORE = {
       {
         id: 'brandt', name: 'Dr. Imani Brandt', role: 'leader', title: 'Chief of Medicine', weapon: 'pistol', wardrobe: 'L_brandt',
         greet: {
-          first: 'Dr. Brandt, Albion General, emergency medicine. Hold out both your arms. Thank you. Turn. Thank you. Welcome to Triage. Sorry, I do that to everyone, and I will do it again next time.',
+          first: 'Dr. Brandt. Emergency medicine, twenty years of it. Hold out both your arms. Thank you. Turn. Thank you. Welcome to Triage. Sorry, I do that to everyone, and I will do it again next time.',
           again: ['Arms, please. Good. What can I do for you?', 'I have twelve minutes, so choose carefully.'],
           hurt: 'Do not talk. Lie down. Who taught you to tie that? Do not tell me.',
           night: 'I have been up thirty hours. If I seem kind, it is a symptom.',
           trusted: 'You are the only person on my list who brings things back instead of bleeding on them.',
         },
         topics: [
-          { id: 'clinic', ask: 'How many do you treat here?', say: 'Two hundred a week, walking in through the gate from every settlement this side of the mountain. Dayton people, Westmoor people, people from nowhere. Our rule is that nobody gets turned away, and everybody gets checked. We have had to hold that second rule at gunpoint more often than I would like.', then: ['checked', 'quar'] },
+          { id: 'clinic', ask: 'How many do you treat here?', say: 'Two hundred a week, walking in through the gate from every settlement this side of the mountain. {near} people, {near2} people, people from nowhere. Our rule is that nobody gets turned away, and everybody gets checked. We have had to hold that second rule at gunpoint more often than I would like.', then: ['checked', 'quar'] },
           { id: 'checked', sub: true, ask: 'What happens if someone is bitten?', say: 'They go to the white tent on the far side, and we tell them the truth. Then I sit with them. I have sat with one hundred and twelve people. It is the only part of medicine I have left that I am certain I do well.', standing: 2 },
           { id: 'quar', sub: true, ask: 'Do you know what this thing is?', say: 'I have a theory with no lab behind it. It is not a virus in any way I understand. Everyone carries it. Everyone. The bite only seems to speed up what is already in there. That is why we check the ones who die of ordinary things, too. Please do not repeat that outside these walls.', set: 'morning_truth', standing: 1 },
           { id: 'cure', ask: 'Do you think there will be a cure?', say: 'I used to be the kind of doctor who said no to that question quite gently. It is a yes-or-no question for a lab with electricity. Find me a working centrifuge and I will give you a better answer.' },
-          { id: 'cent', ask: 'Where would I find you a centrifuge?', req: { standing: 10 }, say: 'St. Brigid\'s, in the middle of Dayton. The third-floor path lab was still running on backup when we pulled out. We left a portable unit crated in the ambulance bay. Please do understand what you would be walking into. Everyone who died in that hospital is still in that hospital.', then: ['cent_yes'], once: true },
+          { id: 'cent', ask: 'Where would I find you a centrifuge?', req: { standing: 10 }, say: 'County General, in the middle of Dayton. The third-floor path lab was still running on backup when we pulled out. We left a portable unit crated in the ambulance bay. Please do understand what you would be walking into. Everyone who died in that hospital is still in that hospital.', then: ['cent_yes'], once: true },
           { id: 'cent_yes', sub: true, ask: 'I will bring it.', say: 'Take a trauma kit. I will mark the ambulance bay. Thank you, and do not be brave.', job: 'morning_cent', give: { medkit: 1 } },
           { id: 'cent_done', pay: 'morning_cent', req: { flag: 'morning_cent_done', notFlag: 'morning_cent_paid' }, ask: 'I have your centrifuge.', say: 'You went into St. Luke\'s. And you are not bitten, I can see that from here, but hold out your arms anyway. Thank you. I will have a real answer for you within a month, and it may be a terrible one. It will be the first true thing anyone has known about this. Come here. I do not hug. Consider this an exception.', standing: 18, give: { antibiotic: 4, stim: 2 } },
           { id: 'trust', ask: 'Can you spare any supplies?', req: { standing: 25 }, say: 'You keep our patients alive by keeping yourself alive. It is not charity, it is triage. Take it.', give: { medkit: 2, antibiotic: 2 }, daily: true },
         ],
-        favours: { morning_cent: { title: 'A centrifuge from St. Brigid\'s', type: 'fetch', u: .813, v: .3003, reward: 400, bonus: 'antibiotic', desc: 'Recover the crated portable centrifuge from the ambulance bay at St. Brigid\'s, in the middle of Dayton.' } },
+        favours: { morning_cent: { title: 'A centrifuge from County General', type: 'fetch', u: .813, v: .3003, reward: 400, bonus: 'antibiotic', desc: 'Recover the crated portable centrifuge from the ambulance bay at County General, in the middle of Dayton.' } },
       },
       {
         id: 'tomasz', name: 'Tomasz Bielski', role: 'medic', title: 'Pharmacist', weapon: 'smg', wardrobe: 'med',
@@ -606,7 +521,7 @@ export const LORE = {
       {
         id: 'nia', name: 'Nia Coleman', role: 'general', title: 'Stores and Intake', weapon: 'pistol', wardrobe: 'med',
         greet: { first: 'Intake. Name, where from, any bites, any fevers. You have to answer honestly. We check anyway, it just makes it nicer for everybody.', again: ['Stores are open.', 'Still no fever? Good. Keep it that way.'] },
-        topics: [{ id: 'why', ask: 'What did you do before?', say: 'I worked the front desk at Ballarat State admissions. I told people no for eleven years, in a very pleasant voice. Now I get to say yes to almost everybody, and I cry about once a day in that tent right there. It is honestly an improvement.', standing: 1 }],
+        topics: [{ id: 'why', ask: 'What did you do before?', say: 'I worked the front desk at college admissions. I told people no for eleven years, in a very pleasant voice. Now I get to say yes to almost everybody, and I cry about once a day in that tent right there. It is honestly an improvement.', standing: 1 }],
       },
       {
         id: 'rook', name: 'Rook', role: 'captain', title: 'Gate Security', weapon: 'rifle', wardrobe: 'mil', spot: 'gate',
@@ -620,7 +535,7 @@ export const LORE = {
           { id: 'ward', ask: 'Who is in the Ward?', say: 'People with fevers who are not turning, people healing slowly, and people who are not going to heal. The bitten do not come in here; that is the white tent, and Rook. Everyone else stays as long as they need. Nobody gets wheeled to the end of a corridor to die. There is no end of the corridor. I made sure.', then: ['alone'] },
           { id: 'alone', sub: true, ask: 'You sit with the dying?', say: 'Someone does, every time. It is the one rule in here I would fight Brandt over. We have lost a lot of people. None of them were alone. When I cannot do it, a volunteer does, and I have never once failed to find a volunteer.', standing: 2 },
           { id: 'letters', ask: 'What do you read to them?', say: 'Letters, mostly. People write to whoever they lost, or whoever they hope is still out there, and ask me to read them aloud when they cannot. I have read love letters to people who died in March. I have read a complaint about council rates. Everyone gets to say what they need to.' },
-          { id: 'before', ask: 'What did you do before?', say: 'Elderly care, Ballarat General, nights. Fifteen years with people at the end of very long lives. Now they come in at nineteen. The work is the same. You hold the hand, you tell the truth gently, and you let them do the talking.' },
+          { id: 'before', ask: 'What did you do before?', say: 'Elderly care, nights. Fifteen years with people at the end of very long lives. Now they come in at nineteen. The work is the same. You hold the hand, you tell the truth gently, and you let them do the talking.' },
         ],
         notices: ['Visiting on the Ward in the afternoon. Wash your hands at the door.', 'Volunteers wanted to sit with patients overnight. Nobody should be alone in there.', 'Letters for the Ward go in the box by the door. Hugo will read them out if you ask.'],
       },
@@ -633,7 +548,7 @@ export const LORE = {
 
   garvey: {
     motto: 'Look after your block. Then look after the next one.',
-    jobIntro: 'Coach Calloway knows every family between the mill and the Esperance road. When she blows the whistle, you move.',
+    jobIntro: 'Coach Calloway knows every family between the mill and the top road. When she blows the whistle, you move.',
     cast: [
       {
         id: 'loretta', name: 'Odessa Calloway', role: 'leader', title: 'Block Captain', weapon: 'shotgun', wardrobe: 'L_loretta',
@@ -645,18 +560,18 @@ export const LORE = {
           trusted: 'You are starting now. Do not let it go to your head. Starters run the most.',
         },
         topics: [
-          { id: 'block', ask: 'How did you get everyone organized so fast?', say: 'Same way you run a summer league with no money. Lists. Who has a car, who has a key to the gym, whose grandmother is on insulin, whose uncle has a gun he is not supposed to have. The valley was keeping those lists long before anybody up in Esperance cared. When the Guard pulled back, I blew one whistle on Mill Road and four hundred people knew where to stand.', then: ['city', 'lost', 'whistle'] },
+          { id: 'block', ask: 'How did you get everyone organized so fast?', say: 'Same way you run a summer league with no money. Lists. Who has a car, who has a key to the gym, whose grandmother is on insulin, whose uncle has a gun he is not supposed to have. The valley was keeping those lists long before anybody uptown cared. When the Guard pulled back, I blew one whistle on Mill Road and four hundred people knew where to stand.', then: ['city', 'lost', 'whistle'] },
           { id: 'city', sub: true, ask: 'Do you resent how Esperance treated the valley?', say: 'Resent is a big word for a tired woman. Esperance closed our pool three summers running and then sent a man down here to give a speech about youth programs. Now Esperance sends us traders, and I take their spades and I feed them. A grudge burns calories. I am rationing.', standing: 2 },
-          { id: 'lost', sub: true, ask: 'Have you lost many?', say: 'My husband, Leon, the first day, on the morning bus up to Esperance. My sister. Fourteen of my girls, that I know of. I keep their jersey numbers on the board in the church, not their names. I can read numbers. On Sunday the Reverend reads the names. It takes forty minutes now. Nobody has ever once complained.', standing: 2, set: 'loretta_names' },
+          { id: 'lost', sub: true, ask: 'Have you lost many?', say: 'My husband, Leon, the first day, on the morning bus into town. My sister. Fourteen of my girls, that I know of. I keep their jersey numbers on the board in the church, not their names. I can read numbers. On Sunday the Reverend reads the names. It takes forty minutes now. Nobody has ever once complained.', standing: 2, set: 'loretta_names' },
           { id: 'whistle', sub: true, ask: 'What is the whistle for?', say: 'A whistle carries four blocks and never runs out of batteries. One long, get inside. Two short, get on the wall. Three, you run for the church and you do not stop for anybody, me included. The kids learned it in a day. Grown men took a week.', standing: 1 },
           { id: 'food', ask: 'Something smells incredible.', say: 'That is Big Tiny. It is mostly pigeon. Do not ask, eat. Everybody who comes through my gate gets one plate. No tryouts. It is the only rule I ever made that I never had to explain.', give: { beans: 1 }, once: true, standing: 1 },
           { id: 'court', ask: 'You kept the basketball court going?', say: 'In the middle of all this, yes. You know what a fifteen-year-old does with nothing to do and a dead city outside the wall? Neither do I, and I am not finding out. Next is called, losers run the stairs, and the wall crew plays winners on Sunday. The wall crew has not won since August.', standing: 1 },
-          { id: 'kids', ask: 'What needs doing around here?', req: { standing: 10 }, say: 'Carver Mill School, up the Esperance road. That was my gym for thirty years. We got the buses out the first week, but some kids hid in there, the way kids do, and my assistant went back for them. Mr. Okoye. Taught sixth grade, kept the clock for me on Saturdays. That was a month ago. The other night somebody saw a light in the gym. It is probably nothing. It has got to be nothing. Would you go look?', then: ['kids_yes'], once: true },
+          { id: 'kids', ask: 'What needs doing around here?', req: { standing: 10 }, say: 'Carver Mill School, up the valley road. That was my gym for thirty years. We got the buses out the first week, but some kids hid in there, the way kids do, and my assistant went back for them. Mr. Okoye. Taught sixth grade, kept the clock for me on Saturdays. That was a month ago. The other night somebody saw a light in the gym. It is probably nothing. It has got to be nothing. Would you go look?', then: ['kids_yes'], once: true },
           { id: 'kids_yes', sub: true, ask: 'I will go right now.', say: 'Take a radio. Get up in the bleachers, the high side, and hold the channel open as long as you can. If anybody is in there, they know my voice. Tell them Coach says come out.', job: 'garvey_school' },
           { id: 'kids_done', pay: 'garvey_school', req: { flag: 'garvey_school_done', notFlag: 'garvey_school_paid' }, ask: 'I held the radio at the school. Three kids came out.', say: 'Three. Okay. Okay. And Okoye? No. No, he would not have left them. He would have kept the clock right to the end. Sunday the Reverend reads his name, and you sit up front with me. That is not a request.', standing: 20, give: { riot: 1, medkit: 3 } },
           { id: 'trust', ask: 'Could you spare a little?', req: { standing: 25 }, say: 'For you? Take it. Shells, a kit, something to eat. And bring the bag back. I am not running a charity, I am running a team.', give: { medkit: 1, ammo_shell: 16, beans: 2 }, daily: true },
         ],
-        favours: { garvey_school: { title: 'The light in Carver Mill School', type: 'hold', u: .3418, v: .8057, reward: 350, bonus: 'stim', desc: 'Go to Carver Mill School, up the road toward Esperance, and hold the radio open for anyone still hiding in the school.' } },
+        favours: { garvey_school: { title: 'The light in Carver Mill School', type: 'hold', u: .3418, v: .8057, reward: 350, bonus: 'stim', desc: 'Go to Carver Mill School, up the valley road, and hold the radio open for anyone still hiding in the school.' } },
       },
       {
         id: 'tiny', name: 'Big Tiny', role: 'general', title: 'Pitmaster', weapon: 'axe', wardrobe: 'civ', spot: 'plaza',
@@ -665,12 +580,12 @@ export const LORE = {
       },
       {
         id: 'marcus', name: 'Marcus Tull', role: 'arms', title: 'Arms and Security', weapon: 'sniper', wardrobe: 'civ',
-        greet: { first: 'Marcus. Two tours in Fallujah, and then I came home and drove the 60 bus out to Esperance for twenty years. Coach asked me to look after the wall. I played for her in the nineties. You do not tell Coach no. What do you need?', again: ['Need something?', 'Water tower is mine at sundown. Do not walk the east side around then.'] },
+        greet: { first: 'Marcus. Two tours in Fallujah, and then I came home and drove the 60 bus up the valley for twenty years. Coach asked me to look after the wall. I played for her in the nineties. You do not tell Coach no. What do you need?', again: ['Need something?', 'Water tower is mine at sundown. Do not walk the east side around then.'] },
         topics: [{ id: 'iraq', ask: 'Is this anything like Fallujah?', say: 'No. Over there, I never knew who was coming for me. Here I always know, and I can see them from a mile away. Nobody is confused about whose side anyone is on. I have got to say, I sleep better. Tell Coach I said that and I will deny it.', standing: 1 }],
       },
       {
         id: 'ray', name: 'Deacon Ray', role: 'junk', title: 'Keeps the Salvage', weapon: 'bat', wardrobe: 'scrap',
-        greet: { first: 'Ray. Deacon at Mount Carver, and I had a chop shop on Tanner Street for about thirty years. The Lord knew about both. Bring me scrap, and I will give you a fair price, which is more than I gave most people.', again: ['What have you got?', 'Coach says I have to give you a fair price. So I am.'] },
+        greet: { first: 'Ray. Deacon at Mount Carver, and I had a chop shop behind the tyre place for about thirty years. The Lord knew about both. Bring me scrap, and I will give you a fair price, which is more than I gave most people.', again: ['What have you got?', 'Coach says I have to give you a fair price. So I am.'] },
         topics: [{ id: 'shop', ask: 'A deacon with a chop shop?', say: 'Son, every car in this wall came through me. Half of them, I already knew. There is a Buick out on Mill Street I stole twice. I look at it and I say, well, look at you now, doing something useful. Same as me.', standing: 1 }],
       },
       {
@@ -687,115 +602,28 @@ export const LORE = {
       folk: ["You eat yet?", "Choir's at five.", "Who's on water today?", "That boy can fix anything with a bit of wire, I'm telling you.", "Coach said so.", "Y'all save me a plate."],
     },
   },
-
-  tryon: {
-    motto: 'Keep it quiet. Keep it standing.',
-    // What Maureen Tierney says to the hall when it gathers: one of these, a line at a time.
-    addresses: [
-      [
-        'Right, settle down. Notices, then soup. I am not doing soup first, you will not listen.',
-        'The bell tower roof is patched. Thank you to the Marsh lads, and to whoever lent them the ladder without being asked.',
-        'Sister Agnes asks that the herbs by the cloister be left alone. Sister Agnes asks quite firmly.',
-        'A christening on Sunday, the Doyle baby. Bring something if you have it. Bring yourself if you do not.',
-        'And a wake on Tuesday for Mr. Flanagan, who sat on the bench by that door for thirty years telling everyone they were doing it wrong. He was usually right.',
-        'That is all. Soup is up. Bowls back after.',
-      ],
-      [
-        'Evening, everyone. Sit down, please, the soup is not going anywhere. I have locked it in.',
-        'It is Thursday. Do not argue with me about whether it is Thursday. Cards are on the table.',
-        'Eyes down. First number. On its own, number one.',
-        'Two little ducks, twenty-two. Legs eleven. Key of the door, twenty-one.',
-        'Someone at the back has a line already. Of course it is Bronwyn. Check her card, she makes crossbows.',
-        'The prize is a tin of peaches and a night on the good cot. Well done. Eyes down again.',
-      ],
-      [
-        'Quiet, please. A short one tonight. Father is saying the office on the wall, so you have me.',
-        'The parish register. Two births, one marriage, three burials. Same as any month, really. We are still a parish.',
-        'The school meets in here tomorrow, the yard is flooded. Stack the benches after soup, please.',
-        'Somebody asked what we want the old registers back from the city for.',
-        'So that when someone asks who lived on this street, there is an answer with names in it. That is all a parish ever was. Names, and soup.',
-        'Soup is up.',
-      ],
-    ],
-    jobIntro: 'Father Rourke keeps the work list in the back of the parish ledger. Here is what is left on it.',
-    cast: [
-      {
-        id: 'finch', name: 'Declan Rourke', role: 'leader', title: 'Pastor of St. Brigid\'s', weapon: 'machete', wardrobe: 'L_finch',
-        greet: {
-          first: 'You came in off the west side, then. Most do not. Father Declan Rourke. I have had this parish twenty-two years: christenings, funerals, bingo on a Thursday. When it started, the whole street came to the church, because that is what this street has always done in a bad winter. So now I run a fortress. God has a sense of humour.',
-          again: ['What news from outside the walls?', 'You find us in good order. We have just patched the roof on the bell tower.'],
-          hurt: 'You are bleeding on my steps. Go and see the nurse in the school hall. She is very good.',
-          night: 'The watch is set. I still walk the wall myself, and say the office up there. It is the only time I sleep afterwards.',
-          trusted: 'Good to see you. People here ask after you, you know.',
-        },
-        topics: [
-          { id: 'real', ask: 'A priest, running a place like a garrison?', say: 'The people who built this church came off the boats with nothing and cut the stone themselves, out of the quarry up behind the Yards. It was built to last, and it has. As for the garrison: give a frightened man a post on a wall with a name and a history, and he will stand on it against a thousand dead. I have been telling people who they are from a pulpit for twenty years. It turns out it works on a wall as well.', then: ['actor', 'alone'] },
-          { id: 'actor', sub: true, ask: 'So it is all a sermon.', say: 'Of course it is. What do you think a garrison ever was? Frightened men telling each other a story about who they are. It holds, though. And now, if you will excuse me, I have the east wall to look at.', standing: 2, set: 'finch_real' },
-          { id: 'alone', sub: true, ask: 'Do you ever get to stop being Father Rourke?', say: 'My sister used to tell me when to stop. The first night, she went back for her boy. I find that if I am Father Rourke from dawn until dusk, there are only a few hours in which I have to be Declan. So. Yes. At those times.', standing: 2 },
-          { id: 'why', ask: 'Why crossbows? You have guns.', say: 'Sound. Gunfire travels for miles, and these streets are full of things that come to it. We are a small quiet island in the middle of the tenements, and we would like to keep it that way. Also, you can get a bolt back. The rifles are for when it has already gone wrong.' },
-          { id: 'tapestry', ask: 'Does St. Brigid\'s need anything?', req: { standing: 10 }, say: 'There is one thing, and I know how it sounds. Every christening, wedding and burial on this street since 1880 is in the parish registers, and the diocese took them away in May to be copied, to its archive in the Old Quarter. Half the people on that wall are in those books, and their parents, and theirs. I would like them home.', then: ['tap_yes'], once: true },
-          { id: 'tap_yes', sub: true, ask: 'I will go and get them.', say: 'Thank you. I mean that. Do mind the bindings.', job: 'tryon_tapestry' },
-          { id: 'tap_done', pay: 'tryon_tapestry', req: { flag: 'tryon_tapestry_done', notFlag: 'tryon_tapestry_paid' }, ask: 'I have your parish registers.', say: 'Oh. Oh, look at them. A hundred and forty years of this street, every one of them written down. Here. Take these, from the armory, you have earned them. I am going to go somewhere quiet now for a few moments.', standing: 18, give: { axe: 1, stim: 2, dynamite: 2 } },
-          { id: 'trust', ask: 'Could you spare anything from the armory?', req: { standing: 25 }, say: 'For you, within reason. Reggie! The usual for our friend!', give: { ammo_rifle: 40, grenade: 1, medkit: 1 }, daily: true },
-        ],
-        favours: { tryon_tapestry: { title: 'The Parish Registers', type: 'fetch', u: .354, v: .1367, reward: 450, bonus: 'stim', desc: 'Recover the parish registers of St. Brigid\'s from the diocesan archive in the Old Quarter, across town: every christening, wedding and burial in Westmoor since 1880.' } },
-      },
-      {
-        id: 'reginald', name: 'Reggie Marsh', role: 'captain', title: 'North Gate Watch', weapon: 'spear', wardrobe: 'mil', spot: 'gate',
-        greet: { first: 'Stop there. Let me see your hands. Fine, you are all right. Reggie Marsh. I did tax compliance at Deloitte, if you can believe it, and I was an altar boy here, which you probably can. Please do say something if I am doing this wrong.', again: ['Pass. Was that all right?', 'All quiet on this side.'] },
-        topics: [
-          { id: 'deloitte', ask: 'How is the gate treating you?', say: 'Do you know, I have killed more than two hundred of them with this thing? It is a pike. I built it out of a parking sign. In all my years at Deloitte I never had a single day when I knew I had helped anybody. I actually have a sense of purpose now. It is awful. I love it.', standing: 1 },
-        ],
-      },
-      {
-        id: 'bronwyn', name: 'Bronwyn', role: 'arms', title: 'Fletcher and Smith', weapon: 'crossbow', wardrobe: 'civ',
-        greet: { first: 'I was a set designer at the Albion Opera. I can build most things from most other things, so now I build crossbows. The bolts are parking meter poles. They go through a skull very quietly.', again: ['Need something that goes through a skull? Quietly?', 'Bring me scrap. I can always use scrap.'] },
-        topics: [{ id: 'finch', ask: 'What do you really think of him?', say: 'Father Declan? Everyone thinks he is a bit much. He is a bit much. And he has got three hundred people who should all be dead sleeping safely every night. I would follow him anywhere. Just do not ever tell him.', standing: 1 }],
-      },
-      {
-        id: 'sister', name: 'Sister Agnes', role: 'general', title: 'Cellarer', weapon: 'machete', wardrobe: 'civ',
-        greet: { first: 'Sister Agnes. Yes, a real one. I taught the third grade in that school across the yard for thirty-one years, and I lived in the convent behind it. I was the only one here who knew where everything was kept. Father Rourke asks me to keep the stores. I do so, and I pray for whoever is on the wall.', again: ['God keep you. The stores are open.', 'Yes, it is the altar wine, and no.'] },
-        topics: [{ id: 'real', ask: 'What do you make of this place now?', say: 'A convent was always a place where frightened people shut the door on a terrible world, kept the old books, and waited for it all to be over. That seems to me fairly accurate. I have never in my life felt so useful.', standing: 1 }],
-      },
-      {
-        id: 'tierney', name: 'Maureen Tierney', role: 'local', title: 'Parish Secretary', weapon: 'crossbow', wardrobe: 'civ', spot: 'hq', keeper: true,
-        greet: { first: 'If you are here for soup, it is at six. If you are here for bingo, it is Thursday. If you are here for Father Rourke, he is on the wall; he is always on the wall. Maureen Tierney, parish secretary since nineteen ninety-one. I kept this hall booked through three bishops and a flood. I can keep it through this.', again: ['Soup at six. Bowls back after, please.', 'Thursday is bingo. It is always Thursday. Do not ask me what day it is now.', 'The notices are on the board. Read them, I took a long time over the lettering.'] },
-        topics: [
-          { id: 'bingo', ask: 'You still run bingo? Now?', say: 'Every Thursday since nineteen fifty-two, and the dead have not managed to cancel it yet. The prizes are worse: a tin of peaches, a pair of socks, a night on the good cot. People who have not laughed in a month laugh at the calls. That is not frivolous. It is the same work Father does at Mass. He has better robes.', then: ['calls'] },
-          { id: 'calls', sub: true, ask: 'Do you still do the calls?', say: 'Of course. Two little ducks. Legs eleven. Top of the shop. The new ones learn them off the old ones. I hear the children calling them in the yard. So something gets passed on, if not the Latin.', standing: 2 },
-          { id: 'hall', ask: 'What happens in the Parish Hall?', say: 'Whatever needs to. Soup at six. The school, when it rains. The wake, when someone goes. Cots along the walls for anyone burned out of their flat. It was built for weddings and jumble sales, and the women who raised the money for it would be glad of what it does now.' },
-          { id: 'father', ask: 'What do you make of Father Rourke?', say: 'A good priest and a terrible administrator, and the second one is my job. He thinks the walls hold this street together. The walls keep the dead out. What holds the street together is soup at six and somebody remembering your name. Do not tell him I said so. He knows.' },
-        ],
-        notices: ['Soup at six in the Parish Hall. Bowls back after, please.', 'Bingo on Thursday as always. Prizes from the parish, and from whoever won last week.', 'The Parish Hall cots are for anyone burned out of their flat. Ask Maureen.'],
-      },
-    ],
-    barks: {
-      guard: ["Bolt away.", "Save your rounds, use the bolts.", "Nothing moving in the schoolyard.", "Phil, I need a relief, my feet are killing me.", "Quiet on the east side."],
-      folk: ["Morning.", "I was in tax. Now I make arrows.", "Don't step on the herbs.", "Keep your voice down, it carries in here.", "Who took the good whetstone?"],
-    },
-  },
 };
 
 // Anybody without a written part still has a life. These combine into a person.
 export const BEFORE = [
   'I drove the 15 tram for twenty-two years. You would be amazed how much of this job is the same. Everybody is screaming, and you keep your eyes on the road.',
-  'I was a paralegal on Exchange Avenue. I had just paid off my loans. I think about that a lot.',
+  'I was a paralegal. I had just paid off my loans. I think about that a lot.',
   'I sold hot dogs outside Union Terminal. I know, right? Now I am a very important person.',
   'I taught fourth grade in Northgate. A few of them made it. I keep count.',
   'Doorman. Thirty years, 9th and Kingsway. I knew every one of them by name. I saw a few of them on the way here, too.',
   'I was an actor. Well. I waited tables. I had a line on Law and Order once.',
-  'I ran a nail salon on Dayton Avenue. I am still doing nails, in a way, you would not believe how often somebody loses one.',
-  'I dug the Weston Tunnel. Eleven years of it. I know what is under that ridge. Do not go through it at night.',
+  'I ran a nail salon. I am still doing nails, in a way, you would not believe how often somebody loses one.',
+  'I dug the tunnel under the ridge. Eleven years of it. I know what is down there. Do not go through it at night.',
   'Stockbroker. No, really. I know. Nobody will trade me anything for it.',
-  'I delivered takeaway on a bike. I can still tell you the fastest route between any two points in Albion. I was very, very good at it.',
+  'I delivered takeaway on a bike. I can still tell you the fastest route between any two points in the city. I was very, very good at it.',
   'Power company lineman. Everyone asks if I can get the power back on. I can do that, in about nine years, with a staff of twenty thousand.',
-  'I worked the perfume counter at Hartley\'s on Exchange Avenue. It is amazing what I can still smell.',
-  'Albion Fire. Engine 7. I do not want to talk about the first week.',
+  'I worked the perfume counter at Hartley\'s. It is amazing what I can still smell.',
+  'Fire service. Engine 7. I do not want to talk about the first week.',
   'I am fifteen. Seven weeks ago I was worried about a maths test. I guess this is what I do now.',
-  'I was a barista on Quay Street and I had a podcast. I am so sorry.',
+  'I was a barista and I had a podcast. I am so sorry.',
   'I was in the city for a conference. A weekend. I am from Omaha. I keep thinking I should call my boss.',
-  'I cooked at a starred place in the Old Quarter. I am very happy to tell you what is wrong with what you are eating.',
-  'Pediatric nurse at St. Brigid\'s. I would rather talk about something else.',
+  'I cooked at a starred place. I am very happy to tell you what is wrong with what you are eating.',
+  'Pediatric nurse at the children\'s hospital. I would rather talk about something else.',
 ];
 
 export const WEAPON_TALK = {
@@ -808,7 +636,7 @@ export const WEAPON_TALK = {
   crossbow: 'Quiet, and I can reuse the bolts. Plus I look amazing.',
   bat: 'Louisville Slugger. Signed by Reggie Jackson. Yes, I know what it was worth. Yes, I know what it is worth now.',
   machete: 'Hardware store on Main Street. The man had a whole wall of them. Nobody ever asked him why.',
-  katana: 'It came from a wall in Esperance. It was a decoration. I had it sharpened, and it turned out to be a very good decoration.',
+  katana: 'It came off somebody\'s wall. It was a decoration. I had it sharpened, and it turned out to be a very good decoration.',
   axe: 'Off a fire engine. People tend to let you go first when you are carrying one.',
   spear: 'Made it myself out of a stop sign pole. Reach is everything. Stay out of the arms and you live.',
 };
@@ -834,19 +662,68 @@ export const COMMON_BARKS = {
 
 // What someone is doing right now colours what they will say about it.
 export const ACTIVITY_TALK = {
-  sit: ['Just getting off my feet. Sit, if you want. Nobody here is going to bother you.', 'We do this every night. Somebody tells a story, and somebody corrects it. It is about the only thing that has not changed.', 'I had four hours on the wall. This fire is the best thing that has happened to me all week.'],
+  queue: [
+    "New bunk assignment. I've been sleeping over the kitchen and the bread shift starts at three.",
+    "My pay went to somebody with the same surname. Second time this month. We take turns coming in to sort it out.",
+    "A letter came for my mum. They want her here in person and she can't manage the steps.",
+  ],
+  bar: [
+    "Only when my brother's paying. He's due in from {near} this evening.",
+    "I come in after the late shift. There's usually somebody here who knows the scores from the card game.",
+    "First time in weeks. They used to keep a jar of pickled eggs on the counter. I miss those.",
+  ],
+  sit: [
+    "Here, I'll budge up. That end tips a bit.",
+    "Go on. If a little girl in a blue jumper comes looking for me, tell her you haven't seen me. We're up to round nine.",
+    "Please do. I was hoping somebody would come by who'd been out on the roads. How's it looking towards {near}?",
+  ],
   sleep: ['Mmph.', 'Come back tomorrow.'],
-  work: ['Same as yesterday: fix what broke. Something always broke.', 'If I keep my hands busy I do not have to think. It works about half the time.', 'We need this done before dark. Everything here needs doing before dark.'],
-  farm: ['Blight on the south rows again. I am not a farmer. I sold insurance. But I am getting there.', 'People laugh until they get hungry.', 'A garden is the only thing here that gets better if you leave it alone for a day.'],
-  shop: ['Prices went up again. I blame the Refuge. Everyone blames the Refuge.', 'Trying to trade a car battery for a pair of boots that fit. Wish me luck.', 'Just looking. You look at things, you remember what it was like to want things.'],
-  talk: ['We were just saying. You ever think about how there used to be a whole department for parking?', 'Trading stories. It is that or trade complaints.', 'Oh, you know. Who is sleeping with who, who took whose blanket. Same as any town.'],
-  class: ['Miss says I have to know my times tables in case there is a test. There is always a test.', 'Today we did Ballarat history. Nobody knows how it ends.'],
-  teach: ['We do reading and sums, and which end of a rifle is which. In that order, I insist.', 'They are going to need to know what the world was, or they will not know what to build.'],
-  mourn: ['I come here most days. I do not say anything. It just seems rude not to.', 'That one is my sister. They got the spelling wrong and I never had the heart to say.'],
-  stand: ['Just taking a minute. You get about one a day.', 'Quiet today. I will take it.'],
+  work: [
+    "Shaving a little off the bottom. Swells up when it rains and the poor sod on mornings has to get someone to let him out.",
+    "See those square holes? This used to be a bunk. We've had a table and three stools out of it so far.",
+    "I'm on repairs till the whistle. If it's yours, scratch your bunk number underneath so I can get it back to you.",
+  ],
+  farm: [
+    "Watch where you put your feet. I've got onions in along the edge and they look just like grass at first.",
+    "Trying to get a second crop out of this patch. My sister reckons the soil needs a rest. She gets her share either way.",
+    "We used to get seed potatoes by the sack from the valley farms. Now I have to stand in the kitchen at peeling time and pick through the scraps.",
+  ],
+  shop: [
+    "Something for my sister's birthday. I've got eight spades and she can see me from the window, so I'm taking my time.",
+    "I'm finding out what they'll take for a car battery. It's a long way to carry one just to get told no.",
+    "Just waiting for the crowd to thin out. I owe a couple of people money.",
+  ],
+  talk: [
+    "Trying to work out who lived closest to us before we came here. So far I've found a bloke who used to deliver our milk.",
+    "We're getting a card together for a friend over at Triage. Someone's gone to find a pen.",
+    "Settling a bet. Do you remember if there was a clock over the door at the Junction Diner?",
+  ],
+  class: [
+    "We're drawing the way home. I've got the tunnel in but I've run out of paper for the rest.",
+    "I'm writing to my cousin at the Docks. He's only little so I'm doing the big letters.",
+  ],
+  teach: [
+    "Letters today. They each get half a page and an envelope between two. The courier takes them if there's room.",
+    "I draw the roads in chalk. They fill in the places they know. You should see how many kids put home somewhere along the same stretch of road.",
+  ],
+  mourn: [
+    "My sister. They got the spelling wrong and I haven't had the heart to say.",
+    "I worked on the ward when they brought the first lot in. I knew most of this row.",
+    "A friend from school. His mum's out at {near}. I come by for her.",
+  ],
+  stand: [
+    "Waiting for my other half. She said to meet her here after shift and I forgot to ask which shift.",
+    "Listening for the mail call. There's a bloke at the Docks who promised he'd write if my brother came through.",
+    "I've got ten minutes before I have to be back. You can have five.",
+  ],
   play: ['You cannot catch me!', 'Are you a real soldier? Can I hold that?'],
 };
 
+ACTIVITY_TALK.warm = [
+  "Drying the cuffs. I can get through a whole day in a wet coat if the cuffs are dry.",
+  "I'm down for the last bucket of water tonight. Soon as everyone's gone I'll put it out.",
+  "Trying to get some feeling back in these fingers. Dropped my key down the gap in the boards twice today.",
+];
 ACTIVITY_TALK.browse = ACTIVITY_TALK.shop;
 ACTIVITY_TALK.patrol = ['Walking the inside of the wall. If something is getting through, you hear it down here first.', 'Twice round, then I get to sit down. That is the deal.', 'Up top they can see further. Down here we are the ones who actually get there.'];
 
@@ -862,6 +739,7 @@ export const ACTIVITY_BARKS = {
   teach: ["Eyes up here, please.", "Seven times eight. Anyone?", "Who can tell me what that word means?"],
   class: ["Fifty-six!", "Can we go outside now?", "He's copying me!"],
   mourn: ["Miss you, you old fool.", "I lit one for you.", "Kids are fine. They ask about you."],
+  warm: ["Mind the sparks.", "Other side, there's room.", "Whose gloves are these?", "Get your feet up off the ground."],
   kid: ["You can't catch me!", "Tag, you're it!", "My dad got a hundred of them.", "I'm not scared. I'm not!", "Is that a real gun?", "Did you go past my school out there? Is it still there?", "That's not fair, I wasn't ready!"],
 };
 
@@ -878,15 +756,15 @@ export const KID_BEFORE = [
 export const CONVERSATIONS = {
   // After dark the stalls keep going, quietly, and nobody asks where anything came from.
   nightmarket: [
-    ["You got the thing?", "Keep your voice down.", "Do you have it or not?", "Behind the crates. Ten minutes."],
-    ["Where'd you get this?", "You don't want to know.", "I kind of do.", "No. You don't."],
+    ["Did you bring the little shoes?", "In the flour sack. Try them on her before you pay me."],
+    ["That's my old locker number.", "The whole lot came out of the works.", "Can I see the inside of the door?"],
     ["That's Fort Vigil ammo.", "It's ammo.", "It's got their stamp on it.", "Then don't shoot it at them."],
     ["Antibiotics. Real ones.", "Sealed?", "Mostly.", "What's mostly?"],
     ["I never saw you, {name}.", "Saw who?", "Good."],
     ["Who's that guy watching us?", "Nobody. Keep walking.", "He's still looking.", "So look less."],
     ["Does the council know about this?", "The council buys from me.", "Huh.", "Yeah."],
     ["How much for the whole box?", "You can't afford the whole box.", "Try me.", "Forty spades and you forget my name."],
-    ["These came off a body.", "Everything comes off a body now.", "Fair."],
+    ["Someone's sewn a name in the collar.", "Want me to cut it out?", "Leave it. I know the family."],
     ["You're out late.", "Can't sleep. You?", "Can't sleep, and I've got a shipment.", "Same as usual, then."],
     ["Careful with that one, it's been cut with something.", "Cut with what?", "Nobody's died yet.", "Yet?"],
     ["I heard you can get a way out of the city.", "From who?", "That's what I'm paying you to tell me.", "Not here."],
@@ -894,18 +772,18 @@ export const CONVERSATIONS = {
     ["Put that away, there's a guard.", "He's a customer.", "Oh.", "Everybody's a customer, {name}."],
   ],
   general: [
-    ["You sleep at all?", "Couple hours.", "Yeah, same."],
-    ["How's the leg?", "Better. Still can't do stairs.", "You should get off it.", "Yeah, I know."],
-    ["Whose turn is it on the latrines?", "I think it's yours.", "I did it last week.", "Then I don't know, ask Dee."],
-    ["{name}, you got a minute?", "Not really. What's up?", "It can wait."],
-    ["I keep thinking I left my stove on.", "In your apartment?", "Up on 86th. I know. It's stupid."],
-    ["Do you think anybody's coming?", "I stopped thinking about it.", "Yeah.", "Hand me that wrench."],
-    ["I dreamed about a sandwich last night.", "What kind?", "Pastrami. It was really good.", "I hate you."],
-    ["They're saying the water's okay now.", "Who's saying that?", "Everyone, I don't know.", "I'm still boiling mine."],
-    ["You still got that radio?", "Battery's dead.", "Did you ever get anything on it?", "Static, mostly. Some guy reading numbers."],
-    ["Your kid's getting tall.", "I know. Nothing fits her.", "I might have a jacket somewhere.", "That'd be great, thanks."],
-    ["What day is it?", "Tuesday, I think.", "You think?", "It's Tuesday. Let's say it's Tuesday."],
-    ["You miss the bus?", "Every day.", "You hated the bus.", "I know I did."],
+    ["Did they read my name out?", "Two parcels. One's leaking."],
+    ["How's the leg?", "I can get up the stairs now. Have to come down on my bum."],
+    ["{name}, were you on laundry yesterday?", "Yeah. You're missing the green sheet.", "How'd you know?", "It's hanging up in my room."],
+    ["I'm going over to the hall. Want anything?", "Have a look at the list for me. Bell with an E on the end."],
+    ["I keep dreaming about our old flat in town.", "The one above the dentist?", "Yeah. I get all the way up there and the key sticks. Every time."],
+    ["My dad drove the early bus.", "Did he let kids ride for free?", "If you said you were going to the pool.", "That was your dad?"],
+    ["Saw a light on at the old motel once.", "Which end?", "Upstairs, over the office."],
+    ["How long's the water been tasting like that?", "Since they changed the drums. Leave it a bit and it settles."],
+    ["You still got that radio?", "Had {near} on it last night. Someone reading out names."],
+    ["Your kid's getting tall.", "Look at the hem on her trousers. That's as far as it'll go.", "Bring her round. I've got a bag of things under the bed."],
+    ["Is it Thursday?", "It must be. They came for the sheets."],
+    ["We used to catch yabbies up the creek.", "There's still a bit of string tied to the bridge.", "Red wool?", "Could've been. It's gone pretty pale."],
     ["I saw a guy from my old office out there.", "Alive?", "No. Still had his lanyard on.", "Jesus."],
     ["Heard the wall took a hit last night.", "North side?", "I think so. They fixed it by morning."],
     ["You should get that looked at.", "It's a scratch.", "So it won't take long.", "Okay, okay."],
@@ -1112,12 +990,6 @@ export const CAMP_TALK = {
     ["Who left the greenhouse open again?", "It wasn't me.", "Well, it wasn't the goat."],
     ["I got weeding at six.", "You got out of watch?", "No. That's at four."],
   ],
-  tompkins: [
-    ["Who's in charge of soup?", "Nobody's in charge of anything.", "So is there soup?", "Yeah, Jo made some."],
-    ["They painted over my bit of the wall.", "It's everybody's wall.", "I know, but that was my bit."],
-    ["Is the free box any good today?", "One shoe and a toaster."],
-    ["You still in that band?", "We've got a bucket and a guy who yells.", "So, yes."],
-  ],
   morning: [
     ["How's tent four?", "Full.", "How's tent five?", "Don't ask."],
     ["When did you last sleep?", "What day is it?", "Go lie down. I've got this."],
@@ -1130,12 +1002,6 @@ export const CAMP_TALK = {
     ["Coach wants you.", "What'd I do?", "I don't know, but she used the whistle."],
     ["Did you save me a plate?", "I saved you half a plate.", "Who got the other half?", "Don't worry about it."],
   ],
-  tryon: [
-    ["Father Rourke wants another count of the bolts.", "We counted yesterday.", "He wants another count."],
-    ["I did taxes for a living, you know.", "You've mentioned.", "Now I make arrows.", "You've mentioned that too."],
-    ["Reggie says the east side's quiet.", "Reggie says that every day.", "It's usually true."],
-    ["Who keeps going through the convent garden?", "Kids, probably.", "The kids don't eat rosemary."],
-  ],
 };
 
 // Leaders keep it short. A first hello is who they are and what the place is; past that they talk about the place, what they need from
@@ -1146,10 +1012,8 @@ const SHORT_FIRST = {
   wash: 'A new arrival? Good. Adaeze Okafor. I chair the Commune, which mostly means I count the votes.',
   union: 'Stop there. This is Fort Vigil, and it runs like a post. I am Staff Sergeant Whitaker. Follow the rules and you can stay.',
   sheep: 'Arnhem has laws, and I am the one who keeps them. Miriam Halloran. Keep to them and you will eat well.',
-  tompkins: 'Nobody is in charge of the Collective. Which means you talk to me. They call me Mother Rat.',
   morning: 'You are not hurt? Good, then you can wait. Imani Brandt. Triage is a clinic first and a settlement second.',
   garvey: 'Look who walked in. Everybody here pulls their weight, and so will you. I am Odessa Calloway; I run Carver Yard.',
-  tryon: 'Welcome to St. Brigid\'s. This street has always come to the church in a bad winter, and so can you. Father Declan Rourke.',
 };
 for (const key in LORE) {
   const lead = LORE[key].cast.find((m) => m.role === 'leader');

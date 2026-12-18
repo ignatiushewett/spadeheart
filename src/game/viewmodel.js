@@ -1,6 +1,8 @@
 // First-person weapon models: voxel-style boxes in view space, and the hands holding them. Guns point along -z.
 // Hand tools are modelled upright from the grip (+y) and posed so the head leads, the way you carry them.
-import { mat4, multiply } from '../engine/math.js';
+import { mat4, multiply, perspective } from '../engine/math.js';
+import { VMFeel } from './vmfeel.js';
+import { ITEMS } from './items.js';
 
 const STEEL = 0x24262b, DARK = 0x16171a, MID = 0x3a3d43, WOOD = 0x5f4328, WOOD_D = 0x46301d, MIL = 0x474b37, RED = 0x7a2a22, EDGE = 0x8d9096;
 const M4A = 0x1d1e21, M4B = 0x28292d, M4M = 0x303236;
@@ -131,34 +133,34 @@ export const MODELS = {
 // pos: where it rests. rot: x tips the top away from you, z leans it toward the middle of the screen.
 // sight: height of the sight line, used to bring it to the eye when aiming.
 const POSES = {
-  crowbar: { pos: [.36, -.44, -.8], rot: [-.22, .42, .28], melee: true },
-  axe: { pos: [.42, -.5, -.84], rot: [.1, .55, .3], melee: true },
-  sledge: { pos: [.38, -.54, -.88], rot: [-.24, .4, .3], melee: true },
+  crowbar: { pos: [.34, -.44, -.8], rot: [-.22, .42, .28], melee: true },
+  axe: { pos: [.4, -.5, -.84], rot: [.1, .55, .3], melee: true },
+  sledge: { pos: [.36, -.54, -.88], rot: [-.24, .4, .3], melee: true },
   // Far enough out at the hip that both hands are in view. adsZ is where it comes back to when you bring it up to your eye.
   // Held the way a person holds them: pistols out in front in both hands, a little right of centre; the long guns low in the right
   // shoulder, angled in towards the middle of the screen, with more of the gun in view than an arcade game shows.
   // flip: how hard a handgun snaps up and back in your hands, where a long gun is held down by the shoulder.
   // tip: the top of the front sight. Aimed, it sits exactly on the middle of the screen, which is where the round goes.
-  pistol: { pos: [.13, -.175, -.45], rot: [0, .05, -.03], tip: .049, adsZ: -.32, flip: 1 },
-  revolver: { pos: [.13, -.175, -.45], rot: [0, .05, -.03], tip: .04, adsZ: -.32, flip: 1.5 },
-  smg: { pos: [.165, -.19, -.48], rot: [0, .07, -.05], tip: .065, adsZ: -.34 },
-  shotgun: { pos: [.17, -.195, -.5], rot: [0, .07, -.05], tip: .047, adsZ: -.32 },
-  rifle: { pos: [.17, -.195, -.5], rot: [0, .07, -.05], tip: .107, adsZ: -.34 },
-  deer: { pos: [.17, -.195, -.5], rot: [0, .07, -.05], tip: .056, adsZ: -.34 },
-  hunting: { pos: [.17, -.195, -.5], rot: [0, .07, -.05], sight: .09, adsZ: -.34 },
-  lmg: { pos: [.19, -.22, -.53], rot: [0, .08, -.05], sight: .09, adsZ: -.34 },
-  rocket: { pos: [.2, -.16, -.54], rot: [0, .05, -.03], sight: .15, adsZ: -.4 },
-  grenade: { pos: [.19, -.2, -.46] },
-  dynamite: { pos: [.15, -.17, -.5], rot: [.3, -.3, 0] },
-  block_wood: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_conc: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_steel: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_brick: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_log: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_sandbag: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_tin: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_stone: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
-  block_glass: { pos: [.2, -.22, -.46], rot: [.15, .4, 0] },
+  pistol: { pos: [.114, -.175, -.45], rot: [0, .05, -.03], tip: .049, adsZ: -.32, flip: 1 },
+  revolver: { pos: [.114, -.175, -.45], rot: [0, .05, -.03], tip: .04, adsZ: -.32, flip: 1.5 },
+  smg: { pos: [.145, -.19, -.48], rot: [0, .07, -.05], tip: .065, adsZ: -.34 },
+  shotgun: { pos: [.15, -.195, -.5], rot: [0, .07, -.05], tip: .047, adsZ: -.32 },
+  rifle: { pos: [.15, -.195, -.5], rot: [0, .07, -.05], tip: .107, adsZ: -.34 },
+  deer: { pos: [.15, -.195, -.5], rot: [0, .07, -.05], tip: .056, adsZ: -.34 },
+  hunting: { pos: [.15, -.195, -.5], rot: [0, .07, -.05], sight: .09, adsZ: -.34 },
+  lmg: { pos: [.17, -.22, -.53], rot: [0, .08, -.05], sight: .09, adsZ: -.34 },
+  rocket: { pos: [.18, -.16, -.54], rot: [0, .05, -.03], sight: .15, adsZ: -.4 },
+  grenade: { pos: [.17, -.2, -.46] },
+  dynamite: { pos: [.138, -.17, -.5], rot: [.3, -.3, 0] },
+  block_wood: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_conc: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_steel: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_brick: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_log: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_sandbag: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_tin: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_stone: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
+  block_glass: { pos: [.18, -.22, -.46], rot: [.15, .4, 0] },
 };
 
 // The mouth of each barrel, in the model's own space: the flash comes out of it.
@@ -185,15 +187,16 @@ export const SKIN_TONE_COUNT = SKIN_TONES.length;
 const GLOVE = 0x1f1a15, GLOVE_L = 0x2e271f;
 // Sleeves: by default a dark work jacket; set to whatever your body has on (see setHands), so your arms match the you others see.
 let SLEEVE = 0x38362f, SLEEVE_D = 0x24221d;
-const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
-// From the wrist to the elbow: a good thick sleeve, plain and square like everyone else's arms in this city, with a cuff where it meets the hand.
-function forearm(out, wrist, elbow, S) {
-  const dx = elbow[0] - wrist[0], dy = elbow[1] - wrist[1], dz = elbow[2] - wrist[2], len = Math.hypot(dx, dy, dz), u = [dx / len, dy / len, dz / len];
+// The arm behind a hand: a good thick sleeve, plain and square like everyone else's arms in this city, with a cuff where it meets the
+// hand, from the wrist to the elbow and on up to the shoulder. Not part of the hand: `shoulder` is where that shoulder is, under and a
+// little behind your eye, and every frame the arm is put together afresh (ViewModel.drawArm) from the shoulder to wherever the hand has
+// got to, bent at an elbow that hangs down and out the way elbows do. So a gun rolled over for a reload, or kicked up by a shot, turns
+// in the hands while the arms stay arms, and a hand off to a pouch for a magazine bends its elbow to get there.
+function forearm(out, wrist, shoulder, S) {
   // Tools are held further from the eye and their hands are drawn bigger to match, but an arm that big fills the screen.
-  const k = Math.min(S, 1.3), a = add(wrist, u, .03 * S);
-  out.push({ from: wrist, to: a, w: .074 * k, h: .068 * k, col: SLEEVE_D });
-  out.push({ from: a, to: elbow, w: .088 * k, h: .081 * k, col: SLEEVE });
+  const k = Math.min(S, 1.3), side = shoulder[0] < 0 ? -1 : 1;
+  out.arm = { wrist, shoulder, side, S, cuff: .03 * S, w: [.074 * k, .088 * k, .1 * k], h: [.068 * k, .081 * k, .094 * k], col: [SLEEVE_D, SLEEVE, SLEEVE] };
 }
 
 // A hand closed round something upright: a pistol grip or a tool handle. side +1 is the right hand, with the back of the hand out to the right.
@@ -212,51 +215,55 @@ function cradle(out, { x, y, z, w, h, side = -1, S = 1, len = .09, elbow }) {
   forearm(out, [x + side * w * .12, under - t * .9, z + len / 2 + t * .2], elbow, S);
 }
 
-// Where a point fixed in the view lands in a model's own space, for tools that are held at an angle.
-function viewToModel(pose, v) {
-  const [rx, ry, rz] = pose.rot || [0, 0, 0], p = pose.pos;
+// The placing of a model held at rest: turned (R = Ry * Rx * Rz, column major) and moved out to where it sits.
+function placeAt(o, pos, rot) {
+  const [rx, ry, rz] = rot || [0, 0, 0];
   const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
-  const a = [cy * cz + sy * sx * sz, cx * sz, -sy * cz + cy * sx * sz], b = [-cy * sz + sy * sx * cz, cx * cz, sy * sz + cy * sx * cz], c = [sy * cx, -sx, cy * cx];
-  const q = [v[0] - p[0], v[1] - p[1], v[2] - p[2]], dot = (m) => m[0] * q[0] + m[1] * q[1] + m[2] * q[2];
-  return [dot(a), dot(b), dot(c)];
+  o[0] = cy * cz + sy * sx * sz; o[1] = cx * sz; o[2] = -sy * cz + cy * sx * sz; o[3] = 0;
+  o[4] = -cy * sz + sy * sx * cz; o[5] = cx * cz; o[6] = sy * sz + cy * sx * cz; o[7] = 0;
+  o[8] = sy * cx; o[9] = -sx; o[10] = cy * cx; o[11] = 0;
+  o[12] = pos[0]; o[13] = pos[1]; o[14] = pos[2]; o[15] = 1;
+  return o;
 }
+const xform = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
 
-const RIGHT_ELBOW = [.56, -.7, .1], LEFT_ELBOW = [-.5, -.66, -.06];
+// The shoulders, in view: below the eye, either side, a hand's width behind it. Tools are held lower and further out, with bigger hands.
+const RIGHT_ELBOW = [.2, -.36, .1], LEFT_ELBOW = [-.21, -.37, .1], TOOL_R = [.24, -.46, .12], TOOL_L = [-.26, -.46, .12];
 // A gun: the right hand on the grip with a finger on the trigger, the left forward on the handguard.
 function gunHands(id, grip, fore) {
-  const pose = POSES[id], right = [], left = [];
-  wrap(right, { ...grip, side: 1, trigger: true, elbow: viewToModel(pose, RIGHT_ELBOW) });
-  if (fore) cradle(left, { ...fore, side: -1, elbow: viewToModel(pose, LEFT_ELBOW) });
+  const right = [], left = [];
+  wrap(right, { ...grip, side: 1, trigger: true, elbow: RIGHT_ELBOW });
+  if (fore) cradle(left, { ...fore, side: -1, elbow: LEFT_ELBOW });
   return { right, left };
 }
 
 function toolHands(id, y, w, d, S, upper) {
-  const pose = POSES[id], right = [], left = [];
-  wrap(right, { x: 0, y, z: 0, w, d, side: 1, S, fingers: 4, elbow: viewToModel(pose, [.56, -1.05, .12]) });
-  if (upper !== undefined) wrap(left, { x: 0, y: upper, z: 0, w, d, side: -1, S, fingers: 4, elbow: viewToModel(pose, [-.72, -1.0, .02]) });
+  const right = [], left = [];
+  wrap(right, { x: 0, y, z: 0, w, d, side: 1, S, fingers: 4, elbow: TOOL_R });
+  if (upper !== undefined) wrap(left, { x: 0, y: upper, z: 0, w, d, side: -1, S, fingers: 4, elbow: TOOL_L });
   return { right, left };
 }
 
 function pistolHands(id, g) {
-  const pose = POSES[id], right = [], left = [], x = 0, y = g.y, z = g.z, t = .021;
-  wrap(right, { ...g, side: 1, trigger: true, elbow: viewToModel(pose, RIGHT_ELBOW) });
+  const right = [], left = [], x = 0, y = g.y, z = g.z, t = .021;
+  wrap(right, { ...g, side: 1, trigger: true, elbow: RIGHT_ELBOW });
   // The other hand comes up under and around the first: one block, under it and to the left.
   const low = y - .036;
   left.push([x - .004, low + .004, z + .003, g.w + t * 3.1, .058, g.d + .03, SKIN]);
-  forearm(left, [x - g.w * .6 - t, low - .018, z + g.d / 2 + t * .4], viewToModel(pose, LEFT_ELBOW), 1);
+  forearm(left, [x - g.w * .6 - t, low - .018, z + g.d / 2 + t * .4], LEFT_ELBOW, 1);
   return { right, left };
 }
 
 // A grenade is held in the fingertips: the hand is one square block on the corner of it nearest you, the rest of the grenade clear.
 function cornerHand(id, { x, y, z, size }) {
-  const pose = POSES[id], right = [];
+  const right = [];
   right.push([x, y, z, size, size, size, SKIN]);
-  forearm(right, [x + size * .1, y - size * .2, z + size * .5], viewToModel(pose, RIGHT_ELBOW), 1);
+  forearm(right, [x + size * .1, y - size * .2, z + size * .5], RIGHT_ELBOW, 1);
   return { right, left: [] };
 }
 function heldHands(id, grip) {
-  const pose = POSES[id], right = [];
-  wrap(right, { fingers: 3, ...grip, side: 1, elbow: viewToModel(pose, RIGHT_ELBOW) });
+  const right = [];
+  wrap(right, { fingers: 3, ...grip, side: 1, elbow: RIGHT_ELBOW });
   return { right, left: [] };
 }
 
@@ -266,15 +273,15 @@ function pinchHand() {
   // A plain block of a hand with the round held at its front.
   const out = [];
   out.push([-.003, -.004, .044, .032, .036, .04, SKIN]);
-  forearm(out, [-.004, -.014, .064], [-.05, -.17, .3], 1);
+  forearm(out, [-.004, -.014, .064], LEFT_ELBOW, 1);
   return out;
 }
 
 // Something held out in front in both hands, one under each end.
 function bothHands(id, x, y, z, w, h, len = .1) {
-  const pose = POSES[id], right = [], left = [];
-  cradle(right, { x: x, y, z, w, h, side: 1, len, elbow: viewToModel(pose, RIGHT_ELBOW) });
-  cradle(left, { x: -x, y, z, w, h, side: -1, len, elbow: viewToModel(pose, LEFT_ELBOW) });
+  const right = [], left = [];
+  cradle(right, { x: x, y, z, w, h, side: 1, len, elbow: RIGHT_ELBOW });
+  cradle(left, { x: -x, y, z, w, h, side: -1, len, elbow: LEFT_ELBOW });
   return { right, left };
 }
 
@@ -369,7 +376,11 @@ export class ViewModel {
     this.models = {};
     for (const k in MODELS) this.models[k] = buildVAO(gl, MODELS[k]);
     // The 9mm's slide, apart from its frame, so it can run back on every shot. The first 21 boxes are the slide and what is on it.
-    this.split = { pistol: { frame: buildVAO(gl, MODELS.pistol.slice(21)), slide: buildVAO(gl, MODELS.pistol.slice(0, 21)), travel: .034 } };
+    // The pump gun's forend, apart from the rest of it, so it can be racked back and forward after every shot.
+    this.split = {
+      pistol: { frame: buildVAO(gl, MODELS.pistol.slice(21)), slide: buildVAO(gl, MODELS.pistol.slice(0, 21)), travel: .034 },
+      shotgun: { frame: buildVAO(gl, MODELS.shotgun.filter((b, i) => i !== 2)), slide: buildVAO(gl, [MODELS.shotgun[2]]), travel: .085, pump: true },
+    };
     this.slide = 0;
     this.hands = {};
     this.handTone = -1;
@@ -387,12 +398,11 @@ export class ViewModel {
     // A drop of water, for the ones that gather on the end of a handle and fall off it.
     this.dripVao = buildVAO(gl, [[0, 0, 0, .007, .01, .007, 0x7d8a92, .2]]);
     this.roundVao = buildVAO(gl, [[0, 0, .006, .0105, .0105, .026, 0xb8893a], [0, 0, .02, .0125, .0125, .003, 0xa07a34], [0, 0, -.011, .0085, .0085, .009, 0x8d8f94]]);
-    // The gun on springs: where the last shot threw it, and how fast it is coming back. A stiff spring, lightly damped, so it snaps back
-    // with a little overshoot rather than sliding home.
-    this.sp = { z: 0, vz: 0, rx: 0, vrx: 0, rz: 0, vrz: 0, x: 0, vx: 0, y: 0, vy: 0 };
+    // Everything that moves it about in your hands: the sway, the stride, the kick of a shot, the breathing (game/vmfeel.js).
+    this.feel = new VMFeel();
     this.shots = 0;
-    // Lag behind the turn of your head, and lean into a strafe.
-    this.swayX = 0; this.swayY = 0; this.lastYaw = null; this.lastPitch = 0; this.lean = 0;
+    this.armM = mat4();
+    this.armN = new Float32Array(9);
     this.wet = 0;
     this.flashRoll = 0;
   }
@@ -402,9 +412,72 @@ export class ViewModel {
     this.handTone = tone;
     this.handSleeve = sleeve;
     const drop = (m) => { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); } };
-    for (const k in this.hands) { drop(this.hands[k].right); drop(this.hands[k].left); drop(this.hands[k].pinch); }
+    for (const k in this.hands) {
+      for (const part of ['right', 'left', 'pinch']) drop(this.hands[k][part]);
+      for (const part of ['rightArm', 'leftArm', 'pinchArm']) { const A = this.hands[k][part]; if (A) { drop(A.fore); drop(A.upper); } }
+    }
     const hands = buildHands(tone, sleeve);
-    for (const k in hands) this.hands[k] = { right: buildVAO(gl, hands[k].right), left: hands[k].left.length ? buildVAO(gl, hands[k].left) : null, pinch: hands[k].pinch ? buildVAO(gl, hands[k].pinch) : null };
+    for (const k in hands) {
+      const H = hands[k], pose = POSES[k] || POSES.pistol;
+      const left = H.left.arm ? this.armVAO(gl, H.left.arm, pose) : null;
+      this.hands[k] = {
+        right: buildVAO(gl, H.right), left: H.left.length ? buildVAO(gl, H.left) : null, pinch: H.pinch ? buildVAO(gl, H.pinch) : null,
+        rightArm: H.right.arm ? this.armVAO(gl, H.right.arm, pose) : null, leftArm: left,
+        // The hand that fetches a round is where the left hand was before it went, so its arm swings from where that one rests.
+        pinchArm: H.pinch && H.pinch.arm && left ? this.armVAO(gl, H.pinch.arm, pose, left.rest) : null,
+      };
+    }
+  }
+
+  // An arm, built as two pieces each along its own length (z, from the wrist to the elbow and from the elbow to the shoulder), so they
+  // can be pointed anew every frame and the rain sitting on a sleeve stays put on it. How long they are is set by where the hand rests:
+  // the elbow a little bent, never locked straight.
+  armVAO(gl, a, pose, rest) {
+    rest = rest || xform(placeAt(this.local, pose.pos, pose.rot), a.wrist);
+    const L = Math.hypot(a.shoulder[0] - rest[0], a.shoulder[1] - rest[1], a.shoulder[2] - rest[2]), bone = L * .56;
+    const fore = buildVAO(gl, [[0, 0, a.cuff / 2, a.w[0], a.h[0], a.cuff, a.col[0]], [0, 0, a.cuff + (bone - a.cuff) / 2, a.w[1], a.h[1], bone - a.cuff, a.col[1]]]);
+    const upper = buildVAO(gl, [[0, 0, bone / 2, a.w[2], a.h[2], bone, a.col[2]]]);
+    return { fore, upper, arm: a, rest, bone, vao: fore.vao, vb: fore.vb, upperVao: upper.vao, upperVb: upper.vb };
+  }
+
+  // A piece of arm from p to q: built `len` long along its own z, stretched to fit if the arm has had to reach further than it can.
+  drawBone(gl, u, vao, len, p, q, count) {
+    let fx = q[0] - p[0], fy = q[1] - p[1], fz = q[2] - p[2];
+    const fl = Math.hypot(fx, fy, fz) || 1, k = fl / len;
+    fx /= fl; fy /= fl; fz /= fl;
+    // Across it, level; and the third way, square to both (the same way round as a limb in buildVAO).
+    let ex = fz, ez = -fx, el = Math.hypot(ex, ez);
+    if (el < .001) { ex = 1; ez = 0; el = 1; }
+    ex /= el; ez /= el;
+    const nx = fy * ez, ny = fz * ex - fx * ez, nz = -fy * ex;
+    const L = this.armM, N = this.armN;
+    L[0] = ex; L[1] = 0; L[2] = ez; L[3] = 0; L[4] = nx; L[5] = ny; L[6] = nz; L[7] = 0;
+    L[8] = fx * k; L[9] = fy * k; L[10] = fz * k; L[11] = 0; L[12] = p[0]; L[13] = p[1]; L[14] = p[2]; L[15] = 1;
+    N[0] = ex; N[1] = 0; N[2] = ez; N[3] = nx; N[4] = ny; N[5] = nz; N[6] = fx; N[7] = fy; N[8] = fz;
+    gl.uniformMatrix4fv(u.uModelView, false, L);
+    gl.uniformMatrix3fv(u.uNormalMat, false, N);
+    gl.bindVertexArray(vao);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+  }
+
+  // The whole arm, from the shoulder to the wrist wherever M has put the hand: two bones of a length, and the elbow where they meet,
+  // swung down and out to the side of its own shoulder.
+  drawArm(gl, u, A, M) {
+    if (!A) return;
+    const a = A.arm, w = xform(M, a.wrist), s = a.shoulder, B = A.bone;
+    let dx = w[0] - s[0], dy = w[1] - s[1], dz = w[2] - s[2];
+    const d = Math.hypot(dx, dy, dz) || 1;
+    dx /= d; dy /= d; dz /= d;
+    // Where along the line from shoulder to wrist the elbow sits, and how far off it: none, with the arm out at full stretch.
+    const r = Math.min(d, B * 1.995), along = r / 2, off = Math.sqrt(Math.max(0, B * B - along * along)), at = d / 2;
+    // Down and out, never back up into the view; and a little forward as the hand comes in close.
+    let px = a.side * .55, py = -1, pz = .1;
+    const pd = px * dx + py * dy + pz * dz;
+    px -= dx * pd; py -= dy * pd; pz -= dz * pd;
+    const pl = Math.hypot(px, py, pz) || 1;
+    const e = [s[0] + dx * at + px / pl * off, s[1] + dy * at + py / pl * off, s[2] + dz * at + pz / pl * off];
+    this.drawBone(gl, u, A.vao, B, w, e, A.fore.count);
+    this.drawBone(gl, u, A.upperVao, B, e, s, A.upper.count);
   }
 
   // Anything thrown keeps the shape it had in your hand: spinning through the air, then flat against what it hit.
@@ -494,30 +567,18 @@ export class ViewModel {
     this.t += dt;
     const pose = POSES[id] || POSES.pistol;
     const ads = player.ads;
-    const sd = Math.min(dt, 1 / 30);
-    // A shot: the gun is thrown back into your hands and up, with a twist that is never quite the same twice.
-    if (player.shotN !== this.shots) {
-      const k = player.shotKick || .012, heavy = Math.min(1, k / .05);
-      this.shots = player.shotN;
-      const a = 1 - ads * .45;
-      // Played up a little: every shot should land in your hands, not just in the sound.
-      this.sp.vz += (2.3 + heavy * 4.2) * a;
-      this.sp.vrx += (11 + heavy * 26) * a;
-      this.sp.vy += (.9 + heavy * 2.6) * a;
-      this.sp.vrz += (Math.random() - .5) * (6 + heavy * 13) * a;
-      this.sp.vx += (Math.random() - .5) * (.45 + heavy * .9) * a;
+    const sd = Math.min(dt, 1 / 30), F = this.feel, set = (player.g && player.g.settings) || {};
+    // Somebody new in the hands (a new game, a new life): nothing carried over from the last, and their shot count is where it is.
+    if (this.who !== player) { this.who = player; this.shots = player.shotN || 0; F.reset(); }
+    // A shot: driven back into your hands and flipped up, with a twist that is never quite the same twice (game/vmfeel.js has how much,
+    // gun by gun). A handgun's slide slams back; a bolt has to be worked; a pump racked.
+    if ((player.shotN || 0) !== this.shots) {
+      this.shots = player.shotN || 0;
+      F.shot(id, ads);
       this.flickT = 0;
-      // A handgun has nothing to brace it but your wrists: it snaps up and back, rises in your hands, and the slide slams back.
-      const flip = (pose.flip || 0) * (1 - ads * .35) * (.85 + Math.random() * .3);
-      if (flip) {
-        this.sp.vrx += 26 * flip;
-        this.sp.vz += 4 * flip;
-        this.sp.vy += 3 * flip;
-        this.sp.vrz += (Math.random() - .3) * 7 * flip;
-        this.slide = 1;
-      }
-      // A bolt gun has to be worked before the next round: up, back, forward and down, a beat after the kick.
+      if (pose.flip) this.slide = 1;
       if (player.weapon === 'deer' || player.weapon === 'hunting') this.boltT = 0;
+      if (id === 'shotgun') this.pumpT = 0;
       this.flashRoll = Math.random() * 6.283;
     }
     // The rest of handling the gun has some weight to it too: the magazine slapped home at the end of a reload, the tip forward as
@@ -525,31 +586,19 @@ export class ViewModel {
     if (!pose.melee && player.weapon === this.lastWeapon) {
       // Loaded by hand there is no magazine to slap: those ease in and out of the reload with no jolt at either end.
       const byHand = id === 'shotgun' || id === 'revolver' || id === 'deer' || id === 'hunting';
-      if (!byHand && player.reloadT > 0 && !(this.prevReload > 0)) { this.sp.vrz += 7; this.sp.vrx -= 6; }
-      if (!byHand && this.prevReload > 0 && !(player.reloadT > 0)) { this.sp.vy += 3.2; this.sp.vrx += 13; this.sp.vz -= 1.6; this.sp.vrz -= 5; }
-      if (this.prevSwap > 0 && !(player.swapT > 0)) { this.sp.vy -= 1.8; this.sp.vrx -= 9; }
+      if (!byHand && player.reloadT > 0 && !(this.prevReload > 0)) F.nudge(0, -.006, 0, -.035, .01, .06);
+      if (!byHand && this.prevReload > 0 && !(player.reloadT > 0)) F.nudge(0, .016, -.012, .075, 0, -.04);
+      if (this.prevSwap > 0 && !(player.swapT > 0)) F.nudge(.004, -.014, .006, -.06, 0, .025);
     }
     this.prevReload = player.reloadT; this.prevSwap = player.swapT; this.lastWeapon = player.weapon;
     // Fire on the run and the gun snaps up to where the shot goes, holds there a moment, then drops back to the sprint.
     this.flickT = (this.flickT ?? 9) + sd;
     const flickTo = this.flickT < .2 ? 1 : 0;
     this.flickK = (this.flickK || 0) + (flickTo - (this.flickK || 0)) * Math.min(1, sd * (flickTo ? 32 : 6));
-    const sp = this.sp, spring = (p, v, k, c) => { sp[v] += (-k * sp[p] - c * sp[v]) * sd; sp[p] += sp[v] * sd; };
-    spring('z', 'vz', 260, 21); spring('rx', 'vrx', 230, 19); spring('rz', 'vrz', 200, 18); spring('x', 'vx', 220, 20); spring('y', 'vy', 240, 20);
     this.slide = Math.max(0, this.slide - sd * 9);
-    // It trails the turn of your head a moment, and leans into the way you are moving.
-    if (this.lastYaw === null) { this.lastYaw = player.yaw; this.lastPitch = player.pitch; }
-    let dyaw = player.yaw - this.lastYaw;
-    while (dyaw > Math.PI) dyaw -= 6.2832;
-    while (dyaw < -Math.PI) dyaw += 6.2832;
-    const dpitch = player.pitch - this.lastPitch;
-    this.lastYaw = player.yaw; this.lastPitch = player.pitch;
-    const steady = 1 - ads * .75;
-    const tx = Math.max(-.06, Math.min(.06, -dyaw / Math.max(sd, .001) * .006)) * steady, ty = Math.max(-.05, Math.min(.05, -dpitch / Math.max(sd, .001) * .005)) * steady;
-    this.swayX += (tx - this.swayX) * Math.min(1, sd * 9);
-    this.swayY += (ty - this.swayY) * Math.min(1, sd * 9);
-    const side = player.vx * Math.cos(player.yaw) + player.vz * Math.sin(player.yaw);
-    this.lean += (Math.max(-1, Math.min(1, side / 6)) * steady - this.lean) * Math.min(1, sd * 6);
+    const it = ITEMS[id];
+    const o = F.update(dt, player, { weight: it ? it.weight : 4, bob: set.bob ?? 1 });
+    this.feelOut = o;
     // Out in the rain it gets wet, more in a downpour than a drizzle. Indoors it dries off slowly.
     const sky = this.settleWet > 0 && player.roofed !== undefined ? (player.roofed ? .08 : 1) : player.skyVis;
     const rainHere = (r.rain || 0) * (r.rainVis ?? 1) * Math.max(0, Math.min(1, (sky - .35) / .4));
@@ -560,19 +609,14 @@ export class ViewModel {
     // Whether rain is landing on it right now, apart from how wet it still is. Under a roof the finish stays dark and shiny for a while,
     // but nothing new lands on it, so the beads go and nothing runs.
     this.rainOn = (this.rainOn ?? 0) + ((rainHere > .01 ? 1 : 0) - (this.rainOn ?? 0)) * Math.min(1, sd * 2.5);
-    const bx = Math.cos(player.bob) * .012 * player.bobAmt, by = Math.abs(Math.sin(player.bob)) * .018 * player.bobAmt;
-    const breathe = Math.sin(this.t * 1.5) * .003;
     const sightY = pose.tip !== undefined ? -pose.tip : pose.sight !== undefined ? -pose.sight - .012 : pose.pos[1];
-    let px = pose.pos[0] * (1 - ads) + bx * (1 - ads * .8);
-    let py = pose.pos[1] + (sightY - pose.pos[1]) * ads - by * (1 - ads * .7) + breathe;
-    let pz = pose.pos[2] + ((pose.adsZ ?? pose.pos[2] + .04) - pose.pos[2]) * ads;
+    // Brought up to the eye, the sight is dead on the middle of the screen; the feel's offsets ride on top, so a shot still throws the
+    // sight off and it comes back on.
+    let px = pose.pos[0] * (1 - ads) + o.x * (1 - ads * .6);
+    let py = pose.pos[1] + (sightY - pose.pos[1]) * ads + o.y;
+    let pz = pose.pos[2] + ((pose.adsZ ?? pose.pos[2] + .04) - pose.pos[2]) * ads + o.z + player.vmKick * .015;
     const base = pose.rot || [0, 0, 0];
-    let rx = base[0] * (1 - ads) + player.kickY * 1.4 + sp.rx * .1, ry = base[1] * (1 - ads) + this.swayX * 1.4, rz = base[2] * (1 - ads) + sp.rz * .05 - this.lean * .06;
-    pz += sp.z * .06 + player.vmKick * .02;
-    py += sp.y * .06;
-    px += this.swayX * .35 + sp.x * .02 - this.lean * .012;
-    py += this.swayY * .3;
-    rx += this.swayY * 1.1;
+    let rx = base[0] * (1 - ads) + player.kickY * 1.1 + o.rx, ry = base[1] * (1 - ads) + o.ry, rz = base[2] * (1 - ads) + o.rz;
     // Reloading looks like what it is for each kind of gun. this.rl eases in and out, so it never snaps into or out of the pose.
     const reloading = player.reloadT > 0 && !pose.melee;
     if (reloading && (player.reloadT > (this.lastReloadT || 0) + .05 || player.reloadPhase !== this.lastPhase)) { this.reloadTotal = Math.max(player.reloadT, .01); this.shellN = (this.shellN || 0) + 1; }
@@ -616,7 +660,7 @@ export class ViewModel {
         pz += .045 * bump(.9, .08) * k; rz -= .2 * bump(.9, .08) * k; ry -= .12 * bump(.9, .08) * k;
       }
     }
-    if (player.swapT > 0) { py -= player.swapT * .7; rx -= player.swapT * 1.6; }
+    if (player.swapT > 0) { const w = player.swapT / .3, e = w * w * (3 - 2 * w); py -= e * .21; rx -= e * .48; rz += e * .35; px += e * .03; }
     // Eased, not switched, so the model never snaps between poses when a sprint starts or ends.
     const run = (player.sprintK || 0) * (pose.melee ? 1 : 1 - this.flickK);
     if (run > .001) {
@@ -650,6 +694,21 @@ export class ViewModel {
       }
     }
     if (player.cook > 0) { py += .08; pz += .08; rx += .4; }
+    // The pump racked a beat after the shot (when it is heard, player.js), back and forward, the gun canted into it and the left hand
+    // going with the forend.
+    let pump = 0;
+    if (id === 'shotgun' && this.pumpT !== undefined && !reloading) {
+      this.pumpT += sd;
+      const q = this.pumpT - (it ? it.rate : .85) * .45, e = (x) => x * x * (3 - 2 * x);
+      if (q > 0 && q < .3) pump = q < .12 ? e(q / .12) : 1 - e((q - .12) / .18);
+      if (q >= .3) this.pumpT = undefined;
+    } else if (id !== 'shotgun' || reloading) this.pumpT = undefined;
+    this.pump = pump;
+    if (pump) { rz += .06 * pump; rx -= .03 * pump; py -= .006 * pump; pz += .008 * pump; }
+    // Its own lens, wider than it was: more of the gun and the arms in view. Aimed, it closes in to the lens the sights were set up
+    // for, so the sight picture is the same as ever and the gun comes up to the eye.
+    const hipFov = Math.max(55, Math.min(100, set.vmFov ?? 78)) * Math.PI / 180;
+    perspective(r.vmProj, hipFov + (1.22 - hipFov) * Math.max(0, Math.min(1, ads)), r.asp || 16 / 9, .05, 20);
 
     const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
     // R = Ry * Rx * Rz (column major)
@@ -689,9 +748,9 @@ export class ViewModel {
     if (split) {
       gl.bindVertexArray(split.frame.vao);
       gl.drawArrays(gl.TRIANGLES, 0, split.frame.count);
-      // Back fast, home a little slower on its spring.
+      // Back fast, home a little slower on its spring. A pump comes back and goes forward again in the hand.
       const t = 1 - this.slide, back = t < .25 ? t / .25 : Math.max(0, 1 - (t - .25) / .75) ** 2;
-      const off = this.slide > 0 ? split.travel * back : 0, L3 = this.local;
+      const off = split.pump ? split.travel * pump : this.slide > 0 ? split.travel * back : 0, L3 = this.local;
       L3.fill(0); L3[0] = L3[5] = L3[10] = L3[15] = 1; L3[14] = off;
       multiply(this.fmv, mv, L3);
       gl.uniformMatrix4fv(u.uModelView, false, this.fmv);
@@ -795,10 +854,16 @@ export class ViewModel {
         gl.drawArrays(gl.TRIANGLES, 0, hands.right.count);
         gl.uniformMatrix4fv(u.uModelView, false, mv);
       } else gl.drawArrays(gl.TRIANGLES, 0, hands.right.count);
+      // Where the hand went, for its arm, drawn once both hands are.
+      const RM = this.rM || (this.rM = new Float32Array(16)), LM = this.lM || (this.lM = new Float32Array(16));
+      RM.set(bolting ? this.fmv : mv);
+      let leftArm = null;
       if (hands.left) {
         // The left hand has a life of its own: it trails the gun a little when you walk, takes the kick late, and goes off to find
         // a fresh magazine during a reload, going back and forth for as long as it takes.
-        let ox = bx * .25 * (1 - ads), oy = -by * .25 * (1 - ads), oz = player.vmKick * .018;
+        let ox = o.hx * (1 - ads), oy = o.hy * (1 - ads), oz = player.vmKick * .014 + o.hz;
+        // Racking the pump, the hand is on the forend and goes with it.
+        if (pump && id === 'shotgun') oz += this.split.shotgun.travel * pump;
         // A revolver is loaded at the back of the cylinder, a round at a time: down to the pouch for one, up to the open chamber,
         // thumbed in, and back for the next. The round itself is in the fingers until it goes in.
         let round = null, pinch = false;
@@ -847,9 +912,11 @@ export class ViewModel {
           gl.bindVertexArray(hands.pinch.vao);
           gl.drawArrays(gl.TRIANGLES, 0, hands.pinch.count);
           gl.uniformMatrix4fv(u.uModelView, false, mv);
+          LM.set(this.fmv); leftArm = hands.pinchArm;
         } else {
           gl.bindVertexArray(hands.left.vao);
           gl.drawArrays(gl.TRIANGLES, 0, hands.left.count);
+          LM.set(mv); leftArm = hands.leftArm;
         }
         if (round) {
           // The cartridge between finger and thumb, nose first towards the chamber.
@@ -861,6 +928,9 @@ export class ViewModel {
           gl.drawArrays(gl.TRIANGLES, 0, this.roundVao.count);
         }
       }
+      // The arms, last, from wherever the hands have got to.
+      this.drawArm(gl, u, hands.rightArm, RM);
+      if (leftArm) this.drawArm(gl, u, leftArm, LM);
     }
     gl.bindVertexArray(null);
   }

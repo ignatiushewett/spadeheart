@@ -151,16 +151,33 @@ export function makeGenerator(L) {
   }
 
   // Shop awnings over the sidewalk, faded and torn, on the stretches of shopfront that have them.
-  function awning(i, x, z, y0, y1) {
-    let nb = 0, t = 0;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      for (const reach of [1, 2]) {
+  // The shop an awning over this pavement cell would belong to: the nearest lot within two blocks, looking east, west, south and
+  // north in turn. Sets aw (building id, 0 for none), awD (which way) and awR (how far).
+  let aw = 0, awD = 0, awR = 0;
+  function awningOf(i) {
+    aw = 0;
+    for (let k = 0; k < 4; k++) {
+      const dx = k === 0 ? 1 : k === 1 ? -1 : 0, dz = k === 2 ? 1 : k === 3 ? -1 : 0;
+      for (let reach = 1; reach <= 2; reach++) {
         const j = i + dx * reach + dz * reach * WX;
-        if (j > 0 && lot[j]) { nb = lot[j]; t = dx ? z : x; break; }
+        if (j > 0 && lot[j]) { aw = lot[j]; awD = k; awR = reach; return; }
       }
-      if (nb) break;
     }
-    if (!nb) return;
+  }
+  function awning(i, x, z, y0, y1) {
+    awningOf(i);
+    if (!aw) return;
+    const nb = aw, k = awD, dx = k === 0 ? 1 : k === 1 ? -1 : 0, dz = k === 2 ? 1 : k === 3 ? -1 : 0, t = dx ? z : x;
+    let inner = null;
+    if (awR === 2) {
+      // The outer row only where the inner row is there to hang it from: pavement that is under the same shop's awning, from the
+      // same side. (On a front that steps on the slant, the cell inside can belong to the wall round the corner instead.)
+      const ii = i + dx + dz * WX;
+      if (ground[ii] !== G.WALK) return;
+      awningOf(ii);
+      if (aw !== nb || awD !== k || awR !== 1) return;
+      inner = [x + dx, z + dz];
+    }
     const b = buildings[nb - 1];
     if (STYLES[b.style].cast === 2 || b.house || b.blank) return;
     const y = STREET_Y + 4 + b.lift;
@@ -168,7 +185,8 @@ export function makeGenerator(L) {
     const s = t + (b.seed & 15);
     const seg = (s / 15) | 0;
     if (s % 15 < 4 || s % 15 > 13 || h2(b.id, seg * 7) % 3 !== 0) return;
-    if (r3(x, y, z) < .1) return;
+    // Torn: a tear goes through both rows, or the outer one would be left hanging off nothing.
+    if (r3(x, y, z) < .1 || (inner && r3(inner[0], y, inner[1]) < .1)) return;
     const col = [M.AWN_R, M.AWN_G, M.AWN_B, M.AD_YELLOW, M.AD_BLACK][h2(b.id, seg) % 5];
     d[(x - ox) | ((y - oy) << 5) | ((z - oz) << 10)] = (t & 1) ? col : M.CANVAS;
     any = true;
@@ -203,6 +221,11 @@ export function makeGenerator(L) {
 
   const FH = FLOOR_H;
   const isSealed = (b) => (b.seed >>> 9) % 100 < (b.house ? 40 : 62);
+  // A column's place in its building's stairwell: l across the flights (0-4, the spine at 2) and r along them from the foot (0-5).
+  // b.sdir is the way the flights climb (0: +z, the usual way; 1: +x; 2: -z; 3: -x) and (sx, sz) the well's lowest corner
+  // (layout.js, stairCell, is the other way round).
+  const stairL = (b, x, z) => (b.sdir & 1 ? z - b.sz : x - b.sx);
+  const stairR = (b, x, z) => { const dir = b.sdir | 0; return dir === 1 ? x - b.sx : dir === 2 ? b.sz + 5 - z : dir === 3 ? b.sx + 5 - x : z - b.sz; };
   // Rough planks across an opening, with the odd chink at the top you could see through but never fit through.
   const boards = (t, lv) => (lv >= 3 && t % 2 ? 0 : lv === 2 ? M.BARRICADE2 : M.BARRICADE);
   // Always the way up from the street, and every so often further up, in the buildings that were held.
@@ -313,16 +336,22 @@ export function makeGenerator(L) {
     const lx = x - ox, lz = z - oz;
     const startY = Math.max(y0, STREET_Y + b.lift);
     const endY = Math.min(y1, top - 1);
+    // A house roof steps up a block for every block in from the eaves. Each step laps down to the step beside it, so the roof is all one
+    // piece and not a stack of rings each resting on the corner of the one below.
+    let roofLo = top - 1;
+    if (b.house) for (const [hh, j] of [[hN, i - WX], [hS, i + WX], [hW, i - 1], [hE, i + 1]]) if (lot[j] === b.id && hh - 1 < roofLo) roofLo = Math.max(wallTop, hh - 1);
     const hasStair = b.sx >= 0;
-    const inShaft = hasStair && x >= b.sx && x < b.sx + 5 && z >= b.sz && z < b.sz + 6;
+    // (sl, sr): where this column is in the stairwell's own terms, across the flights and along them from the foot.
+    const sl = hasStair ? stairL(b, x, z) : -9, sr = hasStair ? stairR(b, x, z) : -9;
+    const inShaft = hasStair && sl >= 0 && sl < 5 && sr >= 0 && sr < 6;
     // The stairwell's own walls: down both sides and across the back, open at the foot of the flights.
-    const shaftWall = hasStair && !b.house && !inShaft && z >= b.sz + 1 && z <= b.sz + 6 && x >= b.sx - 1 && x <= b.sx + 5 && (x === b.sx - 1 || x === b.sx + 5 || z === b.sz + 6);
+    const shaftWall = hasStair && !b.house && !inShaft && sr >= 1 && sr <= 6 && sl >= -1 && sl <= 5 && (sl === -1 || sl === 5 || sr === 6);
 
     for (let y = startY; y <= endY; y++) {
       let id = 0;
       if (y >= wallTop) {
         // Shingles outside, an empty loft inside.
-        if (y === top - 1) { d[lx | ((y - oy) << 5) | (lz << 10)] = S.roof; any = true; }
+        if (y >= roofLo) { d[lx | ((y - oy) << 5) | (lz << 10)] = S.roof; any = true; }
         continue;
       }
       const rel = y - (STREET_Y - 1 + b.lift);
@@ -338,7 +367,9 @@ export function makeGenerator(L) {
         else if (lv === 0) id = y === wallTop - 1 ? S.roof : S.trim;
         else {
           const corner = (oN || oS) && (oW || oE);
-          const t = (oN || oS) ? x : z;
+          const t = (oN || oS) ? x : z, ph = (oN || oS) ? b.phX : b.phZ; // windows centred on this wall: layout.js
+          // A window only where the whole of it fits between the corners: never a sliver of one against a corner.
+          const wa0 = (oN || oS) ? b.x0 : b.z0, wa1 = (oN || oS) ? b.x1 : b.z1, wu = t - ((t + ph) % S.p), whole = wu > wa0 && wu + S.w - 1 < wa1;
           if (corner) id = b.house ? S.trim : S.wall;
           else if (fl === 0 && b.house) {
             // A front door, a back door, and windows like the ones upstairs. A barn has doors you could drive through.
@@ -348,7 +379,7 @@ export function makeGenerator(L) {
             if (front) id = lv <= 3 ? 0 : S.wall;
             else if (b.open) id = s % 23 < 6 && lv <= 4 ? 0 : lv === 3 && s % 9 === 4 ? S.glass : S.wall;
             else if (s % 23 < 2 && lv <= 3) id = isSealed(b) && h2(b.id, (s / 23) | 0) % 2 === 0 ? boards(t, lv) : 0;
-            else id = lv >= 2 && lv <= 3 && (t + (b.seed & 7)) % S.p < S.w && s % 23 > 3 ? (r3(x, y, z) < .1 ? 0 : S.glass) : S.wall;
+            else id = lv >= 2 && lv <= 3 && whole && (t + ph) % S.p < S.w && s % 23 > 3 ? (r3(x, y, z) < .1 ? 0 : S.glass) : S.wall;
           } else if (fl === 0) {
             // Ground floor: shop fronts and doorways, three wide and tall enough to walk a crowd through. The doors went for firewood
             // long ago. Most buildings are shut up behind that: shutters down, glass in the frames, boards inside.
@@ -369,7 +400,7 @@ export function makeGenerator(L) {
             } else id = lv >= 2 && lv <= 3 && s % 4 < 2 ? S.glass : S.wall;
           } else {
             const pitch = S.p;
-            const hit = ((t + (b.seed & 7)) % pitch) < S.w;
+            const hit = whole && ((t + ph) % pitch) < S.w;
             // A sill a block off the floor and a head a block under the ceiling; curtain wall runs floor to ceiling.
             const hiRange = S.cast === 2 ? lv >= 1 : b.house ? lv >= 2 && lv <= 3 : lv >= 2 && lv <= 4;
             if (hit && hiRange) {
@@ -377,8 +408,8 @@ export function makeGenerator(L) {
               if (r < .13) id = 0;
               else if (r < .0705 + (S.cast === 2 ? 0 : .0008)) id = M.WIN_LIT;
               // Some panes went to cracks a long time ago and are still hanging in the frame.
-              else id = h2(b.id * 13 + (((t + (b.seed & 7)) / pitch) | 0), fl + 40) % 100 < 33 ? (CRACKED[S.glass] || S.glass) : S.glass;
-            } else id = S.cast === 1 && (t % pitch === pitch - 1) ? S.trim : S.wall;
+              else id = h2(b.id * 13 + (((t + ph) / pitch) | 0), fl + 40) % 100 < 33 ? (CRACKED[S.glass] || S.glass) : S.glass;
+            } else id = S.cast === 1 && ((t + ph) % pitch === pitch - 1) ? S.trim : S.wall;
             if (b.ad && ((oN || oS) === b.ad.alongX)) {
               const px = adPixel(b, t, y, x, z);
               if (px) id = px;
@@ -388,7 +419,7 @@ export function makeGenerator(L) {
       } else if (inShaft) {
         // Two flights round a spine. Up the left side: three steps to a half-landing across the back. Up the right side coming back:
         // three more steps, and you are on the next floor facing the way you came in.
-        const r = z - b.sz, l = x - b.sx;
+        const r = sr, l = sl;
         const lastFloor = b.house && y >= wallTop - FH;
         let solid;
         // A house's top floor: the stairs arrive and stop. Its floor runs round the head of the stairs, and a rail stands along the spine.
@@ -438,7 +469,7 @@ export function makeGenerator(L) {
     // Rooftop dressing above the slab.
     if (!b.house && !b.blank && y1 >= top && y0 <= top + 9) {
       const inParapet = e === 0 || hN < top || hS < top || hW < top || hE < top;
-      const head = hasStair && top === b.top && z >= b.sz + 1 && z <= b.sz + 6 && x >= b.sx - 1 && x <= b.sx + 5;
+      const head = hasStair && top === b.top && sr >= 1 && sr <= 6 && sl >= -1 && sl <= 5;
       if (head) {
         // The stairhead: a box over the top of the flights, with its open side where you step out.
         for (let y = Math.max(y0, top); y <= Math.min(y1, top + 5); y++) {
@@ -474,7 +505,7 @@ export function makeGenerator(L) {
     const px = span + (fh % 6), pz = span + ((fh >> 4) % 6);
     const ox2 = (fh >> 8) % px, oz2 = (fh >> 12) % pz;
     const onX = (ux + ox2) % px === 0, onZ = (uz + oz2) % pz === 0;
-    const nearShaft = b.sx >= 0 && x >= b.sx - 3 && x < b.sx + 8 && z >= b.sz - 4 && z < b.sz + 9;
+    const nearShaft = b.sx >= 0 && stairL(b, x, z) >= -3 && stairL(b, x, z) < 8 && stairR(b, x, z) >= -4 && stairR(b, x, z) < 9;
     if ((onX || onZ) && e > 1 && !nearShaft && !(shop && e < 12)) {
       const t = onX ? uz : ux;
       // No doors left, just the gaps where they hung: two wide, a block of wall over the top. In a shut-up building someone has nailed

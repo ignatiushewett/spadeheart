@@ -38,6 +38,7 @@ export class StationMusic {
     lp.type = 'lowpass'; lp.frequency.value = 3300;
     level.gain.value = 5.5;
     level.connect(hp); hp.connect(lp);
+    this.level = level;
     this.radio = ctx.createGain(); this.radio.gain.value = 0;
     this.world = ctx.createGain(); this.world.gain.value = 0;
     this.pan = ctx.createStereoPanner();
@@ -82,6 +83,31 @@ export class StationMusic {
     return out;
   }
 
+  // Records, where there are any: old recordings, played one after another round and round in place of the made songs, through the
+  // same small speaker. They are streamed as they play rather than decoded whole, and keep turning whether anyone is listening or not,
+  // so a station is partway through a side when you tune in.
+  useRecords(urls) {
+    const ctx = this.ctx, el = new Audio();
+    el.crossOrigin = 'anonymous';
+    el.preload = 'auto';
+    const src = ctx.createMediaElementSource(el), trim = ctx.createGain();
+    trim.gain.value = .2;
+    src.connect(trim); trim.connect(this.level);
+    this.records = { el, urls: urls.slice().sort(() => Math.random() - .5), i: 0, gap: 0 };
+    el.addEventListener('ended', () => { this.records.gap = ctx.currentTime + 1.5 + Math.random() * 2; });
+    el.addEventListener('error', () => { this.records.gap = ctx.currentTime + 1; });
+    this.nextRecord(true);
+  }
+
+  nextRecord(first) {
+    const r = this.records;
+    r.el.src = r.urls[r.i++ % r.urls.length];
+    r.gap = 0;
+    // The first one comes in partway through, as a station would be.
+    if (first) r.el.addEventListener('loadedmetadata', () => { try { r.el.currentTime = Math.random() * r.el.duration * .7; } catch (e) {} }, { once: true });
+    r.el.play().catch(() => { r.gap = this.ctx.currentTime + 2; });
+  }
+
   // How loud on your radio, and how loud and from which side out of the nearest speaker. Called every frame.
   set(radio, world, pan) {
     const t = this.ctx.currentTime;
@@ -93,6 +119,13 @@ export class StationMusic {
 
   // Everything due in the next little while. With nobody listening the song still goes on, unheard, so it is where it should be later.
   schedule(heard) {
+    const r = this.records;
+    if (r) {
+      // A side finished, or the browser would not start it: after a breath, the next.
+      if (r.gap && this.ctx.currentTime > r.gap) this.nextRecord(false);
+      else if (r.el.paused && !r.gap && this.ctx.state === 'running') r.el.play().catch(() => {});
+      return;
+    }
     const ctx = this.ctx, ahead = ctx.currentTime + .6;
     if (this.next < ctx.currentTime - 1) this.next = ctx.currentTime + .05;
     while (this.next < ahead) {

@@ -588,7 +588,7 @@ export class Coop {
     const wrap = (obj, key, k, n) => { const f = obj[key]; this.hook(obj, key, function (...a) { rec(k, a, n); return f.apply(this, a); }); };
     wrap(fx, 'blood', 'b', 8); wrap(fx, 'gore', 'g', 4); wrap(fx, 'explosion', 'x', 4); wrap(fx, 'debris', 'd', 7); wrap(fx, 'chunk', 'C', 9);
     wrap(fx, 'tracer', 't', 6); wrap(fx, 'spark', 'k', 7); wrap(fx, 'muzzle', 'M', 7);
-    wrap(au, 'explosion', 'X', 5); wrap(au, 'moan', 'm', 4); wrap(au, 'bodyFall', 'f', 4);
+    wrap(au, 'explosion', 'X', 5); wrap(au, 'bodyFall', 'f', 4);
     const gun = au.gun, simple = au.simple;
     this.hook(au, 'gun', function (kind, x, y, z, npc = false) {
       // Your own shots have no place: they are where you are.
@@ -596,9 +596,9 @@ export class Coop {
       return gun.call(this, kind, x, y, z, npc);
     });
     const loudSimple = new Set(['flesh', 'head', 'thump', 'glass', 'block', 'crate']);
-    this.hook(au, 'simple', function (kind, x, y, z) {
+    this.hook(au, 'simple', function (kind, x, y, z, duration) {
       if (x !== undefined && loudSimple.has(kind)) rec('s', [x, y, z, kind], 4);
-      return simple.call(this, kind, x, y, z);
+      return simple.call(this, kind, x, y, z, duration);
     });
     H.foci = [];
     const updateGates = G.npcs.updateGates;
@@ -1648,7 +1648,6 @@ export class Coop {
         case 't': fx.tracer(x, y, z, a, b, c); break;
         case 'k': fx.spark(x, y, z, a, b, c, d); break;
         case 'X': au.explosion(x, y, z, a, b); { const P = g.player, dd = Math.hypot(P.x - x, P.y + 1.2 - y, P.z - z); g.explFlash = Math.max(g.explFlash, Math.min(1, 25 / (dd * dd + 5))); P.shake = Math.min(1.4, P.shake + Math.min(1, a * 35 / (dd + 2))); } break;
-        case 'm': au.moan(x, y, z, a); break;
         case 'f': au.bodyFall(x, y, z, a); break;
         case 'G': au.gun(a, x, y, z, true); break;
         case 's': au.simple(a, x, y, z); break;
@@ -2013,14 +2012,12 @@ export class Coop {
     return best;
   }
 
-  // A moan for the sound beds, from one of the dead near a guest.
-  sampleMoan(P) {
-    const list = this.puppets;
-    for (let t = 0; t < 6 && list.length; t++) {
-      const p = list[Math.floor(Math.random() * list.length)];
-      if (p.kind === 0 && p.variant < HUMAN_VARIANT_START && p.state < 10 && Math.hypot(p.x - P.x, p.z - P.z) < 60) return [p.x, p.y + 2, p.z, p.state > 0];
+  // Each guest hears the local snapshot from their own camera.
+  forInfected(x, z, radius, visit) {
+    for (const p of this.puppets) {
+      if (p.kind === 0 && p.variant < HUMAN_VARIANT_START && p.state < 10 &&
+          Math.abs(p.x - x) <= radius && Math.abs(p.z - z) <= radius) visit(p, p.x, p.y + 2, p.z, p.state > 0);
     }
-    return null;
   }
 
   // --- The group panel ---------------------------------------------------------------------------------------------------------------

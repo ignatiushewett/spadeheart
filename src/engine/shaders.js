@@ -258,7 +258,8 @@ vec3 shade(vec3 albedo, vec3 wp, vec3 n, float sky, float ao, float dist){
   vec3 amb=mix(uGroundCol,uSkyCol,n.y*.5+.5)*mix(.07,1.,sky);
   // Fill so interiors are dark but still readable: a dim, warm one, the colour of a room that has a lamp in it somewhere.
   amb+=vec3(.009,.007,.005)*(1.-uCityLightK*.9);
-  vec3 c=albedo*(amb*ao+uSunCol*ndl*sh*mix(.25,1.,sky));
+  // The fill a little lower and the corners a little deeper than they would be, for a heavier, grimier city.
+  vec3 c=albedo*(amb*.9*pow(ao,1.25)+uSunCol*ndl*sh*mix(.25,1.,sky));
   c+=albedo*dynLights(wp,n);
   // Under a roof the lamps light the room their own way: warmer, pooled bright under each one and falling away to dark corners, rather
   // than the even wash they cast over a street. (dynLights has already added the street's share, so that much is taken back off.)
@@ -274,6 +275,91 @@ vec3 shade(vec3 albedo, vec3 wp, vec3 n, float sky, float ao, float dist){
 `;
 
 // --- Voxel chunks -----------------------------------------------------------------
+// The look of a block's face as it stands in the world. Shared by the world and by a piece of a block coming down, which starts out
+// looking exactly like the block it was, and only then turns to rubble.
+// vp: the block. sw: the point on its face, a hair inside it. fw: how big a quarter of a block is on screen there (from fwidth, worked
+// out where every pixel round it is working it out too). y: how high the point is.
+const BLOCK_LOOK = /* glsl */`
+vec3 blockTone(vec3 col,vec3 vp,vec3 sw,vec3 n,float fw,float y,int flags){
+  float hv=hash12(vp.xz+vp.y*17.3);
+  float hb=hash12(floor(vp.xz/4.)+floor(vp.y/3.)*7.1);
+  col*=.86+.2*hv+.08*hb;
+  // A finer grid on every face, four squares to a block edge, on the one world grid everywhere so the lines run on unbroken from
+  // block to block and wall to floor: each square a shade lighter or darker, and a touch warmer or cooler, than the next. Up close a
+  // plain wall reads as worn material. It fades to its average before the squares get small enough on screen to crawl, and is half as
+  // strong on leaves, which move.
+  vec3 sc=floor(sw*4.+.0005);
+  vec3 rn=round(n);
+  float g1=hash12(sc.xz*.731+vec2(sc.y*19.17)+rn.xz*3.1+rn.y*5.7);
+  float g2=hash12(sc.zx*1.37+vec2(sc.y*7.9+11.3));
+  float fk=(1.-smoothstep(.3,.85,fw))*((flags&8)!=0?.5:1.);
+  col*=1.+fk*((g1-.5)*.11+vec3(.014,0.,-.014)*(g2-.5)*2.);
+  // Pale materials a little duller: sand, concrete and white paint are dusty and stained, not clean white plastic.
+  col*=mix(1.,.8,smoothstep(.22,.65,dot(col,vec3(.3,.59,.11))));
+  // Leaves a shade darker, so a wood of real trees runs on into the pictures of trees past it without a line where they meet.
+  if((flags&8)!=0) col*=.8;
+  // Weather: big slow stains, rain streaks down the walls, and grime rising from the street.
+  vec2 wc=abs(n.x)>.5?vec2(vp.z,vp.y):(abs(n.z)>.5?vec2(vp.x,vp.y):vp.xz);
+  float stain=vnoise(wc/11.)*.6+vnoise(wc/3.7)*.4;
+  col*=mix(.66,1.1,stain);
+  if(abs(n.y)<.5){
+    float streak=vnoise(vec2(wc.x/1.7,wc.y/15.));
+    col*=mix(.76,1.04,streak);
+    col*=vec3(.94,.96,.9);
+  }
+  float low=smoothstep(26.,12.,y);
+  col*=mix(1.,.84,low);
+  col=mix(col,col*vec3(.92,.95,.8),low*.4);
+  return col;
+}
+// Cracked glass: fracture lines running out from where it was hit, straight and kinked, with a broken ring or two round the hole.
+// Clear glass between them. Glass broken before the last few hits gets a small star of its own in each pane block.
+float glassCracks(vec3 wp,vec3 n,float dist){
+  float crk=0.;
+  // Drawn on a grid of fourteen to a block, so the cracks are as blocky as everything else.
+  vec2 fp=abs(n.x)>.5?wp.zy:abs(n.z)>.5?wp.xy:wp.xz;
+  fp=(floor(fp*14.)+.5)/14.;
+  vec3 best=vec3(0.); float bd=1e9, seed=0.;
+  for(int i=0;i<16;i++){
+    vec4 c4=uCrackPts[i];
+    if(c4.w<0.) continue;
+    if(abs(dot(wp-c4.xyz,n))>1.2) continue;
+    float d=distance(wp,c4.xyz);
+    if(d<bd){ bd=d; best=c4.xyz; seed=c4.w; }
+  }
+  vec2 ctr;
+  float reach;
+  if(bd<4.){ ctr=abs(n.x)>.5?best.zy:abs(n.z)>.5?best.xy:best.xz; reach=3.2; }
+  else {
+    // Cracked long ago, nobody knows where from: one break to every few blocks of glass, so a pane reads as one cracked window.
+    // The normal rounded: interpolated across an angled face it comes out a hair off 1, which sends the hash to another seed pixel by
+    // pixel, and two crack patterns fought each other over the pane.
+    vec2 cell=floor(fp/3.); seed=hash12(cell+vec2(dot(round(n),vec3(7.,13.,19.))))*50.;
+    ctr=cell*3.+.9+1.2*vec2(hash12(cell+3.1),hash12(cell+5.7)); reach=2.3;
+  }
+  vec2 d=fp-ctr;
+  float r=length(d), ang=atan(d.y,d.x);
+  // A dozen spokes, each at its own angle in its own sector, kinking a little as they go and stopping at their own length.
+  float k=ang/6.2832*12.+seed;
+  float si=floor(k), sf=fract(k);
+  float kink=(hash12(vec2(si,floor(r*2.6)+seed))-.5)*.16;
+  float along=abs(sf-(.2+.6*hash12(vec2(si,seed)))-kink)*(6.2832/12.)*r;
+  float len=reach*(.45+.55*hash12(vec2(si,seed+3.)));
+  crk=(1.-step(.036,along))*step(.04,r)*(1.-step(len,r));
+  // Rings: two or three broken arcs, close in round the hole.
+  for(int j=0;j<3;j++){
+    float rr=(.22+float(j)*.38+hash12(vec2(seed,float(j)))*.16)*reach/3.2*2.4;
+    float rd=abs(r-rr-(hash12(vec2(si,float(j)+seed))-.5)*.05);
+    float keep=step(.4,hash12(vec2(si*3.+float(j),seed+1.)));
+    crk=max(crk,(1.-step(.036,rd))*keep);
+  }
+  crk*=smoothstep(.0,.04,1.-r/(reach*1.2));
+  // Lines this fine only fizz at a distance. They come in as you get near.
+  crk*=bd<4.?smoothstep(90.,30.,dist):smoothstep(45.,14.,dist);
+  return crk;
+}
+`;
+
 export const CHUNK_VS = COMMON + FRAME_UNIFORMS + /* glsl */`
 layout(location=0) in uvec4 aPos;
 layout(location=1) in uvec4 aInfo;
@@ -371,7 +457,7 @@ void main(){
   gl_Position=uViewProj*vec4(p,1.);
 }`;
 
-export const CHUNK_FS = COMMON + FRAME_UNIFORMS + LIGHTING + /* glsl */`
+export const CHUNK_FS = COMMON + FRAME_UNIFORMS + LIGHTING + BLOCK_LOOK + /* glsl */`
 in float vShift;
 in vec3 vWorld;
 in vec3 vNormal;
@@ -474,26 +560,12 @@ void main(){
   vec3 col=pow(pal.rgb,vec3(2.2));
   vec3 n=vNormal;
   float dist=length(vWorld-uCam);
-  // Per-voxel tone variation gives the surfaces their texture.
-  // (From where the block was built: a door or shutter sliding keeps its own shade, not that of each place it passes.)
+  // Per-voxel tone variation, the fine grid, the weather on it (blockTone). From where the block was built: a door or shutter sliding
+  // keeps its own shade, not that of each place it passes.
   vec3 vp=floor(vWorld-vec3(0.,vShift,0.)-n*.5+.001);
-  float hv=hash12(vp.xz+vp.y*17.3);
-  float hb=hash12(floor(vp.xz/4.)+floor(vp.y/3.)*7.1);
-  col*=.86+.2*hv+.08*hb;
-  // Leaves a shade darker, so a wood of real trees runs on into the pictures of trees past it without a line where they meet.
-  if((flags&8)!=0) col*=.8;
-  // Weather: big slow stains, rain streaks down the walls, and grime rising from the street.
+  vec3 sw=vWorld-vec3(0.,vShift,0.)-n*.02;
+  col=blockTone(col,vp,sw,n,length(fwidth(sw))*4.,vWorld.y-vShift,flags);
   vec2 wc=abs(n.x)>.5?vec2(vp.z,vp.y):(abs(n.z)>.5?vec2(vp.x,vp.y):vp.xz);
-  float stain=vnoise(wc/11.)*.6+vnoise(wc/3.7)*.4;
-  col*=mix(.66,1.1,stain);
-  if(abs(n.y)<.5){
-    float streak=vnoise(vec2(wc.x/1.7,wc.y/15.));
-    col*=mix(.76,1.04,streak);
-    col*=vec3(.94,.96,.9);
-  }
-  float low=smoothstep(26.,12.,vWorld.y-vShift);
-  col*=mix(1.,.84,low);
-  col=mix(col,col*vec3(.92,.95,.8),low*.4);
   if((flags&1)!=0&&vId==${M.LAMP}){
     // A lamp: a diffuser lit from inside, white-hot at the middle of each face and warming to amber at its edge, in a thin dark frame.
     // No grime on it and no weather: it reads as the light, not as a yellow block.
@@ -524,51 +596,8 @@ void main(){
       outCol=vec4(applyFog(dc,vWorld),wb*.58);
       return;
     }
-    // Cracked glass: fracture lines running out from where it was hit, straight and kinked, with a broken ring or two round the hole.
-    // Clear glass between them. Glass broken before the last few hits gets a small star of its own in each pane block.
-    float crk=0.;
-    if((flags&16)!=0){
-      // Drawn on a grid of fourteen to a block, so the cracks are as blocky as everything else.
-      vec2 fp=abs(n.x)>.5?vWorld.zy:abs(n.z)>.5?vWorld.xy:vWorld.xz;
-      fp=(floor(fp*14.)+.5)/14.;
-      vec3 best=vec3(0.); float bd=1e9, seed=0.;
-      for(int i=0;i<16;i++){
-        vec4 c4=uCrackPts[i];
-        if(c4.w<0.) continue;
-        if(abs(dot(vWorld-c4.xyz,n))>1.2) continue;
-        float d=distance(vWorld,c4.xyz);
-        if(d<bd){ bd=d; best=c4.xyz; seed=c4.w; }
-      }
-      vec2 ctr;
-      float reach;
-      if(bd<4.){ ctr=abs(n.x)>.5?best.zy:abs(n.z)>.5?best.xy:best.xz; reach=3.2; }
-      else {
-        // Cracked long ago, nobody knows where from: one break to every few blocks of glass, so a pane reads as one cracked window.
-        // The normal rounded: interpolated across an angled face it comes out a hair off 1, which sends the hash to another seed pixel by
-        // pixel, and two crack patterns fought each other over the pane.
-        vec2 cell=floor(fp/3.); seed=hash12(cell+vec2(dot(round(n),vec3(7.,13.,19.))))*50.;
-        ctr=cell*3.+.9+1.2*vec2(hash12(cell+3.1),hash12(cell+5.7)); reach=2.3;
-      }
-      vec2 d=fp-ctr;
-      float r=length(d), ang=atan(d.y,d.x);
-      // A dozen spokes, each at its own angle in its own sector, kinking a little as they go and stopping at their own length.
-      float k=ang/6.2832*12.+seed;
-      float si=floor(k), sf=fract(k);
-      float kink=(hash12(vec2(si,floor(r*2.6)+seed))-.5)*.16;
-      float along=abs(sf-(.2+.6*hash12(vec2(si,seed)))-kink)*(6.2832/12.)*r;
-      float len=reach*(.45+.55*hash12(vec2(si,seed+3.)));
-      crk=(1.-step(.036,along))*step(.04,r)*(1.-step(len,r));
-      // Rings: two or three broken arcs, close in round the hole.
-      for(int j=0;j<3;j++){
-        float rr=(.22+float(j)*.38+hash12(vec2(seed,float(j)))*.16)*reach/3.2*2.4;
-        float rd=abs(r-rr-(hash12(vec2(si,float(j)+seed))-.5)*.05);
-        float keep=step(.4,hash12(vec2(si*3.+float(j),seed+1.)));
-        crk=max(crk,(1.-step(.036,rd))*keep);
-      }
-      crk*=smoothstep(.0,.04,1.-r/(reach*1.2));
-      // Lines this fine only fizz at a distance. They come in as you get near.
-      crk*=bd<4.?smoothstep(90.,30.,dist):smoothstep(45.,14.,dist);
-    }
+    // Cracked glass (glassCracks).
+    float crk=(flags&16)!=0?glassCracks(vWorld,n,dist):0.;
     // Glass: fresnel sky reflection plus a hot sun glint.
     vec3 v=normalize(uCam-vWorld);
     float f=pow(1.-max(dot(n,v),0.),3.);
@@ -691,7 +720,8 @@ void main(){
     vec3 v=normalize(uCam-vWorld);
     float f=pow(1.-max(v.y,0.),3.);
     vec3 r=reflect(-v,n);
-    c+=(mix(uHorizon,uSkyCol,clamp(r.y,0.,1.))*(.12+.88*f)*.72+uSunCol*pow(max(dot(r,uSunDir),0.),60.)*.7)*wetUp;
+    // Dirty water on dirty ground: it gives back a dull, darkened sky, not a mirror of a white one.
+    c+=(mix(uHorizon,uSkyCol,clamp(r.y,0.,1.))*vec3(.82,.84,.86)*(.08+.92*f)*.46+uSunCol*pow(max(dot(r,uSunDir),0.),60.)*.6)*wetUp;
     c+=cityLight(vWorld)*(.15+f)*wetUp*.62;
     // Rain landing in it: the surface is never quite flat, and never the same way twice.
     vec2 wob=vec2(vnoise(vWorld.xz*2.3+uTime*1.7),vnoise(vWorld.zx*2.9-uTime*1.9))-.5;
@@ -743,10 +773,43 @@ void main(){ gl_Position=uMat*vec4(vec3(aPos.xyz)+uOrigin,1.); }`;
 
 export const SHADOW_FS = COMMON + `void main(){}`;
 
+// Only used during the gap between removing a block and uploading the replacement mesh.
+export const EDIT_SHADOW_VS = COMMON + /* glsl */`
+layout(location=0) in uvec4 aPos;
+uniform mat4 uMat;
+uniform vec3 uOrigin;
+out vec3 vCell;
+void main(){
+  vec3 p=vec3(aPos.xyz);
+  vCell=p;
+  vCell[int(aPos.w)/2]+=(aPos.w&1u)==0u?-.01:.01;
+  gl_Position=uMat*vec4(p+uOrigin,1.);
+}`;
+export const EDIT_SHADOW_FS = COMMON + /* glsl */`
+in vec3 vCell;
+uniform sampler2D uCells;
+void main(){
+  ivec3 cell=clamp(ivec3(floor(vCell)),ivec3(0),ivec3(31));
+  if(texelFetch(uCells,ivec2(cell.x,cell.y+32*cell.z),0).r==0.) discard;
+}`;
+
 export const FAR_SHADOW_VS = COMMON + /* glsl */`
 layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
 uniform mat4 uMat;
-void main(){ gl_Position=uMat*vec4(aPos,1.); }`;
+out vec2 vXZ;
+void main(){
+  vXZ=aPos.xz-aNormal.xz*.01;
+  gl_Position=uMat*vec4(aPos,1.);
+}`;
+export const FAR_SHADOW_FS = COMMON + /* glsl */`
+in vec2 vXZ;
+uniform sampler2D uLoadMask;
+uniform vec2 uWorldSize;
+void main(){
+  vec2 uv=vXZ/uWorldSize;
+  if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))&&textureLod(uLoadMask,uv,0.).r>.5) discard;
+}`;
 
 // --- Far city -----------------------------------------------------------------------
 export const FAR_VS = COMMON + FRAME_UNIFORMS + /* glsl */`
@@ -808,6 +871,8 @@ void main(){
   vec3 n=inside?-vNormal:vNormal;
   vec3 col=vColor.rgb;
   if(inside) col=ground?vec3(.035,.026,.018):col*.6;
+  // Pale materials a little duller, as they are on the built blocks (see CHUNK_FS), so nothing changes brightness where those take over.
+  col*=mix(1.,.8,smoothstep(.22,.65,dot(col,vec3(.3,.59,.11))));
   float dist=length(vWorld-uCam);
   // How big a block is on screen: the fine detail below fades to its average as blocks get smaller than a pixel, so nothing crawls.
   float px=length(fwidth(vWorld));
@@ -820,9 +885,9 @@ void main(){
   // where that building starts them. A blank silo is all wall, with a band every eight.
   if(!inside&&abs(n.y)<.5&&vColor.a>.9&&vGlass.a>0.){
     float bits=vBits;
-    float phase=mod(bits,8.), lift=mod(floor(bits/8.),8.);
+    float p=mod(vGlass.a,16.), phase=mod(bits,8.)+floor(vGlass.a/16.)*8., lift=mod(floor(bits/8.),8.);
     bool house=mod(floor(bits/64.),2.)>.5, blank=bits>=128.;
-    float p=vGlass.a, w=mod(vTrim.a,16.), kindW=floor(vTrim.a/16.);
+    float w=mod(vTrim.a,16.), kindW=floor(vTrim.a/16.);
     float t=abs(n.x)>.5?vWorld.z:vWorld.x;
     float rel=vWorld.y-11.-lift;
     // A little wider than a pixel, so the edges stay soft as well as the fine patterns even.
@@ -832,7 +897,7 @@ void main(){
       trim=stripe(rel,fy,6.,0.,1.);
       float lo=kindW>1.5?1.:2., hi=kindW>1.5?6.:house?4.:5.;
       win=stripe(t+phase,ft,p,0.,w)*stripe(rel,fy,6.,lo,hi-lo);
-      if(kindW>.5&&kindW<1.5) trim=max(trim,stripe(t,ft,p,p-1.,1.)*(1.-win));
+      if(kindW>.5&&kindW<1.5) trim=max(trim,stripe(t+phase,ft,p,p-1.,1.)*(1.-win));
       // Now and then a lit one at night, while they are big enough to make out.
       vec2 cell=vec2(floor((t+phase)/p),floor(rel/6.));
       float cf=max(ft/p,fy/6.);
@@ -1115,7 +1180,7 @@ void main(){
   if(vFade<1.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>vFade) discard;
   float dist=length(vWorld-uCam);
   // Dark down among the stems, catching the light at the tip; dimmer under cover, where the sky only gets in from the sides.
-  vec3 albedo=vCol*mix(.62,1.12,vUp);
+  vec3 albedo=vCol*mix(.55,.96,vUp)*vec3(.97,1.,.9);   // tips dry and dusty, never bright white-green
   // Wet the way the grass under it is: darker, and with a sheen off it at a glancing look. Less so under a tree or an awning.
   float wet=uWet*(1.-vCover*.75);
   albedo*=mix(1.,.8,wet);
@@ -1469,9 +1534,11 @@ layout(location=1) in vec3 aNormal;
 layout(location=2) in vec2 aBone; // x = bone id, y = material slot
 layout(location=3) in vec4 iPos;  // xyz, yaw
 layout(location=4) in vec4 iAnim; // phase, state, variant, extra
+layout(location=5) in float iLook; // who they are, apart from their clothes (engine/actors.js personLook)
 uniform sampler2D uVariants;
 uniform mat4 uShadowOverride;
 uniform int uDepthOnly;
+flat out int vLook;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vLocal;
@@ -1519,9 +1586,25 @@ void main(){
   if(wpn>0&&wpn<15&&wpn!=weapon) hide=true;
   if(vSlot==15&&vFaction==0) hide=true;            // armband: camp members only
   if(wpn==11&&vSlot==10) vSlot=16;                 // the axe's red head
+  // Keep the full mesh in the shadow pass. The viewmodel supplies arms and held items.
+  bool firstBody=iLook<0.&&uDepthOnly==0;
+  float drop=firstBody?-1.-iLook:0.;
+  float crouchK=state==5.?0.:clamp(drop/.92,0.,1.);
+  if(firstBody&&(wpn!=0||vSlot==14||(bone!=0&&bone!=4&&bone!=5&&bone!=7&&bone!=8))) hide=true;
+  int look=int(max(iLook,0.)+.5);
+  vLook=firstBody?-1:look;
+  // Something carried in both arms (bits 22-23): shown, and the arms round it, while they stand or walk.
+  int carry=human&&state<2.?(look>>22)&3:0;
+  // Sat playing a guitar: 5.25, the guitar (18) shown only then.
+  bool strum=human&&abs(state-5.25)<.01;
+  if(wpn==18){ if(!strum) hide=true; }
+  else if(wpn>=16&&!((wpn==16&&(carry==1||carry==2))||(wpn==17&&carry==3))) hide=true;
   vec3 p=aPos, n=aNormal;
+  if(firstBody&&(bone==7||bone==8)&&p.y<.201&&p.z>0.) p.z+=.16;
   // Heavy armour fills the chest out: wider, and deeper front to back.
-  if((flags&16)!=0&&bone==0&&vSlot!=14&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
+  if((flags&16)!=0&&bone==0&&vSlot!=14&&wpn!=18&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
+  // The guitar into the lap: the neck tilted up, and turned a little forward so the left hand can reach round it.
+  if(wpn==18){ mat3 G=rotY(-.2)*rotZ(.28); vec3 o=vec3(-.3,1.54,.3); p=G*(p-o)+o; n=G*n; }
   // Right-handed: posed as a mirror image and mirrored back at the end, so the arm that carries is the right one (see below).
   bool rightHand=human&&!dog;
   if(rightHand){ p.x=(wpn>0&&wpn<15)?1.1-p.x:-p.x; n.x=-n.x; }
@@ -1530,6 +1613,15 @@ void main(){
   if(rightHand&&(wpn==0||wpn==15)){ if(bone==2) bone=3; else if(bone==3) bone=2; else if(bone==4) bone=5; else if(bone==5) bone=4; else if(bone==7) bone=8; else if(bone==8) bone=7; }
   if(!dog){
   float seed=float(vVariant)*.37;
+  // Their own clock for the little things (breathing, looking round, shifting about), so people dressed alike do not move as one.
+  float pseed=seed+float(look&4095)*.0173;
+  // Stood still with a weapon: every so often brought up a little and looked over, then let down again.
+  float chk=human&&weapon>0&&state<.5?smoothstep(.76,.94,sin(uTime*.17+pseed*3.1)):0.;
+  // Negative stride phases on stationary civilians come from civilianPhase.
+  int gesture=human&&phase<=-1.?int(-phase):0;
+  float beat=gesture>0?fract(-phase):0.;
+  float blend=smoothstep(0.,.22,beat)*(1.-smoothstep(.72,1.,beat));
+  if(gesture>0) phase=0.;
   float swing=sin(phase);
   // States: 0 idle, .7 walk, 1 chase, 2 attack, 3 aim, 4 talk, 5 sit, 5.5 riding a motorbike, 6 work, 6.5 work kneeling, 7 asleep,
   // 8 falling, 10+ dead.
@@ -1537,7 +1629,14 @@ void main(){
   vDead=dead;
   // On a motorbike: sat astride it, leaning forward over the tank with both hands out on the grips.
   bool riding=abs(state-5.5)<.01;
-  bool sitting=state==5.||riding;
+  bool sitting=state==5.||riding||strum;
+  // Playing: their own tempo, a strum on every eighth (down on the beat, up on the and), and a rest between songs.
+  float eighth=uTime*(84.+30.*fract(pseed*.731))/30.+pseed*5.;
+  float cw=cos(3.14159*eighth), play=strum?smoothstep(-.75,-.5,sin(uTime*.14+pseed*2.)):0.;
+  float sm=mix(.35,.5+.5*sign(cw)*pow(abs(cw),.55),play);
+  // Sat about: now and then leaning forward with the elbows on the knees, now and then sat back on their hands, each in their own time.
+  float sitS=sin(uTime*.11+pseed*2.7)+.4*sin(uTime*.29+pseed*1.3);
+  float sitF=human&&state==5.&&!firstBody?smoothstep(.35,.8,sitS):0., sitB=human&&state==5.&&!firstBody?smoothstep(.6,1.05,-sitS):0.;
   bool kneel=human&&abs(state-6.5)<.01;
   bool asleep=state==7.;
   // Drill: 7.5 press-ups, 7.6 jumping jacks, all of a rank in time together (no seed in it).
@@ -1564,10 +1663,12 @@ void main(){
   bool ready=((extra>>21)&1)==1;
   bool aiming=state==3.||((vTorch>0||ready)&&state<2.5&&!sitting&&!asleep&&!falling);
   bool held=human&&twoHand&&!sitting&&!asleep&&!press&&!jacks&&state!=4.&&state!=6.&&state<9.;
+  // Stood about: once in a while a long look back over one shoulder, the body turning a little with it.
+  float over=human&&state<.5&&!aiming&&!sitting&&!asleep&&!firstBody?smoothstep(.93,.99,sin(uTime*.083+pseed*7.))*(fract(pseed*13.1)<.5?-1.:1.):0.;
   vec3 lh=weapon==3?vec3(-.06,.38,.96):(weapon==4?vec3(-.08,.42,.87):(weapon==6?vec3(-.12,.46,.75):vec3(-.32,.52,.3)));
   if(aiming) lh=vec3(-.95,.56,.28);
   mat3 B=mat3(1.);
-  float joint=0.;
+  float joint=0.,fz=0.;
   if(state<10.){
     if(limb>=4&&limb<=5){
       float s=limb==4?swing:-swing;
@@ -1575,7 +1676,7 @@ void main(){
       if(press){ joint=0.; }
       else if(jacks){ B=rotZ((limb==4?1.:-1.)*.32*jk); joint=.05; }
       else if(riding){ B=rotX(-.45)*rotZ(limb==4?.2:-.2); joint=.7; }
-      else if(sitting){ B=rotX(-1.32)*rotZ(limb==4?.1:-.1); joint=child?.3:1.15; }
+      else if(sitting){ B=rotX(-1.32)*rotZ((limb==4?.1:-.1)*(firstBody?-1.35:1.)); joint=child?.3:1.15; if(strum&&limb==5) joint-=.1*play*pow(.5+.5*cw,4.); }
       // Legs trailing and kicking at nothing, each at its own speed.
       else if(falling){ B=rotX(.3+sin(uTime*(limb==4?6.3:7.9)+seed)*.42)*rotZ(limb==4?.2:-.2); joint=.5+sin(uTime*6.+seed+float(limb))*.28; }
       else if(asleep){ B=rotX(limb==4?.08:-.08); joint=limb==4?.2:.34; }
@@ -1589,8 +1690,14 @@ void main(){
         float lift=max(0.,-cos(phase+(limb==4?0.:3.1416)));
         joint=human?(walking?lift*.8+.04:.03):(state>=.5?lift*.7+.08:lift*.22+.06);
       }
+      if(firstBody&&!sitting){
+        // Shorten the stride under the camera and fold the knees as the eye drops.
+        float bend=acos(1.-.44*crouchK);
+        B=rotX(-bend+(walking?s*(.43-.23*crouchK):0.))*rotZ((limb==4?-1.:1.)*(.045+.15*crouchK));
+        joint=2.*bend+(walking?max(0.,-cos(phase+(limb==4?0.:3.1416)))*.42:0.);
+      }
     } else if(upper){
-      float sway=human?(walking?(limb==2?-swing:swing)*(weapon>0?.16:.42):sin(uTime*1.1+seed)*.018):(limb==2?-swing:swing)*.22;
+      float sway=human?(walking?(limb==2?-swing:swing)*(weapon>0?.16:.42):sin(uTime*1.1+pseed+float(limb))*.05+sin(uTime*.37+pseed*2.)*.04):(limb==2?-swing:swing)*.22;
       if(held) sway*=.15;
       if(press||jacks) sway=0.;
       // A pistol up on aim is held out in both hands, steady: walking or not, neither arm swings with the stride.
@@ -1604,7 +1711,7 @@ void main(){
         else if(jacks) raise=0.;
         else if(asleep) raise=.0;
         else if(riding) raise=-1.48+sin(uTime*2.1+seed+float(limb))*.02;
-        else if(sitting) raise=-.55;
+        else if(sitting) raise=-.55-.5*sitF+.62*sitB;
         else if((state==3.||(aiming&&weapon>0&&weapon<8))&&!freeArm) raise=-1.5;
         else if(state==4.&&limb==2) raise=-.7+sin(uTime*2.6+seed)*.36;
         else if((state==6.||kneel)&&limb==3) raise=(kneel?-.75:-1.05)+sin(uTime*6.+seed)*.5;
@@ -1629,7 +1736,6 @@ void main(){
         else if(twoMelee){ raise=r3+.12; inward=.5+.2*hit+.1*wind; }
         else { raise=-.75-.3*hit; inward=.3+.15*hit; }
       }
-      B=rotX(raise+sway)*rotZ(inward);
       // Elbows: hands come up to whatever they are doing. The gun hand stays locked to the gun.
       if(human){
         if(press) joint=.85*rep;
@@ -1640,18 +1746,60 @@ void main(){
         else if(aimArms&&!freeArm) joint=.12;
         else if(asleep) joint=.1;
         else if(riding) joint=.9;
-        else if(sitting) joint=.75;
+        else if(sitting) joint=mix(.75,1.5,sitF)*(1.-.85*sitB);
         else if(state==4.) joint=limb==2?.95+sin(uTime*3.3+seed)*.3:.22;
         else if(state==6.||kneel) joint=limb==3?.7+sin(uTime*6.+seed)*.55:.5+sin(uTime*2.+seed)*.2;
         else if(walking) joint=.34;
         else if(twoHand&&limb==2) joint=.32;
         else joint=.16+sin(uTime*.7+seed)*.03;
       } else joint=falling?.34:(state>=2.?.5+sin(uTime*12.+seed)*.4:.18);
+      // Shoulder pitch, spread and elbow bend, eased back into the underlying pose.
+      // Never quite still: a gun's grip shifted now and then, the gun or the hands brought up a moment and let down; empty hands
+      // go to the face, a pocket, the back of the neck, once in a while.
+      if(human&&state<.5&&!sitting&&!asleep&&!press&&!jacks&&!chop&&!aiming){
+        float fid=sin(uTime*.8+pseed)*.035+sin(uTime*1.9+pseed*1.7)*.015;
+        if(held) raise+=fid-.3*chk;
+        else if(weapon>0&&limb==3) { raise+=fid-.35*chk; joint+=.3*chk; }
+        else if(weapon==0&&gesture==0){
+          float adj=smoothstep(.87,.975,sin(uTime*.21+pseed*2.3+(limb==2?0.:2.6)));
+          raise-=.85*adj; joint+=1.3*adj; inward+=(limb==2?.25:-.25)*adj;
+        }
+      }
+      if(gesture>0){
+        vec3 base=vec3(raise,inward,joint), pose=base;
+        float side=limb==2?1.:-1.;
+        if(gesture==2&&limb==2) pose=vec3(-.48+.18*sin(beat*15.),.32,1.18);
+        if(gesture==3&&limb==3) pose=vec3(-1.18,-.13,.28+.16*sin(beat*9.));
+        if(gesture==4) pose=vec3(-.89+.08*sin(beat*12.+side),side*.16,.55);
+        if(gesture==6&&limb==2) pose=vec3(-1.37,.45,1.26);
+        if(gesture==7) pose=vec3(-.29,-side*.32,.98);
+        // A stretch: both arms up over the head, and held there a moment.
+        if(gesture==8) pose=vec3(-2.75+.12*sin(beat*7.),-side*.26,.3);
+        pose=mix(base,pose,blend);
+        raise=pose.x; inward=pose.y; joint=pose.z;
+      }
+      // Carrying: both arms out in front, round the block or hugging the sack, steady as they walk.
+      if(carry>0){ raise=carry==3?-.9:-1.; inward=carry==3?(limb==2?.2:-.2):(limb==2?-.02:.02); joint=carry==3?.6:.42; sway=0.; }
+      // The guitar: the left hand round the neck, moving between two places along it as the chords change; the right forearm over the
+      // body, the hand going up and down across the strings. (Worked out against the guitar's place in the lap.)
+      if(strum){
+        sway=0.;
+        if(limb==2){ float ch=smoothstep(.25,.75,.5+.5*sin(uTime*1.3+pseed*3.)*sign(sin(uTime*.4+pseed))); raise=mix(-.229,-.253,ch); inward=mix(-.11,-.118,ch); joint=1.753; fz=mix(.394,.076,ch); }
+        else { raise=-.2+.03*sm; inward=-.25; joint=mix(.85,1.47,sm); fz=mix(-.06,-.05,sm); }
+      }
+      B=rotX(raise+sway)*rotZ(inward);
     } else if(limb==1||limb==6){
       // People look around them. The infected just loll.
-      float tilt=human?sin(uTime*.4+seed)*.05:sin(seed*3.1)*.3+sin(uTime*.9+seed)*.08;
-      float look=(human&&state!=3.&&!asleep)?sin(uTime*.31+seed*2.)*.42*smoothstep(-.3,.6,sin(uTime*.13+seed)):0.;
-      B=rotY(look)*rotZ(tilt)*rotX(human?(sitting?.12:0.):.18+sin(seed*5.)*.15);
+      float tilt=human?sin(uTime*.4+pseed)*.075:sin(seed*3.1)*.3+sin(uTime*.9+seed)*.08;
+      float look=(human&&state!=3.&&!asleep)?sin(uTime*.31+pseed*2.)*.5*smoothstep(-.3,.6,sin(uTime*.13+pseed))+sin(uTime*.07+pseed*5.)*.3+over*1.1:0.;
+      float dip=gesture==1?.22*sin(beat*10.):gesture==5?.38:gesture==6?.23:gesture==3?.14:gesture==8?-.3:0.;
+      float nod=human&&state<.5&&!asleep?.18*chk+.06*smoothstep(.9,1.,sin(uTime*.29+pseed*4.)):0.;
+      if(gesture==7) tilt+=.16*blend;
+      // Leant forward on the knees, the head comes up to look ahead rather than at the ground.
+      if(sitting&&!strum) nod-=.24*sitF;
+      // Playing: mostly looking down at the neck, now and then up; the head going with the beat.
+      if(strum){ float down=play*smoothstep(-.3,.3,sin(uTime*.23+pseed*4.)); look=mix(look*.6,-.36,down); nod+=.16*down+.05*play*pow(.5+.5*cw,2.); }
+      B=rotY(look*(1.-blend))*rotZ(tilt)*rotX(human?(sitting?.12:0.)+dip*blend+nod:.18+sin(seed*5.)*.15);
     }
   } else {
     // Limp limbs once down.
@@ -1667,7 +1815,7 @@ void main(){
     if(limb==4||limb==5){ B=rotZ(limb==4?.22:-.22); joint=.1+abs(sin(seed*5.+float(limb)))*.5; }
   }
   if(bone==7||bone==8){ vec3 k=vec3(bone==7?-.2:.2,.6,0.); p=rotX(joint)*(p-k)+k; n=rotX(joint)*n; }
-  else if(bone==9){ vec3 k=vec3(sideX*.55,1.6,.05); p=rotX(-joint)*(p-k)+k; n=rotX(-joint)*n; }
+  else if(bone==9){ vec3 k=vec3(sideX*.55,1.6,.05); mat3 E=rotX(-joint)*rotZ(fz); p=E*(p-k)+k; n=E*n; }
   // A long gun in both hands turns at the grip to lie the way the hands hold it, and goes with the bend of the arm holding it.
   if(wpn>0&&wpn<15&&held){
     mat3 C=aiming?rotX(1.1)*rotZ(1.3)*rotX(-1.8):rotX(-1.7)*rotZ(-1.2);
@@ -1704,8 +1852,12 @@ void main(){
   }
   // Standing people breathe, and shift their weight from time to time.
   if(human&&state<10.&&!asleep&&!press){
-    p.y+=sin(uTime*1.5+seed)*.008*clamp(p.y-.9,0.,2.);
-    if(!sitting&&!walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(uTime*.27+seed*1.3)*.022); p=W*(p-vec3(0,1.2,0))+vec3(0,1.2,0); n=W*n; }
+    p.y+=sin(uTime*1.5+pseed)*.013*clamp(p.y-.9,0.,2.);
+    // Sat: leaning forward or back with the arms (above), and rocking a little from side to side.
+    if(sitting&&!riding&&!strum&&limb!=4&&limb!=5){ mat3 W=rotX(.3*sitF-.12*sitB)*rotZ(sin(uTime*.23+pseed*1.7)*.025); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
+    if(strum&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(3.14159*eighth*.25)*.03*play)*rotX(.07); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
+    // Weight from one foot to the other, more of it when they are only stood about, and the turn of a look over the shoulder.
+    if(!sitting&&!walking&&limb!=4&&limb!=5){ float at=state<.5&&!aiming&&!firstBody?1.:0.; mat3 W=rotY(over*.3)*rotZ((sin(uTime*.27+pseed*1.3)*.022+sin(uTime*.11+pseed*3.)*.012)*(1.+.85*at))*rotX(at*sin(uTime*.19+pseed*2.2)*.018); p=W*(p-vec3(0,1.2,0))+vec3(0,1.2,0); n=W*n; }
     // Riding: the whole upper body over the tank, the arms going with it out to the bars.
     if(riding&&limb!=4&&limb!=5){
       if(limb==1||limb==6){ mat3 Hd=rotX(-.62); vec3 nk=vec3(0,2.08,.05); p=Hd*(p-nk)+nk; n=Hd*n; }
@@ -1714,7 +1866,7 @@ void main(){
     // Upper body only: tilting the legs as well would lift a foot off the ground.
     if(walking&&limb!=4&&limb!=5){ mat3 W=rotZ(sin(phase)*.02)*rotX(.04); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
     // Into the swing with the whole body: turned away and leaning back on the wind-up, then over and round on the blow.
-    if(chop&&limb!=4&&limb!=5){ float k2=twoMelee?1.2:1.; mat3 W=rotY((-.45*wind+.55*hit)*k2)*rotX((-.14*wind+.36*hit)*k2); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
+    if(chop&&!firstBody&&limb!=4&&limb!=5){ float k2=twoMelee?1.2:1.; mat3 W=rotY((-.45*wind+.55*hit)*k2)*rotX((-.14*wind+.36*hit)*k2); vec3 h=vec3(0,1.2,0); p=W*(p-h)+h; n=W*n; }
   }
   // Forward lean and shamble bob for the infected; survivors stand up straight.
   // Coming down, a body pitches forward or back a little, whichever way it left the ledge.
@@ -1724,6 +1876,13 @@ void main(){
   p.y+=state<10.&&!riding?abs(sin(phase))*.05:0.;
   // A seated hip rests on top of a one-voxel bench.
   if(sitting) p.y-=.08;
+  if(firstBody){
+    // Set the chest behind the eye line, keeping camera and collision positions unchanged.
+    float chest=clamp((p.y-1.2)/.9,0.,1.);
+    p.z-=.06+.26*smoothstep(.1,1.2,aPos.y)+.21*chest;
+    if(bone==0) n=normalize(vec3(n.x,n.y+n.z*.24,n.z));
+    if(!sitting) p.y+=drop-.528*crouchK-.42*chest*crouchK;
+  }
   // Kneeling, the hips come down by the length of a shin.
   if(kneel) p.y-=.52;
   // Face down from the toes, the whole body pumping between straight arms and chest to the floor; a little hop on the jacks.
@@ -1800,6 +1959,7 @@ flat in int vFaction;
 flat in int vTorch;
 flat in float vWet;
 in vec3 vAhead;
+flat in int vLook;
 uniform sampler2D uVariants;
 uniform float uNightGlow;
 uniform vec3 uFactions[10];
@@ -1813,8 +1973,89 @@ float underSky(vec3 p,float fallback){
   if(any(lessThan(m,vec2(0.)))||any(greaterThanEqual(m,vec2(1.)))) return fallback;
   return p.y>=textureLod(uRainMap,m,0.).r*255.+1.?1.:0.;
 }
+// Sixteen skins, eight heads of hair, and what people knot at the collar (engine/actors.js personLook), all within the range of the
+// original rows.
+const vec3 SKINS[16]=vec3[16](vec3(.894,.745,.627),vec3(.855,.69,.557),vec3(.808,.627,.486),vec3(.769,.588,.431),vec3(.722,.541,.392),
+  vec3(.667,.486,.345),vec3(.604,.424,.298),vec3(.541,.376,.259),vec3(.471,.322,.22),vec3(.408,.275,.188),vec3(.345,.235,.165),
+  vec3(.282,.196,.141),vec3(.745,.596,.424),vec3(.839,.651,.533),vec3(.627,.463,.329),vec3(.439,.306,.212));
+const vec3 HAIRS[8]=vec3[8](vec3(.102,.086,.078),vec3(.196,.133,.094),vec3(.329,.22,.133),vec3(.408,.196,.118),vec3(.478,.376,.235),
+  vec3(.588,.478,.314),vec3(.463,.455,.439),vec3(.627,.62,.596));
+const vec3 NECKS[8]=vec3[8](vec3(.47,.157,.133),vec3(.173,.204,.29),vec3(.275,.29,.196),vec3(.392,.322,.227),vec3(.141,.133,.141),
+  vec3(.518,.431,.251),vec3(.345,.204,.282),vec3(.573,.557,.518));
 void main(){
-  vec3 col=vSlot==15?pow(uFactions[clamp(vFaction,0,9)],vec3(2.2)):vSlot==16?pow(vec3(.56,.13,.1),vec3(2.2)):pow(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,vec3(2.2));
+  int lk=max(vLook,0);
+  vec3 col=vSlot==15?pow(uFactions[clamp(vFaction,0,9)],vec3(2.2)):vSlot==16?pow(vec3(.56,.13,.1),vec3(2.2)):vSlot==19?vec3(0.):vSlot==20?pow(vec3(.71,.52,.3),vec3(2.2)):vSlot==21?pow(vec3(.3,.17,.09),vec3(2.2)):vSlot==22?pow(vec3(.07,.055,.045),vec3(2.2)):pow(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,vec3(2.2));
+  // What they are carrying: a crate of timber in boards, a block of masonry, or a sandbag, on the same fine grid as the world's blocks.
+  if(vSlot==19){
+    int cy=(lk>>22)&3;
+    // Plain, as the world's blocks are, with the same four-to-a-side grid of slightly lighter and darker squares on it.
+    vec3 q=floor((vLocal-vLocalN*.01)*4.+.0005);
+    float g1=hash12(q.xz*.731+vec2(q.y*19.17)), g2=hash12(q.zx*1.37+vec2(q.y*7.9+11.3));
+    vec3 base=cy==1?vec3(.44,.31,.19):cy==2?vec3(.5,.49,.46):vec3(.55,.47,.33);
+    col=pow(base,vec3(2.2))*(1.+(g1-.5)*.11+vec3(.014,0.,-.014)*(g2-.5)*2.);
+  }
+  // Their own skin and hair over the row's, on the same blocks: hair painted further down the sides of the head, or less of it; a
+  // beard, a moustache or stubble on the jaw; a woman's mouth a little rosier; a scarf or a bandana in the collar. On the infected, the
+  // same people, turned. A hood up (the hair the colour of the shirt) stays a hood.
+  if((lk&1)!=0){
+    vec3 cl=floor(vLocal*10.);
+    int mx=int(cl.x),my=int(cl.y),mz=int(cl.z);
+    vec3 N=vLocalN;
+    bool front=N.z>.5, back=N.z<-.5, side=abs(N.x)>.5, under=N.y<-.5;
+    // Skin everywhere it shows: hands and arms, and bare arms and legs (rows that dress those in the skin colour).
+    vec3 rowSkin=texelFetch(uVariants,ivec2(0,vVariant),0).rgb;
+    bool bare=vSlot==0||((vSlot==1||vSlot==2||vSlot==3)&&distance(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,rowSkin)<.02);
+    if(bare&&((lk>>21)&1)==0&&!(vLocal.y>2.1&&abs(vLocal.x)<.32)){
+      vec3 sk=SKINS[(lk>>7)&15];
+      if(vVariant<192){ float pale=.6+.25*fract(float(lk)*.000137); sk=sk*vec3(pale,pale+.06,pale-.04)+vec3(.1,.13,.09); }
+      col=pow(sk,vec3(2.2));
+    }
+    if(vLocal.y>2.1&&abs(vLocal.x)<.32&&(vSlot==0||vSlot==5||vSlot==9)){
+      bool zombie=vVariant<192;
+      vec3 rowHair=texelFetch(uVariants,ivec2(5,vVariant),0).rgb;
+      bool hood=distance(rowHair,texelFetch(uVariants,ivec2(1,vVariant),0).rgb)<.03;
+      vec3 skin=((lk>>21)&1)==1?texelFetch(uVariants,ivec2(0,vVariant),0).rgb:SKINS[(lk>>7)&15];
+      if(zombie){ float pale=.6+.25*fract(float(lk)*.000137); skin=skin*vec3(pale,pale+.06,pale-.04)+vec3(.1,.13,.09); }
+      int hs=(lk>>2)&7, fh=(lk>>5)&3;
+      vec3 hair=HAIRS[(lk>>11)&7]*(zombie?.85:1.);
+      bool isHair=vSlot==5;
+      if(!hood&&vSlot!=9){
+        // Where the hair comes down to, the same all the way round: the back meets the sides behind the ears.
+        bool edge=front&&(mx==-3||mx==2), fem=(lk&2)!=0, behind=side&&mz<=-1;
+        if(hs==3) isHair=my>=26||back||(side&&(my>=22||behind))||(edge&&my>=23);                     // long: down the sides, beside the face
+        else if(hs==4) isHair=my>=26||(back&&my>=22)||(side&&(my>=23||(behind&&my>=22)))||(edge&&my>=24);   // to the jaw
+        else if(hs==2) isHair=(back&&my>=23&&my<=24)||(behind&&my==24);                              // bald: a fringe round the back
+        else {
+          isHair=(my>=26&&!front)||(front&&my>=26)||(back&&my>=23)||(side&&(my>=24||(behind&&my>=23)));
+          if(fem&&edge&&my>=25) isHair=true;                                                         // short, still a woman's cut
+          if(hs==5&&front&&my==26&&mx>=-2&&mx<=1) isHair=false;                                      // receding
+        }
+      }
+      if(vSlot==9){ if((lk&2)!=0&&!zombie) col=mix(col,pow(vec3(.56,.3,.3),vec3(2.2)),.35); }
+      else if(hood&&vSlot==5){}
+      else {
+        // The hair as it shows on the head (cropped, it is the skin showing through), and the same colour on the face: a beard round the
+        // jaw and up the sides with the mouth clear, a moustache over the mouth, or that same colour faded into the skin, shaved.
+        vec3 shown=hs==1?mix(skin*.9,hair,.78):hair;
+        vec3 c=isHair?shown:skin;
+        bool jaw=(front&&(my==21||(my==22&&(mx<-1||mx>0))))||(side&&my<=23&&mz>=-1)||(under&&mz>=-1);
+        bool lip=front&&my==23&&mx>=-1&&mx<=0;
+        if(!isHair&&fh==2&&(jaw||lip)) c=hair;
+        else if(!isHair&&fh==1&&(jaw||lip)) c=mix(skin,hair,.3);
+        col=pow(c,vec3(2.2));
+      }
+    }
+    // Glasses, on the face's own grid: the frame in the cells either side of each eye and across the bridge, steel or tortoiseshell.
+    if(((lk>>14)&1)==1&&(vSlot==0||vSlot==5)&&vLocal.y>2.1&&abs(vLocal.x)<.32&&my==24&&((front&&(mx==-3||mx==-1||mx==0||mx==2))||(side&&mz>=0)))
+      col=pow(((lk>>17)&1)==1?vec3(.36,.24,.15):vec3(.34,.33,.31),vec3(2.2));
+    // The collar: a scarf round it and its end hanging down the front, or a bandana knotted at the throat.
+    int nk=(lk>>15)&3;
+    if(nk>0&&(vSlot==1||vSlot==2||vSlot==7)&&abs(vLocal.x)<.4&&vLocal.y>1.2&&vLocal.y<2.12){
+      vec3 nc=pow(NECKS[(lk>>17)&7],vec3(2.2));
+      if(nk==1&&(my==20||(front&&mx==1&&my>=17))) col=nc;
+      if(nk==2&&((my==20&&!back)||(front&&my==19&&mx>=-1&&mx<=0))) col=nc;
+    }
+  }
   // Chunky voxel grime and blood splatter, different per body.
   // Raiders show their faces, but they have the look of people who live out there: goggles shoved up on the forehead, a stripe of
   // red across the eyes, a red rag knotted at the throat, or nothing at all, on scavenged leather and road-dirty colours.
@@ -1857,6 +2098,8 @@ void main(){
     col*=1.-wetK*(.3+run);
   }
   vec3 c=shade(col,vWorld,n,1.,ao,dist);
+  // Soft sky fill on clothing directly under the camera, in the player's own shadow.
+  if(vLook<0) c+=col*(uSkyCol+uGroundCol)*(.65+.45*max(n.y,0.));
   if(wetK>0.){
     // And a sheen on it, the wetter they are and the harder it is coming down: whatever the sky and the lamps give, caught at the edges,
     // and a hard glint of the sun off the wet.
@@ -1917,6 +2160,12 @@ layout(location=1) in vec3 aNormal;
 layout(location=2) in vec4 iPos;  // xyz, size
 layout(location=3) in vec4 iCol;  // rgb, spin angle
 layout(location=4) in float iGlow;
+// A piece of something that stood, coming down (zero for anything else): the block it was, and how far it has gone to rubble; then how
+// open to the sky each of its faces was, the shading at the corners of each face (two halves), and what kind of block it was.
+layout(location=5) in vec4 iHome;
+layout(location=6) in vec4 iLook;
+flat out vec4 vHome;
+flat out vec4 vLook;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vCol;
@@ -1939,6 +2188,7 @@ void main(){
   float tg=max(0.,iPos.w-.125125), rd=tg>4.9e-4?1.:0., id=floor((tg-rd*5e-4)/3e-8+.5);
   vMPos=vec3(mod(id,16.)-8.,mod(floor(id/16.),20.),floor(id/320.)-20.);
   vLoc=aPos; vLocN=aNormal; vSpeed=rd; vSeed=fract(id*.618)*91.;
+  vHome=iHome; vLook=iLook;
   // A glow below zero marks a part of something built (a vehicle): turned about the vertical, and leaned over sideways, not tumbling.
   // Its glow is -1 - that, with how metal it is (0 to 3) in fours on top, and its lean in sixteens on top of that (24 is upright,
   // each step a fortieth of a radian).
@@ -1961,7 +2211,9 @@ void main(){
   if(uDepthOnly==1&&iGlow<-999.) gl_Position=vec4(2.,2.,2.,1.);
 }`;
 
-export const CUBE_FS = COMMON + FRAME_UNIFORMS + LIGHTING + DROP + /* glsl */`
+export const CUBE_FS = COMMON + FRAME_UNIFORMS + LIGHTING + DROP + BLOCK_LOOK + /* glsl */`
+flat in vec4 vHome;
+flat in vec4 vLook;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vCol;
@@ -1986,12 +2238,70 @@ float underSky(vec3 p,float fallback){
   if(any(lessThan(m,vec2(0.)))||any(greaterThanEqual(m,vec2(1.)))) return fallback;
   return p.y>=textureLod(uRainMap,m,0.).r*255.+1.?1.:0.;
 }
+const float AO_CURVE[4]=float[4](.42,.62,.82,1.);
+uniform int uGlassPass;   // 1 drawing the panes of glass coming down, over everything else and blended with it
+float gA=1.;              // and how much of what is behind a pane it hides, as the window did
+// A piece of a building as it looked standing, before it starts to break up: the block's own face where it was (the tone, the grid, the
+// weather on it), lit with the sky that face had and shaded into its corners the way the mesher shades them, and glowing if it was a lit
+// window or a lamp. Its own face, in its own frame: as it turns over, the face turns with it.
+// Which face of its cube this is, by its own normal: +x -x +y -y +z -z.
+int faceOf(vec3 n){ return n.x>.5?0:n.x<-.5?1:n.y>.5?2:n.y<-.5?3:n.z>.5?4:5; }
+vec3 standing(vec3 N,float dist,float fw,vec3 sw){
+  int kind=int(vLook.w+.5)-2, flags=kind&255;
+  vec3 n=round(vLocN);
+  int f=faceOf(n);
+  vec3 col=blockTone(pow(vCol,vec3(2.2)),vHome.xyz,sw,n,fw,vHome.y+.5+vLoc.y,flags);
+  if((flags&1)!=0) return col*(1.5+uNightGlow*3.);
+  // How open to the sky the face was: eighths, nine to a face, packed in base nine. Unpacked in whole numbers: a pack of them is close
+  // to as big as a float holds exactly, and a half added for rounding tipped the biggest over into the next power of two.
+  int p9=f==0?1:f==1?9:f==2?81:f==3?729:f==4?6561:59049;
+  float sky=float((int(vLook.x)/p9)%9)/8.;
+  // Its corners, two bits each, a byte to a face: across the face as the mesher has it (u along z for a face looking along x, along x
+  // otherwise; v along y, or along z for a top or a bottom).
+  int pk=f<3?int(vLook.y):int(vLook.z), sh=(f-(f<3?0:3))*8;
+  float a0=float((pk>>sh)&3), a1=float((pk>>(sh+2))&3), a2=float((pk>>(sh+4))&3), a3=float((pk>>(sh+6))&3);
+  vec2 uv=f<2?vLoc.zy:f<4?vLoc.xz:vLoc.xy;
+  uv=clamp(uv+.5,0.,1.);
+  float aoi=clamp(mix(mix(a0,a1,uv.x),mix(a3,a2,uv.x),uv.y),0.,3.);
+  float ao=mix(AO_CURVE[int(floor(aoi))],AO_CURVE[min(3,int(floor(aoi))+1)],fract(aoi));
+  if((flags&2)!=0){
+    // A pane: the sky in it and the dark of the room behind, the way the window was drawn, with the room's share of it put in as dark,
+    // and the cracks it had if it had any.
+    vec3 wp=vHome.xyz+.5+vLoc;
+    vec3 v=normalize(uCam-vWorld);
+    float fr=pow(1.-max(dot(N,v),0.),3.);
+    vec3 r=reflect(-v,N);
+    vec3 skyR=mix(uHorizon,uSkyCol*1.1,clamp(r.y*1.4+.15,0.,1.));
+    float lit=sampleShadow(vWorld,N,dist), dark=clamp(uNightGlow,0.,1.);
+    skyR=mix(skyR,vec3(dot(skyR,vec3(.3,.5,.2))),dark*.8)*mix(1.,.3,dark);
+    vec3 c=mix(col*.42*mix(1.,.05,dark),skyR,.28+.72*fr)+uSunCol*pow(max(dot(r,uSunDir),0.),220.)*7.*lit;
+    c=shade(col*.2,vWorld,N,sky,ao,dist)+c*(.25+.75*sky);
+    float near=smoothstep(45.,14.,dist), crk=(flags&16)!=0?glassCracks(wp,n,dist):0., ck=smoothstep(70.,25.,dist);
+    if((flags&16)!=0){
+      vec3 edge=(mix(uHorizon,uSkyCol,.5)*.9*(1.-.8*dark)+uSunCol*.1*lit+vec3(.012))*vec3(.55,.8,1.25);
+      c=mix(c,edge*1.4,crk*.6*mix(.25,1.,ck));
+    }
+    float alpha=clamp(mix(.38,.5,near)+fr*mix(.5,.45,near)+crk*.2*ck,0.,1.);
+    if(uGlassPass==1){ gA=alpha; return c; }
+    return c*alpha+vec3(.004,.0035,.003)*(1.-alpha);
+  }
+  return shade(col,vWorld,N,sky,ao,dist);
+}
 void main(){
   vec3 col=pow(vCol,vec3(2.2));
   float dist=length(vWorld-uCam);
   vec3 N=normalize(vNormal);
   float ao=.9, sky=1.;
-  if(vBlock>.5){
+  // Where on the block's face this is, back where it stood; and how big a quarter of a block is on screen here, worked out out here
+  // where every pixel is working it out.
+  vec3 swH=vHome.xyz+.5+vLoc-round(vLocN)*.02;
+  float fwH=length(fwidth(swH))*4.;
+  float mo=vHome.w;
+  bool home=vLook.w>1.5;
+  // A pane still whole: the faces between its blocks were never drawn in the window, and are not drawn now.
+  if(home&&mo<.001&&vBlock>1.5&&(((int(vLook.w+.5)-2)>>(8+faceOf(round(vLocN))))&1)!=0) discard;
+  vec3 orig=home&&mo<.999?standing(N,dist,fwH,swH):vec3(0.);
+  if(vBlock>.5&&!(home&&mo<.001)){
     // A piece of a wall or a floor, coming down: shaded as it was where it stood (see CHUNK_FS), with the weather it had on it, the
     // stains and the grime, at about the same depth on average; and a faint mottle of it on each face, fixed to the piece so it turns
     // over with it rather than crawling across it.
@@ -2008,14 +2318,18 @@ void main(){
     o/=16.;
     sky=underSky(vWorld+vec3(0.,.6,0.),1.)*mix(.12,1.,smoothstep(.15,.85,o));
   }
-  vec3 c=shade(col,vWorld,N,sky,ao,dist)+col*vGlow;
-  if(vBlock>1.5){
+  // An intact slab already took its lighting and shadow samples in standing().
+  bool intact=home&&mo==0.;
+  vec3 c=intact?orig:shade(col,vWorld,N,sky,ao,dist)+col*vGlow;
+  if(vBlock>1.5&&!intact){
     // A pane coming down: the sky in it as it turns, the way the glass in the wall shows it, not the dark of the glass itself.
     vec3 V=normalize(uCam-vWorld), Rf=reflect(-V,N);
     float fr=pow(1.-max(dot(N,V),0.),3.), dk=clamp(uNightGlow,0.,1.);
     vec3 skyR=mix(uHorizon,uSkyCol*1.1,clamp(Rf.y*1.4+.15,0.,1.))*(1.-.75*dk);
     c=mix(c*.6,skyR*mix(.4,1.,sky),.3+.6*fr)+uSunCol*pow(max(dot(Rf,uSunDir),0.),120.)*3.*sampleShadow(vWorld,N,dist);
   }
+  // A piece of a building: as it stood until it comes loose, then going over to the rubble it will be by the time it lands.
+  if(home) c=mix(orig,c,mo);
   // Metal: less of its own colour, more of the sky and the ground caught in it, tinted by it, and a hard glint of the sun.
   if(vMetal>.5){
     float k=vMetal/3.;
@@ -2090,7 +2404,8 @@ void main(){
       }
     }
   }
-  outCol=vec4(applyFog(c,vWorld),1.);
+  // A pane coming down hides as much of what is behind it as the window did, and all of it once it is in pieces.
+  outCol=vec4(applyFog(c,vWorld),uGlassPass==1?mix(gA,.92,mo):1.);
 }`;
 
 // --- Soft sprites: smoke, fire, muzzle flash, tracers -----------------------------------------
@@ -2262,6 +2577,16 @@ void main(){
   vec3 n=normalize(vNormal);
   vec3 col=pow(vCol,vec3(2.2));
   if(uAdd>0.){ outCol=vec4(col*vGlow*uAdd,0.); return; }
+  // The same fine grid as the world's blocks, on the model's own grid so it stays put as the thing moves: a square a shade lighter
+  // or darker, warmer or cooler, than the next. Finer than the world's, to suit things held in the hand.
+  {
+    vec3 sc=floor((vModel-vModelN*.002)*32.+.0005);
+    float g1=bh(sc+.5), g2=bh(sc+7.3);
+    col*=1.+(g1-.5)*.13+vec3(.012,0.,-.012)*(g2-.5)*2.;
+  }
+  // What you hold is lit to be read: the blackest finishes lifted to a dark grey, so the parts of a gun stay apart from each other
+  // and from your sleeves.
+  if(uVM>.5) col=col*.9+.02;
   // Wet: the finish goes dark, takes a hard shine, and beads of water sit on it, each catching what light there is.
   float w=uWetVM;
   col*=mix(1.,.72,w);
@@ -2272,6 +2597,13 @@ void main(){
   float spec=pow(max(dot(r,uSunView),0.),mix(32.,90.,w));
   float fres=pow(1.-max(dot(-vd,n),0.),3.);
   vec3 light=amb+uSunCol*ndl*uSkyVis*.8+uFlash*(.4+.6*max(n.z,0.))+uLocalLight*(.6+.4*max(n.y,0.));
+  if(uVM>.5){
+    // In the hand: each face its own shade (tops lightest, undersides darkest), a soft key from over your shoulder, and a thin rim of
+    // the sky round the edges, so the shape reads in any light.
+    float face=n.y>.6?1.12:n.y<-.6?.62:(abs(n.x)>abs(n.z)?.84:.96);
+    float kd=max(dot(n,normalize(vec3(-.35,.55,.75))),0.);
+    light=light*face+(amb*.7+vec3(.022,.02,.017))*kd*.8+(amb*.6+vec3(.012))*fres*.9;
+  }
   vec3 c=col*light+uSunCol*spec*(.12+.9*w)*uSkyVis+col*vGlow;
   c+=(mix(uGroundCol,uSkyCol,clamp(r.y*.5+.5,0.,1.))*mix(.25,1.,uSkyVis)+uLocalLight*.5)*fres*w*.35;
   if(w>.01&&uRainVM>.01){
@@ -2881,6 +3213,18 @@ void main(){
   }
   // Soft toe and shoulder.
   col=mix(col,col*col*(3.-2.*col),.42);
+  // Darker and dirtier, gently: the shadows sink a little further and the lower midtones lose a breath of light, while the highlights
+  // stay where they were; and the colour drains out of the dark end first, the way old stock goes.
+  {
+    float L2=dot(col,vec3(.299,.587,.114));
+    col*=mix(.82,1.,smoothstep(.04,.6,L2));
+    col=mix(vec3(L2),col,mix(.8,1.,smoothstep(.08,.45,L2)));
+    col+=vec3(.006,.004,0.)*(1.-L2);   // the blacks lifted a hair warm and muddy, never a clean digital black
+    // Daylight kept off white: the brightest things in the picture (an overcast sky, pale paving, bleached grass) are held down toward a
+    // dusty, dirty grey rather than glowing like paper. The lamps and the sun's glare are bright enough to stay over it.
+    float L3=dot(col,vec3(.299,.587,.114)), hi=smoothstep(.42,.92,L3);
+    col=mix(col,col*vec3(.8,.79,.76)+vec3(.015,.013,.008),hi*.8);
+  }
   col*=vec3(.965,.995,1.005);   // a shade on the cool side overall
   // The player's choice of look, over the game's own (0 is the game's own, left as it is). Each is laid over by the strength setting.
   if(uGradeMode>0){

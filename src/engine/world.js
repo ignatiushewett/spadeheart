@@ -21,6 +21,7 @@ class Chunk {
     this.meshing = false;
     this.dirty = true;
     this.ver = 0;
+    this.shadowAfter = 0;
     this.lod = -1;
     this.edited = false;
     this.vao = null;
@@ -422,6 +423,7 @@ export class World {
 
   uploadMesh(c, m) {
     const gl = this.r.gl;
+    if (m.ver >= c.shadowAfter) c.shadowAfter = 0;
     this.stats.quads += m.oq + m.gq - c.oq - c.gq;
     c.oq = m.oq; c.gq = m.gq; c.lod = m.lod; c.meshReady = true;
     if (m.oq + m.gq === 0) {
@@ -475,6 +477,9 @@ export class World {
     const old = c.data[k];
     if (old === id) return false;
     c.data[k] = id;
+    // Until a worker returns a mesh containing this edit, test the old faces
+    // against the live voxels when drawing their shadows.
+    if (old && !id && c.oq) c.shadowAfter = c.ver + 1;
     if (old && !id && this.onRemoved) this.onRemoved(x, y, z, old);
     if (record) {
       let e = this.edits.get(i);

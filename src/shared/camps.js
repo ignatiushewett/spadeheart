@@ -40,10 +40,8 @@ export const CAMP_DEFS = [
   { key: 'wash', name: 'Concord', blurb: 'A log palisade around the old showground and its arch. Every decision, from the night watch to the latrines, is argued out in the show pavilion and written down. It takes all morning.', wall: 'palisade', H: 7, door: M.LOG, gates: 'NSE', flag: [M.BARN_R, M.TENT_W], emblem: 'arch', faction: [.52, .27, .2], wardrobe: ['civ', 'civ', 'med'], stalls: ['general', 'medic', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'crossbow', 'shotgun', 'crossbow'], folkWeapons: ['crossbow', 'bat', 'machete', 'pistol', 'spear'], folk: 280, mix: { stable: 3, trailer: 2, tent: 3, shelter: 1, fire: 3, table: 3, kitchen: 1, workshop: 1, garden: 3, laundry: 1, well: 1, school: 1 } },
   { key: 'union', name: 'Fort Vigil', blurb: 'A Guard company that kept its post when the orders stopped, and the civilians who came to the sandbags. Every evening everyone inside the wall answers to their name in the Quonset hut, the dead included.', wall: 'hesco', H: 7, door: M.STEEL_D, gates: 'NSE', flag: [M.CONT_G, M.TENT_W], emblem: 'star', faction: [.82, .82, .78], wardrobe: ['mil', 'mil', 'mil', 'civ'], stalls: ['arms', 'junk', 'food', 'builder'], stallCount: 20, guardWeapons: ['rifle', 'rifle', 'lmg', 'sniper', 'rifle'], folkWeapons: ['rifle', 'rifle', 'smg', 'pistol'], folk: 300, tentCols: [M.TENT_G, M.TENT_G, M.CANVAS], shackMats: [M.CONT_G, M.CONCRETE_D], mix: { hut: 4, bunker: 2, tent: 4, shack: 1, fire: 1, table: 2, kitchen: 1, workshop: 2, garden: 0, laundry: .5, well: 1, school: .2 } },
   { key: 'sheep', name: 'Providence', blurb: 'The old Grange hall and the fields around it, fenced in sheet steel. A judge keeps the law, the Grange keeps the calendar, and a hundred and forty kinds of seed are kept like money.', wall: 'sheet', H: 8, door: M.STEEL, gates: 'NSE', flag: [M.AWN_G, M.PAINT_Y], emblem: 'leaf', faction: [.26, .55, .24], wardrobe: ['civ', 'civ', 'mil'], stalls: ['general', 'arms', 'medic', 'food', 'builder'], stallCount: 28, guardWeapons: ['rifle', 'sniper', 'shotgun', 'rifle'], folkWeapons: ['shotgun', 'pistol', 'rifle', 'axe', 'bat'], folk: 380, shackMats: [M.PLANK, M.WOOD, M.TENT_W], mix: { cabin: 5, shack: 2, tent: .5, shelter: 1, fire: 2, table: 3, kitchen: 1, workshop: 1, garden: 5, laundry: 2, well: 1, school: 1 } },
-  { key: 'tompkins', name: 'Dayton Exchange', blurb: 'Squatters held the cannery sheds back of Dayton against bailiffs long before the dead came. No bosses, a free table, and a kitchen that never shuts. If you care about the roof leaking, you are the roof.', wall: 'scrap', H: 7, door: M.RUST, gates: 'SW', flag: [M.PAINT_K, M.RUST], emblem: 'anarchy', faction: [.27, .25, .25], wardrobe: ['scrap', 'scrap', 'civ'], stalls: ['junk', 'general', 'food', 'builder'], stallCount: 22, guardWeapons: ['shotgun', 'smg', 'crossbow', 'rifle'], folkWeapons: ['bat', 'machete', 'axe', 'crossbow', 'pistol', 'spear'], folk: 240, shackMats: [M.RUST, M.CONT_R, M.PLANK, M.RUST, M.PAINT_K, M.BRICK_B], mix: { bus: 1.5, loft: 3, shack: 3, tent: 1, shelter: 3, fire: 4, table: 2, kitchen: 1, workshop: 3, garden: 1, laundry: 1, well: 1, school: .2 } },
   { key: 'morning', name: 'Triage', blurb: 'The last working clinic this side of the mountain, ringed by ambulances and white tents. Nobody is turned away, everybody is checked, and nobody on the Ward dies alone.', wall: 'white', H: 7, door: M.CAR_W, gates: 'NS', flag: [M.TENT_W, M.AWN_R], emblem: 'cross', faction: [.72, .14, .12], wardrobe: ['med', 'med', 'civ'], stalls: ['medic', 'general', 'food', 'builder'], stallCount: 24, guardWeapons: ['rifle', 'shotgun', 'smg', 'rifle'], folkWeapons: ['pistol', 'pistol', 'smg', 'bat'], folk: 280, tentCols: [M.TENT_W], shackMats: [M.TENT_W, M.CAR_W], mix: { ambulance: 2, trailer: 2, tent: 6, shack: 1, shelter: 1, fire: 1, table: 2, kitchen: 1, workshop: 1, garden: 1, laundry: 3, well: 1, school: .4 } },
   { key: 'garvey', lowCorners: true, clearCorners: 30, name: 'Carver Yard', blurb: 'Block captains, a church and a basketball court, in the old mill village down the valley from Esperance. The valley looks after its own.', wall: 'brick', H: 7, door: M.TAXI, gates: 'NSE', flag: [M.AWN_R, M.AWN_G], emblem: 'fist', faction: [.72, .42, .12], wardrobe: ['civ', 'civ', 'scrap'], stalls: ['arms', 'junk', 'general', 'food', 'builder'], stallCount: 28, guardWeapons: ['rifle', 'shotgun', 'sniper', 'lmg'], folkWeapons: ['shotgun', 'pistol', 'bat', 'rifle', 'smg'], folk: 430, shackMats: [M.BRICK_R, M.BRICK_B, M.PLANK, M.RUST], tentCols: [M.TENT_G, M.CANVAS, M.TENT_W, M.CANVAS], mix: { tenement: 5, wreck: .8, shack: 4, tent: 1, shelter: 2, fire: 4, table: 5, kitchen: 2, workshop: 1, garden: 1, laundry: 2, well: 1, school: 1 } },
-  { key: 'tryon', name: 'St. Brigid\'s', blurb: 'The old stone parish in the Westmoor tenements: church, school and convent round their yards, walled in by the street that grew up in its pews. Crossbows, because gunfire carries; soup at six and bingo on Thursdays, because they always were.', wall: 'stone', H: 11, door: M.WOOD_D, gates: 'SW', flag: [M.STAINED, M.PAINT_Y], emblem: 'tower', faction: [.38, .33, .42], wardrobe: ['civ', 'mil', 'civ'], stalls: ['general', 'arms', 'food', 'builder'], stallCount: 22, guardWeapons: ['crossbow', 'rifle', 'sniper', 'rifle'], folkWeapons: ['crossbow', 'spear', 'crossbow', 'axe', 'machete'], folk: 270, shackMats: [M.GRANITE, M.WOOD_D, M.SCHIST], rowPals: [2, 2, 0, 3], mix: { tenement: 3, shack: 3, tent: 1, shelter: 2, fire: 3, table: 3, kitchen: 1, workshop: 2, garden: 2, laundry: 1, well: 1, school: .4 } },
 ];
 
 // Uptown's brick, the same as the blocks outside the wall. These ones are lived in and patched up with whatever came to hand.
@@ -59,6 +57,40 @@ const ROW_STYLES = [
 ];
 const BRUT = ROW_STYLES.map((s, i) => (s.brut ? i : -1)).filter((i) => i >= 0);
 
+// Even, centred window bays along a facade F blocks long, corner to corner: w wide on a pitch of p (window and pier), at least `end`
+// solid at each corner, an odd block over going to a wider middle pier or a wider middle window, so the facade is the same end for end.
+// [start, end] offsets of each window. (The voxel-design skill's scripts/bays.mjs, which shows it working.)
+function bays(F, w, p, end = 1) {
+  const g = Math.max(1, p - w);
+  const n = Math.floor((F - 2 * end + g) / (w + g));
+  if (n < 1) return [];
+  let spare = F - (n * w + (n - 1) * g), midPier = 0, midWin = 0;
+  if (spare % 2) { if (n % 2 === 0) midPier = 1; else midWin = 1; spare -= 1; }
+  const out = []; let at = spare / 2;
+  for (let k = 0; k < n; k++) {
+    const ww = w + (midWin && k === (n - 1) / 2 ? 1 : 0);
+    out.push([at, at + ww - 1]);
+    at += ww + g + (midPier && k === n / 2 - 1 ? 1 : 0);
+  }
+  return out;
+}
+// Of a wall's bays, the ones clear of anything that has to stay wall (`bad` of a column), left out in mirror pairs so the wall stays the
+// same end for end: the columns of the windows kept.
+function keepPairs(B, bad) {
+  const hit = ([s, e]) => { for (let a = s; a <= e; a++) if (bad(a)) return true; return false; }, out = new Set();
+  B.forEach((b, k) => { if (!hit(b) && !hit(B[B.length - 1 - k])) for (let a = b[0]; a <= b[1]; a++) out.add(a); });
+  return out;
+}
+// A walk-up's windows and door: its style's windows in even bays across the front (the same columns on every floor, and on the back),
+// and the door, d to d + dw - 1, under the bay nearest the middle (of two middle ones, the seed says which): two wide under a window two
+// wide, three under any other, so it lines up with the windows over it.
+export function rowBays(W, pal, seed) {
+  const S = ROW_STYLES[pal], B = bays(W, S.w, S.p, 1);
+  if (!B.length) return { B, d: Math.max(1, (W >> 1) - 1), dw: 2 };
+  const n = B.length, k = n % 2 ? (n - 1) >> 1 : n / 2 - (seed & 1), bw = B[k][1] - B[k][0] + 1, dw = bw === 2 ? 2 : 3;
+  return { B, k, d: Math.max(1, Math.min(W - 1 - dw, B[k][0] + ((bw - dw) >> 1))), dw };
+}
+
 // Every camp's town hall stands on its square, its door onto it, the way the church does in Carver Yard: the place people sleep when
 // they have nowhere else, wait to see the clerk, sit through whatever the camp gathers for, and get warm. What it was before depends
 // on where the camp is and what it had to hand. side: which edge of the square it stands on; shift: along that edge, clear of a lane.
@@ -70,9 +102,7 @@ export const HALLS = {
   wash: { side: 'W', D: 30, Wd: 23, style: 'pavilion', name: 'the Pavilion', hours: [.375, .56] },
   union: { side: 'W', D: 32, Wd: 21, style: 'quonset', name: 'the Drill Hall', hours: [.74, .86] },
   sheep: { side: 'W', D: 30, Wd: 23, style: 'grange', name: 'the Grange', hours: [.5, .66] },
-  tompkins: { side: 'N', D: 30, Wd: 23, style: 'shed', name: 'the Shed', hours: [.8, .97] },
   morning: { side: 'W', D: 32, Wd: 23, style: 'ward', name: 'the Ward', hours: [.58, .75] },
-  tryon: { side: 'N', D: 30, Wd: 23, style: 'parish', name: 'the Parish Hall', hours: [.72, .87] },
 };
 // A hall's own terms: v from its front (0, out on the square) to its back wall (D - 1), u across it. The front wall is at v = 2.
 // The middle of voxel (v, u) in the world, for a hall on the given side of the square; fractions run on in a straight line.
@@ -92,17 +122,15 @@ export function hallYaw(side, dv, du) {
 const ROLE_SIGN = { general: M.AWN_G, arms: M.AWN_R, medic: M.AWN_B, junk: M.CANVAS, food: M.CONT_O, builder: M.PLANK, mechanic: M.PAINT_Y };
 // Nobody built these from the same plan. Each trade tends towards what suits it, and what they could get hold of.
 // What each camp's stalls are built from, by trade (anything not listed falls back to STALL_STYLES): the Refuge's permanent booths
-// under steel, the Docks' upturned boats, Concord's striped fair booths, the Guard's supply points, Providence's farm stands, the
-// Exchange's car-body shacks, Triage's white tents and St. Brigid's fete stalls.
+// under steel, the Docks' upturned boats, Concord's striped fair booths, the Guard's supply points, Providence's farm stands and
+// Triage's white tents.
 const CAMP_STALLS = {
   bryant: { general: ['booth', 'booth', 'kiosk'], arms: ['booth', 'container'], medic: ['booth'], junk: ['booth', 'container'], food: ['booth', 'cart', 'booth'], builder: ['booth', 'yard'] },
   battery: { general: ['hull', 'container', 'hull'], junk: ['container', 'hull'], food: ['hull', 'cart'], builder: ['container', 'yard'] },
   wash: { general: ['fair', 'fair', 'awning'], medic: ['fair'], food: ['fair', 'cart'], builder: ['yard', 'fair'] },
   union: { arms: ['supply', 'container'], junk: ['supply', 'tarp'], food: ['supply', 'cart'], builder: ['supply', 'yard'] },
   sheep: { general: ['farmstand', 'kiosk'], arms: ['kiosk', 'farmstand'], medic: ['kiosk'], food: ['farmstand', 'farmstand', 'cart'], builder: ['yard', 'farmstand'] },
-  tompkins: { junk: ['scrapbox', 'tarp'], general: ['scrapbox', 'tarp'], food: ['scrapbox', 'cart'], builder: ['scrapbox', 'yard'] },
   morning: { medic: ['medtent'], general: ['medtent', 'awning'], food: ['medtent', 'cart'], builder: ['yard', 'medtent'] },
-  tryon: { general: ['fete', 'kiosk'], arms: ['fete'], food: ['fete', 'cart'], builder: ['yard', 'fete'] },
 };
 // How big a stall is (half its length along the lane, its depth) and how far apart they stand. The Refuge's are bigger.
 const STALL_SIZE = { bryant: { half: 6, depth: 6, gap: 14 } };
@@ -113,8 +141,8 @@ const WORK_KINDS = new Set(['work', 'shop', 'class', 'teach']);
 const MIN_W = { bus: 22, ambulance: 12 };
 // The drill: how many ranks and files fall in, and when. The Guard drills morning and evening; the Refuge and the parish every
 // morning; everywhere else a handful, once, early.
-const DRILL = { union: [4, 5], bryant: [3, 5], tryon: [3, 4], garvey: [2, 3], battery: [2, 3], wash: [2, 3], sheep: [2, 3], tompkins: [2, 2], morning: [2, 2] };
-const DRILL_HOURS = { union: [[.29, .355], [.64, .7]], bryant: [[.3, .36]], tryon: [[.31, .365]] };
+const DRILL = { union: [4, 5], bryant: [3, 5], garvey: [2, 3], battery: [2, 3], wash: [2, 3], sheep: [2, 3], morning: [2, 2] };
+const DRILL_HOURS = { union: [[.29, .355], [.64, .7]], bryant: [[.3, .36]] };
 const HOME_KINDS = ['trailer', 'stack', 'lifeboat', 'stable', 'hut', 'bunker', 'cabin', 'bus', 'loft', 'ambulance'];
 const HOMES = new Set(['shack', 'tenement', 'block', 'tent', 'shelter', ...HOME_KINDS]);   // plots whose doors are all on the alleys   // spots tucked in against a building, which a divider could shut off
 
@@ -415,6 +443,9 @@ export function planCamp(def, id, r, ground) {
   if (harlem) {
     const D = 32, x1 = px - PW - 3, x0 = x1 - D + 1, z0 = pz - 11, z1 = pz + 11;
     add('hallchurch', x0, z0, x1, z1, 24, { roof: M.ROOF_TAR, far: M.BRICK_R, flag1: def.flag[0], flag2: def.flag[1] });
+    // The church stands on its own: a clear way five wide round its back and both sides, running on past the front corners, so
+    // nothing is built against it or squeezed up a crack beside it. Its front is the square.
+    reserve(x0 - 5, z0 - 5, x1 + 3, z1 + 5);
     c.maxY = Math.max(c.maxY, YB + 32);
     c.clerk = { x: x1 - (D - 5) + .5, z: pz + .5, yaw: Math.PI / 2, doorX: x1 - 1.5, doorZ: pz + .5 };
     c.spots.hq = { x: x1 + 2.5, z: pz - 7.5 };
@@ -479,6 +510,14 @@ export function planCamp(def, id, r, ground) {
     // A floor, not a field: nothing grows up through it.
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (ground[z * WX + x] !== G.WATER) ground[z * WX + x] = G.CAMP;
     reserve(x0 - 2, z0 - 2, x1 + 2, z1 + 2);
+    // The forecourt: open ground the whole width of the front and a bit, out from the steps to the square, that nothing is ever built
+    // on. Where the hall is centred on the square it is the square already; where it stands off to one side (out of a lane's way) it is
+    // what keeps the doors from opening onto the back of somebody's trailer.
+    const FC = 16, FS = 3;
+    if (side === 'W') reserve(x1 + 1, z0 - FS, x1 + FC, z1 + FS);
+    else if (side === 'E') reserve(x0 - FC, z0 - FS, x0 - 1, z1 + FS);
+    else if (side === 'N') reserve(x0 - FS, z1 + 1, x1 + FS, z1 + FC);
+    else reserve(x0 - FS, z0 - FC, x1 + FS, z0 - 1);
     c.hall = { x0, z0, x1, z1 };
     const at = hallMap(part), yaw = (dv, du) => hallYaw(side, dv, du);
     const pt = (v, u, kind, dv, du, extra = {}) => { const [x, z] = at(v, u); return { x, z, kind, yaw: yaw(dv, du), ...extra }; };
@@ -770,10 +809,6 @@ export function planCamp(def, id, r, ground) {
       sig('windmill', 5, 5, 48, -56, 32);
       sig('tank', 9, 9, 60, -30, 14);
       break;
-    case 'tompkins':
-      // The cannery's old dockside crane, walked up from the harbour on its own tracks and left standing in the yard.
-      sig('crane', 42, 17, 30, 62, 60);
-      break;
     case 'morning':
       for (let k = 0; k < 4; k++) sig('bigtent', 27, 18, -70 + k * 36, -62, 7, { col: M.TENT_W, cross: true });
       sig('graves', 30, 20, 44, 56, 3, { n: 60 });
@@ -786,16 +821,6 @@ export function planCamp(def, id, r, ground) {
       }
       sig('smokers', 22, 7, -24, 46, 4);
       sig('tank', 9, 9, 50, 40, 18);
-      break;
-    case 'tryon':
-      {
-        // The keep: the parish's old bell tower and school, walled up. The parish hall on the square is where the town meets.
-        sig('keep', 31, 31, -15, -78, 36);
-      }
-      sig('cloister', 36, 36, -74, -36, 8);
-      sig('cloister', 36, 36, 40, -36, 8);
-      sig('range', 32, 12, -40, 52, 4);
-      c.maxY = Math.max(c.maxY, YB + 42);
       break;
   }
   if (!c.spots.hq) c.spots.hq = { x: px + 18.5, z: pz - 12.5 };
@@ -1031,12 +1056,12 @@ export function planCamp(def, id, r, ground) {
           // A block is the Refuge's: concrete, two to four storeys, all alike.
           const blk = kind === 'block', face = rng() < .7 ? 'S' : 'N', f = rng();
           const floors = blk ? (f < .25 ? 2 : f < .65 ? 3 : 4) : f < .45 ? 2 : 3, pal = blk ? BRUT[Math.floor(rng() * BRUT.length)] : def.rowPals ? def.rowPals[Math.floor(rng() * def.rowPals.length)] : Math.floor(rng() * (ROW_STYLES.length - BRUT.length)), seed = x * 31 + z * 7;
-          const beds = w >= 10 ? [2, 4] : [2];
-          add('rowhouse', x, z, x1, z1, floors * 5, { face, floors, pal, door: 1 + (seed % Math.max(1, w - 6)), sd: 1, seed, lit: seed % 5 < 3, mat: ROW_STYLES[pal].wall, roof: blk ? M.ROOF_GRAVEL : M.ROOF_TAR, far: ROW_STYLES[pal].wall });
+          const beds = w >= 10 ? [2, 4] : [2], rd = rowBays(w, pal, seed);
+          add('rowhouse', x, z, x1, z1, floors * 5, { face, floors, pal, door: rd.d, dw: rd.dw, sd: 1, seed, lit: seed % 5 < 3, mat: ROW_STYLES[pal].wall, roof: blk ? M.ROOF_GRAVEL : M.ROOF_TAR, far: ROW_STYLES[pal].wall });
           c.maxY = Math.max(c.maxY, YB + floors * 5 + 11);
           const at = (u, back) => (face === 'S' ? [x + u, z + back] : [x1 + 1 - u, z1 + 1 - back]);
           for (const b of beds) { const [a, d] = at(b, 5.6); c.pois.push({ x: a, z: d, kind: 'sleep', yaw: face === 'S' ? 0 : Math.PI }); }
-          const [sx, sz] = at(1 + (seed % Math.max(1, w - 6)) + 1, rowD + 1.2);
+          const [sx, sz] = at(rd.d + rd.dw / 2, rowD + 1.2);
           c.pois.push({ x: sx, z: sz, kind: 'stand', yaw: face === 'S' ? 0 : Math.PI });
           light(Math.floor(sx), Math.floor(sz), 6);
           break;
@@ -1195,6 +1220,24 @@ export function planCamp(def, id, r, ground) {
     }
     z += rowD + 3;
   }
+  // Along the church's north side, the row that would have backed onto it lost its plots to the way round it. What is left between that
+  // way and the row behind is built up again with shacks a plot shallower, their doors onto the way, so the church stands in a lane and
+  // not in a field. They roll their own dice, so nothing else in the place comes out differently for them.
+  if (harlem) {
+    const ch = c.parts.find((q) => q.t === 'hallchurch'), drng = makeRng(7177 + id * 31), zf = ch.z0 - 6;
+    for (let x = ch.x0 - 5; x < ch.x1 + 3; ) {
+      const w = 8 + Math.floor(drng() * 5), x1 = x + w - 1;
+      let dd = 9;
+      while (dd >= 8 && !isFree(x, zf - dd + 1, x1, zf)) dd--;
+      if (dd < 8 || x1 > ch.x1 + 3) { x += 2; continue; }
+      const z = zf - dd + 1, cx = (x + x1) >> 1, two = drng() < .22;
+      add('shack', x, z, x1, zf, two ? 8 : 4 + Math.floor(drng() * 2), { mat: drng.pick(shackMats), roof: drng() < .5 ? M.RUST : M.ROOF_TAR, two, lit: drng() < .55, seed: x * 31 + z });
+      for (const b of [cx - 2, cx + 2]) if (b > x && b + 1 < x1) bed(b + 1, z + 5.6);
+      c.pois.push({ x: cx + .5, z: zf + 2.2, kind: 'stand', yaw: 0 });
+      light(cx, zf + 1, 6);
+      x += w + 3;
+    }
+  }
 
   // A divider that ended up against somewhere people work (the plot beside it was filled in after it went up) comes down again.
   c.parts = c.parts.filter((q) => {
@@ -1274,17 +1317,34 @@ export function planCamp(def, id, r, ground) {
   }
 
   // The gate watch stands where it stands. Nobody else's errands take them onto the same spot.
+  // A few places at the foot of the last row of crosses at Triage.
+  for (const p of c.parts) if (p.t === 'graves') {
+    for (let x = p.x0 + 1; x < p.x1; x += 6) c.pois.push({ kind: 'mourn', x: x + .5, z: p.z1 + .5, yaw: Math.PI });
+  }
   c.pois = c.pois.filter((p) => !c.sentries.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 3.5));
-  // Where a survivor comes to: upstairs in the walk-up nearest the corner furthest from the Town Hall. Its beds point at the front windows, which look north over the roofs.
+  // Where a survivor comes to: the top floor of a walk-up on the far side of the place from the church, so the first thing they do is walk
+  // the length of it to the clerk; of those, one out at the edge, its front to the wall, as high as any and towards a corner, so its front
+  // windows look out over the wall at the country beyond. They wake in the bed in the corner of the room, against
+  // the side wall, feet to the front, and get up to stand at the window nearest it, in the gap between the beds and the front wall.
   if (harlem) {
-    const off = (p) => Math.hypot(c.x1 - p.x1, c.z1 - p.z1);
-    const home = c.parts.filter((p) => p.t === 'rowhouse' && p.face === 'N' && ROW_STYLES[p.pal].w === 2).sort((a, b) => off(a) - off(b))[0];
+    const corner = (x, z) => Math.min(Math.hypot(x - c.x0, z - c.z0), Math.hypot(x - c.x1, z - c.z0), Math.hypot(x - c.x0, z - c.z1), Math.hypot(x - c.x1, z - c.z1));
+    const rows = (p) => Math.min(6, p.z1 - p.z0 + 1 - p.sd - 3);
+    const score = (p) => (p.face === 'N' ? p.z0 - c.z0 : c.z1 - p.z1) - 25 * p.floors + .05 * corner((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2);
+    const from = (p) => Math.hypot((p.x0 + p.x1) / 2 - c.clerk.doorX, (p.z0 + p.z1) / 2 - c.clerk.doorZ);
+    const homes = c.parts.filter((p) => p.t === 'rowhouse' && (p.face === 'N' || p.face === 'S') && p.floors > 1 && ROW_STYLES[p.pal].w === 2 && !ROW_STYLES[p.pal].brut && rows(p) >= 5);
+    const reach = Math.max(0, ...homes.map(from)), far = Math.max(110, reach * .7);
+    const home = homes.filter((p) => from(p) >= Math.min(far, reach)).sort((a, b) => score(a) - score(b))[0];
     if (home) {
-      const S = ROW_STYLES[home.pal], hit = (u) => (u + (home.seed & 3)) % S.p < S.w;
-      let u = 3;
-      while (u < home.x1 - home.x0 - 1 && !(hit(u) && hit(u + 1))) u++;
-      home.wake = true;
-      c.wakeBed = { x: home.x1 - 1, y: YB + 5, z: home.z1 - 4.6, feet: -1, kind: 'sleep', yaw: Math.PI, standX: home.x1 - u - .1, standZ: home.z0 + 3.6, lookYaw: .1, lookPitch: .03 };   // a step back from the window
+      const N = home.face === 'N', W = home.x1 - home.x0 + 1, D = home.z1 - home.z0 + 1, f = home.floors - 1;
+      // The window nearest the corner bed (the beds are across the plan from u 1), and the middle of it.
+      const b = rowBays(W, home.pal, home.seed).B[0];
+      if (b) {
+        const u = (b[0] + b[1] + 1) / 2, v = (home.sd + D - rows(home)) / 2;   // halfway between the front wall and the foot of the beds
+        home.wake = f;
+        c.wakeBed = N
+          ? { x: home.x1 - 1, y: YB + 5 * f, z: home.z1 - 4.6, feet: -1, kind: 'sleep', yaw: Math.PI, standX: home.x1 + 1 - u, standZ: home.z0 + v, lookYaw: -.12, lookPitch: .02 }
+          : { x: home.x0 + 2, y: YB + 5 * f, z: home.z0 + 5.6, feet: 1, kind: 'sleep', yaw: 0, standX: home.x0 + u, standZ: home.z1 + 1 - v, lookYaw: Math.PI - .12, lookPitch: .02 };
+      }
     }
   }
 
@@ -1339,7 +1399,7 @@ export function planCamp(def, id, r, ground) {
         for (let x = cx - 1; x <= cx + 1; x++) for (let z = p.z1 - 1; z <= p.z1 + 1; z++) open(x, z);
       } else if (p.t === 'rowhouse') {
         const S = p.face === 'S', fz = S ? p.z1 - p.sd : p.z0 + p.sd;
-        for (let u = p.door - 1; u <= p.door + 2; u++) { const x = S ? p.x0 + u : p.x1 - u; for (let k = -1; k <= 1; k++) open(x, fz + k); }
+        for (let u = p.door - 1; u <= p.door + (p.dw || 2); u++) { const x = S ? p.x0 + u : p.x1 - u; for (let k = -1; k <= 1; k++) open(x, fz + k); }
       }
     }
   }
@@ -1378,7 +1438,7 @@ export function planCamp(def, id, r, ground) {
 
 // --- Voxels ---------------------------------------------------------------------------------------------------
 // Every camp builds its wall the same way now, out of what there is: upright timbers, two blocks to a column, in whatever shade of wood each one
-// happened to be, under a band of grey concrete along the top. St. Brigid's alone still has its old stone.
+// happened to be, under a band of grey concrete along the top.
 const WALL_WOOD = [M.PLANK, M.WOOD, M.WOOD_D, M.PLANK, M.WOOD, M.WOOD_D, M.WOOD];
 function wallVoxel(style, t, h, row, H) {
   // The Refuge: the state built this one. Poured concrete panels on a footing of road barriers, a steel post at every joint, and a dark
@@ -1518,8 +1578,9 @@ export function stampCamp(c, ctx) {
       if (t % 8 === 0 && !c.gates.some((g) => g.side === sideKey && Math.abs(t - g.tc) < 12)) for (let y = YB; y < YB + hc - 1; y++) P(t, y, 4, M.WOOD_D);
       const clearOfGate = !c.gates.some((g) => g.side === sideKey && Math.abs(t - g.tc) < 9);
       if (clearOfGate && t > a0 + 7 && t < a1 - 7 && t % 3 === 0 && ground[(horiz ? fixed - inward * 3 : t) * WX + (horiz ? t : fixed - inward * 3)] !== G.WATER) {
+        // A stake leaning out at the road: its top bends out a block at the knee rather than balancing on a corner.
         for (let y = YB; y < YB + 3; y++) P(t, y, -3, M.LOG);
-        P(t, YB + 3, -4, M.LOG);
+        P(t, YB + 2, -4, M.LOG); P(t, YB + 3, -4, M.LOG);
       }
       // Faction banners hang off the outside of the wall, large enough to read from down the street.
       // (The settlement's emblem painted along its walls: off. The plain wall reads better.)
@@ -1607,24 +1668,24 @@ export const courtRangeCells = () => {
 // A town hall on the square (see HALLS). One plan inside, the same in every camp so everyone knows where things are: cots in by the
 // door, benches down to the clerk's table at the back, the keeper's lectern up on the right, a stove in the left-hand wall. Around it,
 // whatever building the camp had: the Refuge's old public library, the Docks' container loft, Concord's fairground pavilion, the Guard's
-// Quonset drill hall, Providence's Grange, the Exchange's cannery shed, Triage's health centre, St. Brigid's stone parish hall.
+// Quonset drill hall, Providence's Grange, Triage's health centre.
 const COMMONS = {
   library: { WH: 9, roof: 'flat', top: M.ROOF_GRAVEL, rim: M.LIMESTONE, floor: M.TILE, aisle: M.CARPET, bench: M.WOOD_D, glass: M.GLASS_T,
-    wall: (a, y) => (y === YB || y === YB + 4 ? M.CONCRETE_D : y === YB + 8 ? M.LIMESTONE : M.CONCRETE), win: (a, y) => a % 4 >= 1 && a % 4 <= 2 && y >= YB + 1 && y <= YB + 6 && y !== YB + 4 },
+    wall: (a, y) => (y === YB || y === YB + 4 ? M.CONCRETE_D : y === YB + 8 ? M.LIMESTONE : M.CONCRETE), wa: [2, 4], wy: (y) => y >= YB + 1 && y <= YB + 6 && y !== YB + 4 },
   netloft: { WH: 7, roof: 'shallow', top: M.RUST, floor: M.WOOD_FLOOR, aisle: M.PLANK, bench: M.WOOD, glass: M.GLASS_K,
-    wall: (a, y) => (y === YB + 3 ? M.RUST : [M.CONT_R, M.CONT_B, M.CONT_O, M.CONT_G][(Math.floor(a / 6) + (y > YB + 3 ? 2 : 0)) % 4]), win: (a, y) => a % 6 === 3 && y === YB + 2 },
+    wall: (a, y) => (y === YB + 3 ? M.RUST : [M.CONT_R, M.CONT_B, M.CONT_O, M.CONT_G][(Math.floor(a / 6) + (y > YB + 3 ? 2 : 0)) % 4]), wa: [1, 6], wy: (y) => y === YB + 2 },
   pavilion: { WH: 6, roof: 'stripe', top: M.BARN_R, floor: M.WOOD_FLOOR, aisle: M.PLANK, bench: M.PLANK, glass: M.GLASS_T,
-    wall: (a, y) => (a % 4 === 0 ? M.LOG : y <= YB + 2 ? M.PLANK : M.TENT_W), win: () => false },
+    wall: (a, y) => (a % 4 === 0 ? M.LOG : y <= YB + 2 ? M.PLANK : M.TENT_W), wa: null, wy: () => false },
   quonset: { WH: 5, roof: 'arch', top: M.CONT_G, floor: M.CONCRETE, aisle: M.CONCRETE_D, bench: M.WOOD_D, glass: M.GLASS_K,
-    wall: (a) => (a % 4 === 0 ? M.STEEL_D : M.CONT_G), win: (a, y) => a % 4 === 2 && y === YB + 2 },
+    wall: (a) => (a % 4 === 0 ? M.STEEL_D : M.CONT_G), wa: [1, 4], wy: (y) => y === YB + 2 },
   grange: { WH: 6, roof: 'gable', top: M.SHINGLE, ridge: M.WOOD_D, floor: M.WOOD_FLOOR, aisle: M.WOOD_D, bench: M.WOOD_D, glass: M.GLASS_T,
-    wall: (a, y) => (y === YB ? M.WOOD_D : M.BARN_R), win: (a, y) => a % 5 >= 2 && a % 5 <= 3 && y >= YB + 2 && y <= YB + 3 },
+    wall: (a, y) => (y === YB ? M.WOOD_D : M.BARN_R), wa: [2, 5], wy: (y) => y >= YB + 2 && y <= YB + 3 },
   shed: { WH: 7, roof: 'saw', top: M.ROOF_TIN, floor: M.CONCRETE_D, aisle: M.CONCRETE, bench: M.PLANK, glass: M.GLASS_K,
-    wall: (a, y) => (y === YB ? M.BRICK_B : a % 3 === 0 ? M.RUST : M.CONT_R), win: (a, y) => y === YB + 5 && a % 4 < 2 },
+    wall: (a, y) => (y === YB ? M.BRICK_B : a % 3 === 0 ? M.RUST : M.CONT_R), wa: [2, 4], wy: (y) => y === YB + 5 },
   ward: { WH: 6, roof: 'flat', top: M.ROOF_GRAVEL, rim: M.CONCRETE, floor: M.TILE, aisle: M.TILE, bench: M.WOOD, glass: M.GLASS_T,
-    wall: (a, y) => (y === YB ? M.CONCRETE : M.PLASTER), win: (a, y) => a % 4 !== 0 && y >= YB + 2 && y <= YB + 3 },
+    wall: (a, y) => (y === YB ? M.CONCRETE : M.PLASTER), wa: [3, 4], wy: (y) => y >= YB + 2 && y <= YB + 3 },
   parish: { WH: 7, roof: 'gable', top: M.ROOF_TAR, ridge: M.SCHIST, floor: M.WOOD_FLOOR, aisle: M.GRANITE, bench: M.WOOD_D, glass: M.GLASS_T,
-    wall: (a, y) => (a % 7 === 0 || y === YB ? M.SCHIST : M.GRANITE), win: (a, y) => a % 5 === 2 && y >= YB + 2 && y <= YB + 5 },
+    wall: (a, y) => (a % 7 === 0 || y === YB ? M.SCHIST : M.GRANITE), wa: [1, 5], wy: (y) => y >= YB + 2 && y <= YB + 5 },
 };
 function stampCommons(p, put) {
   const { x0, z0, x1, z1, side, D, Wd } = p, S = COMMONS[p.style], mid = Wd >> 1, WH = S.WH, hv = D >> 1;
@@ -1656,6 +1717,11 @@ function stampCommons(p, put) {
     // Sandbags either side of the door.
     for (let u = 0; u < Wd; u++) if (Math.abs(u - mid) > 3) for (let v = 0; v <= 1; v++) { L(v, YB, u, M.SANDBAG); if (h2(u, v) % 2) L(v, YB + 1, u, M.SANDBAG); }
   } else {
+    // The windows (wa: how wide, and how far apart): even bays centred along each wall, kept clear of the door in the front, the clerk's
+    // board in the back and the stove down the sides, and left out in pairs where they would not be, so each wall is the same end for end.
+    const wins = (a0, a1, bad) => (S.wa ? keepPairs(bays(a1 - a0 + 1, S.wa[0], S.wa[1], 2).map(([s, e]) => [a0 + s, a0 + e]), bad) : new Set());
+    const winF = wins(0, Wd - 1, (u) => Math.abs(u - mid) <= 4), winB = wins(0, Wd - 1, (u) => Math.abs(u - mid) <= 7);
+    const winS = wins(2, D - 1, (v) => v <= 3 || v >= D - 2 || Math.abs(v - hv) <= 2);
     for (let v = 2; v < D; v++) for (let u = 0; u < Wd; u++) {
       const sideWall = u === 0 || u === Wd - 1, endWall = v === 2 || v === D - 1;
       if (!sideWall && !endWall) continue;
@@ -1663,8 +1729,8 @@ function stampCommons(p, put) {
       for (let y = YB; y <= top; y++) {
         if (door(v, u, y)) continue;
         const corner = sideWall && endWall;
-        const glassOk = !corner && y < YB + WH && (endWall ? (v === 2 ? Math.abs(u - mid) > 4 : Math.abs(u - mid) > 7) : v > 3 && v < D - 2 && Math.abs(v - hv) > 2);
-        L(v, y, u, glassOk && S.win(a, y) ? S.glass : corner && p.style !== 'pavilion' ? (p.style === 'parish' ? M.SCHIST : p.style === 'grange' ? M.WOOD_D : S.wall(0, y)) : S.wall(a, y));
+        const glassOk = !corner && y < YB + WH && S.wy(y) && (endWall ? (v === 2 ? winF : winB) : winS).has(a);
+        L(v, y, u, glassOk ? S.glass : corner && p.style !== 'pavilion' ? (p.style === 'parish' ? M.SCHIST : p.style === 'grange' ? M.WOOD_D : S.wall(0, y)) : S.wall(a, y));
       }
     }
     // The roof, a block out past the walls at the eaves (the flat ones end at a parapet instead).
@@ -1774,6 +1840,15 @@ function stampCommons(p, put) {
 // --- Homes made of what each place had standing about when it started --------------------------------------------------------------
 // All of them face the alley to the south (z1) with the door in the middle of the front, like a shack, and their beds (laid out by the
 // plan, which put the sleeping spots on them) along the back or, in the vehicles, end to end down the inside.
+// The windows either side of a doorway from d0 to d1, in a wall from a0 to a1 (its corners): one each side, mirrored about the door so
+// the front is the same either side of it: w wide where the narrower stretch of wall between the corner and the door leaves a block of
+// wall between the window and the door (the corner is wall already), narrower where it does not.
+function flankWins(a0, a1, d0, d1, w = 2) {
+  const L = Math.min(d0 - a0 - 1, a1 - d1 - 1), ww = Math.min(w, L - 1);
+  if (ww < 1) return [];
+  const gap = Math.max(1, (L - ww) >> 1);
+  return [[d0 - gap - ww, d0 - gap - 1], [d1 + gap + 1, d1 + gap + ww]];
+}
 function stampHome(p, box, put) {
   const { x0, x1, z0, z1 } = p, cx = (x0 + x1) >> 1, cz = (z0 + z1) >> 1, s = p.seed || 0;
   const lit = p.lit ? M.WIN_LIT : M.GLASS_K;
@@ -1789,7 +1864,7 @@ function stampHome(p, box, put) {
       for (let a = x0; a <= x1; a++) for (const b of [z0, z1]) { put(a, YB, b, M.STEEL_D); put(a, YB + 1, b, p.band); }
       for (let b = z0; b <= z1; b++) for (const a of [x0, x1]) { put(a, YB, b, M.STEEL_D); put(a, YB + 1, b, p.band); }
       for (const a of [x0 + 2, x1 - 2]) { put(a, YB, z1, M.TIRE); put(a, YB, z0, M.TIRE); }
-      for (let a = x0 + 2; a < x1 - 1; a += 3) if (Math.abs(a - cx) > 2) { put(a, YB + 2, z1, lit); put(a, YB + 2, z0, M.GLASS_K); }
+      for (const [a, b] of flankWins(x0, x1, cx - 1, cx + 1)) { box(a, YB + 2, z1, b, YB + 2, z1, lit); box(a, YB + 2, z0, b, YB + 2, z0, M.GLASS_K); }
       put(x0, YB + 2, cz, M.GLASS_K); put(x1, YB + 2, cz, M.GLASS_K);
       doorway(z1);
       box(cx - 2, YB + 3, z1 + 1, cx + 2, YB + 3, z1 + 2, p.awn);
@@ -1804,7 +1879,7 @@ function stampHome(p, box, put) {
       box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 3, z1 - 1, 0);
       box(x0, YB + 4, cz, x1, YB + 4, cz, M.STEEL_D);
       for (const a of [x0, x1]) for (const b of [z0 + 2, z1 - 2]) box(a, YB, b, a, YB + 3, b, M.IRON);
-      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      for (const [a, b] of flankWins(x0, x1 - 1, cx - 1, cx + 1)) box(a, YB + 1, z1, b, YB + 2, z1, lit);   // (clear of the ladder)
       for (let y = YB; y <= YB + 4; y += 2) put(x1 - 1, y, z1, M.IRON);
       doorway(z1);
       const u0 = x0 + (s & 1 ? 0 : 2), u1 = u0 + (x1 - x0) - 2;
@@ -1815,8 +1890,9 @@ function stampHome(p, box, put) {
       put(u1 - 2, YB + 7, z0 + 4, lit);
       for (let a = x0; a <= x1; a++) put(a, YB + 5, z1, M.IRON);
       for (let b = z0 + 5; b <= z1; b++) { put(x0, YB + 5, b, M.IRON); put(x1, YB + 5, b, M.IRON); }
-      for (const a of [x0 + 1, x1 - 1]) box(a, YB + 6, z1 - 1, a, YB + 7, z1 - 1, M.WOOD_D);
-      const WASH = [M.TENT_W, M.BLANKET_B, M.AWN_R, M.BLANKET_G, M.TENT_W, 0];
+      // The line's two posts stand on the roof, and the washing hangs all along it, end to end, so it holds together between them.
+      for (const a of [x0 + 1, x1 - 1]) box(a, YB + 5, z1 - 1, a, YB + 7, z1 - 1, M.WOOD_D);
+      const WASH = [M.TENT_W, M.BLANKET_B, M.AWN_R, M.BLANKET_G, M.TENT_W, M.CANVAS];
       for (let a = x0 + 2; a <= x1 - 2; a++) put(a, YB + 7, z1 - 1, WASH[h2(a, s) % WASH.length]);
       put(x1 - 1, YB + 8, z1 - 1, M.LAMP);
       break;
@@ -1831,18 +1907,27 @@ function stampHome(p, box, put) {
       for (let a = x0 + 1; a < x1; a += 3) put(a, YB + 2, z1, M.CANVAS);
       doorway(z1);
       const xm = (x0 + x1 + 1) / 2, zm = (z0 + z1 + 1) / 2, half = (z1 - z0 + 1) / 2, L = (x1 - x0 + 1) / 2 + 1;
+      const bwAt = (a) => { const t = Math.abs(a + .5 - xm) / L; return half * (t < .55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - .55) / .45) ** 2))); };
+      // How high the hull is over a spot, or nothing if it is not over it.
+      const topAt = (a, b) => { const bw = bwAt(a), d = Math.abs(b + .5 - zm); return a < x0 - 1 || a > x1 + 1 || b < z0 || b > z1 || bw < .8 || d > bw ? null : YB + 5 - Math.round((d / bw) ** 2 * 2); };
+      // Down to the lowest of its neighbours, so where the curve steps down the planks overlap and the hull is one piece.
+      const lowAt = (a, b) => {
+        const yt = topAt(a, b); if (yt === null) return null;
+        if (Math.abs(b + .5 - zm) > bwAt(a) - 1.2) return YB + 3;
+        return Math.min(yt, ...[topAt(a - 1, b), topAt(a + 1, b), topAt(a, b - 1), topAt(a, b + 1)].filter((v) => v !== null));
+      };
       for (let a = x0 - 1; a <= x1 + 1; a++) {
-        const t = Math.abs(a + .5 - xm) / L;
-        const bw = half * (t < .55 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - .55) / .45) ** 2)));
+        const bw = bwAt(a);
         if (bw < .8) continue;
         for (let b = z0; b <= z1; b++) {
-          const d = Math.abs(b + .5 - zm);
-          if (d > bw) continue;
-          const yt = YB + 5 - Math.round((d / bw) ** 2 * 2), edge = d > bw - 1.2, yl = edge ? YB + 3 : yt;
-          for (let y = yl; y <= yt; y++) put(a, y, b, d < .6 ? M.WOOD_D : edge && y === YB + 3 ? M.TENT_W : p.mat);
+          const d = Math.abs(b + .5 - zm), yt = topAt(a, b);
+          if (yt === null) continue;
+          const edge = d > bw - 1.2;
+          for (let y = lowAt(a, b); y <= yt; y++) put(a, y, b, d < .6 ? M.WOOD_D : edge && y === YB + 3 ? M.TENT_W : p.mat);
         }
       }
-      if (p.lit) put(cx, YB + 3, cz, M.LAMP);
+      // The lamp hangs from the keel on a short chain.
+      if (p.lit) { put(cx, YB + 3, cz, M.LAMP); for (let y = YB + 4; y < (lowAt(cx, cz) ?? YB + 4); y++) put(cx, y, cz, M.IRON); }
       break;
     }
     case 'stable': {
@@ -1874,13 +1959,14 @@ function stampHome(p, box, put) {
         for (let b = z0; b <= z1; b++) for (let y = lo; y <= t; y++) put(a, y, b, (b - z0) % 3 === 0 && y === t ? M.STEEL_D : p.mat);
         for (const b of [z0, z1]) for (let y = YB; y < lo; y++) put(a, y, b, p.end);
       }
-      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      for (const [a, b] of flankWins(x0, x1, cx - 1, cx + 1)) box(a, YB + 1, z1, b, YB + 2, z1, lit);
       doorway(z1);
       box(cx - 1, YB + 3, z1, cx + 1, YB + 3, z1, M.WOOD_D);
       const sp = x1 - 2;
       box(sp, top(sp) + 1, z0 + 2, sp, top(sp) + 2, z0 + 2, M.IRON);
       put(x0 + 1, YB, z1 - 1, M.CONT_G);
-      if (p.lit) put(cx, YB + 4, cz, M.LAMP);
+      // The lamp hangs on a chain from the top of the arch.
+      if (p.lit) { put(cx, YB + 4, cz, M.LAMP); for (let y = YB + 5; y < top(cx); y++) put(cx, y, cz, M.IRON); }
       break;
     }
     case 'bunker': {
@@ -1890,8 +1976,8 @@ function stampHome(p, box, put) {
       box(x0 + 1, YB, z0 + 1, x1 - 1, YB + 2, z1 - 1, 0);
       box(x0, YB + 3, z0, x1, YB + 3, z1, M.STEEL_D);
       for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) if (a === x0 || a === x1 || b === z0 || b === z1 || h2(a * 3, b + s) % 4 === 0) put(a, YB + 4, b, M.SANDBAG);
-      for (let a = x0 + 1; a < x1; a++) for (let b = z0 + 1; b < z1; b++) if (h2(a + s, b * 5) % 3 === 0) put(a, YB + 5, b, M.TENT_G);
-      for (let a = x0 + 2; a < x1 - 1; a += 3) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, 0);
+      for (let a = x0 + 1; a < x1; a++) for (let b = z0 + 1; b < z1; b++) if (h2(a + s, b * 5) % 3 === 0) put(a, h2(a * 3, b + s) % 4 === 0 ? YB + 5 : YB + 4, b, M.TENT_G);   // draped over the bags, or on the plate between them
+      for (let d = 3; cx - d > x0 && cx + d < x1; d += 3) { put(cx - d, YB + 2, z1, 0); put(cx + d, YB + 2, z1, 0); }
       doorway(z1);
       box(cx - 2, YB + 3, z1, cx + 2, YB + 3, z1, M.WOOD_D);
       put(x0 + 1, YB, z1 - 1, M.CONT_G);
@@ -1915,11 +2001,12 @@ function stampHome(p, box, put) {
       box(x0 - 1, ridge, zA + half - 1, x1 + 1, ridge, zB - half + 1, M.WOOD_D);
       for (const a of [x0, x1]) box(a, YB, z1, a, YB + 3, z1, M.LOG);
       put(x0 + 1, YB, z1, M.WOOD_D);
-      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, zf, lit);
+      for (const [a, b] of flankWins(x0, x1, cx - 1, cx + 1)) box(a, YB + 1, zf, b, YB + 2, zf, lit);
       put(x0, YB + 2, cz, M.GLASS_K);
       box(x1, YB, cz, x1, ridge + 1, cz, M.STONE);
       doorway(zf);
-      if (p.lit) put(cx, YB + 3, cz, M.LAMP);
+      // The lamp hangs on a chain from the roof over it.
+      if (p.lit) { put(cx, YB + 3, cz, M.LAMP); for (let y = YB + 4; y < YB + 4 + Math.min(cz - zA, zB - cz, half - 1); y++) put(cx, y, cz, M.IRON); }
       break;
     }
     case 'bus': {
@@ -1968,7 +2055,7 @@ function stampHome(p, box, put) {
       box(x0 + 1, YB + 8, z0 + 1, x1 - 1, YB + 8, z1 - 1, p.roof);
       box(x0 + 1, YB + 5, z0 + 1, x0 + 2, YB + 5, z0 + 5, M.MATTRESS); put(x0 + 1, YB + 5, z0 + 1, M.PILLOW); put(x0 + 2, YB + 5, z0 + 1, M.PILLOW);
       for (let y = YB; y <= YB + 4; y += 2) put(x1 - 1, y, z1, M.IRON);
-      for (const a of [x0 + 2, x1 - 2]) if (Math.abs(a - cx) > 2) put(a, YB + 2, z1, lit);
+      for (const [a, b] of flankWins(x0, x1, cx - 1, cx + 1)) box(a, YB + 1, z1, b, YB + 2, z1, lit);
       doorway(z1);
       if (p.lit) put(cx, YB + 7, z0 + 1, M.LAMP);
       break;
@@ -2007,9 +2094,7 @@ const FIRE_LOOK = {
   wash: { ring: M.STONE, seat: M.PLANK, back: M.WOOD_D },
   union: { ring: M.SANDBAG, seat: M.CONT_G, back: 0, pole: true },
   sheep: { ring: M.STONE, seat: M.HAY, back: 0, wheel: true },
-  tompkins: { ring: M.IRON, seat: 'sofa', back: 'sofa', drum: true },
   morning: { ring: M.STONE, seat: M.PLASTER, back: M.PLASTER },
-  tryon: { ring: M.GRANITE, seat: M.WOOD_D, back: M.WOOD_D, pole: true },
 };
 function stampFire(p, box, put, cx, cz) {
   const L = FIRE_LOOK[p.style] || FIRE_LOOK.wash, SOFAS = [M.AWN_R, M.BLANKET_B, M.CAR_K, M.BLANKET_G, M.AWN_G];
@@ -2029,18 +2114,18 @@ function stampFire(p, box, put, cx, cz) {
   if (L.oars) { box(cx + 4, YB, cz + 4, cx + 4, YB + 3, cz + 4, M.WOOD); box(cx - 4, YB, cz + 4, cx - 4, YB + 2, cz + 4, M.WOOD); put(cx - 4, YB + 3, cz + 4, M.LAMP); }
   if (L.wheel) box(cx + 4, YB, cz + 4, cx + 4, YB + 2, cz + 4, M.TIRE);
 }
+// Anywhere without its own: a cloth over a plain board, on dark legs.
+const TABLE_PLAIN = { top: M.TENT_W, leg: M.WOOD_D, bench: M.WOOD_D };
 const TABLE_LOOK = {
   bryant: { top: M.STEEL, leg: M.STEEL_D, bench: M.STEEL_D, canopy: M.ROOF_TIN, post: M.IRON },
   battery: { top: M.CONT_B, leg: M.IRON, bench: M.CRATE_OPEN },
   wash: { top: [M.AWN_B, M.TENT_W], leg: M.WOOD_D, bench: M.WOOD_D, bunting: true },
   union: { top: M.STEEL, leg: M.CONT_G, bench: M.CONT_G, canopy: M.TENT_G, post: M.WOOD_D },
   sheep: { top: [M.AWN_R, M.TENT_W], leg: M.WOOD_D, bench: M.WOOD },
-  tompkins: { top: M.WOOD_D, leg: M.IRON, bench: 'mixed' },
   morning: { top: M.TENT_W, leg: M.STEEL_D, bench: M.PLASTER },
-  tryon: { top: M.TENT_W, leg: M.WOOD_D, bench: M.WOOD_D },
 };
 function stampTable(p, box, put) {
-  const { x0, x1, z0 } = p, L = TABLE_LOOK[p.style] || TABLE_LOOK.tryon, BEN = [M.CAR_K, M.PLANK, M.AWN_B, M.RUST, M.WOOD];
+  const { x0, x1, z0 } = p, L = TABLE_LOOK[p.style] || TABLE_PLAIN, BEN = [M.CAR_K, M.PLANK, M.AWN_B, M.RUST, M.WOOD];
   put(x0 + 1, YB, z0 + 2, L.leg); put(x1 - 1, YB, z0 + 2, L.leg);
   for (let a = x0; a <= x1; a++) for (let b = z0 + 1; b <= z0 + 3; b++) put(a, YB + 1, b, Array.isArray(L.top) ? L.top[(a + b) & 1] : L.top);
   for (let a = x0; a <= x1; a++) for (const b of [z0, z0 + 4]) put(a, YB, b, L.bench === 'mixed' ? BEN[h2(a, b) % BEN.length] : L.bench);
@@ -2090,7 +2175,7 @@ function stampPart(p, c, box, put, car, letterAt) {
       break;
     }
     case 'tower': {
-      // Timber towers on log legs, braced every few blocks, to go with the timber walls; St. Brigid's are stone.
+      // Timber towers on log legs, braced every few blocks, to go with the timber walls; stone walls get stone.
       const mat = p.mat === 'stone' ? M.GRANITE : p.mat === 'qz' ? M.CONCRETE_D : M.WOOD_D;
       if (p.mat === 'stone' || p.mat === 'qz') {
         box(x0, YB, z0, x1, YB + h - 1, z1, mat);
@@ -2196,8 +2281,9 @@ function stampPart(p, c, box, put, car, letterAt) {
       for (const [u, v] of [[0, 0], [W2 - 1, 0], [0, F], [W2 - 1, F]]) for (let y = 0; y < H; y++) T(u, y, v, M.LOG);
       // Lit windows either side of the door and down each side (the right-hand side has the fireplace).
       for (const [a, b] of BAR_WINDOWS) for (let u = a; u <= b; u++) for (let y = 2; y <= 3; y++) T(u, y, F, M.GLASS_C);
-      for (const v of [4, 5, 8, 9, 12, 13]) for (let y = 2; y <= 3; y++) T(0, y, v, M.GLASS_C);
-      for (const v of [3, 4, 12, 13]) for (let y = 2; y <= 3; y++) T(W2 - 1, y, v, M.GLASS_C);
+      const sideB = bays(F + 1, 2, 4, 2);   // down the sides, front corner to back, in even bays
+      for (const v of keepPairs(sideB, () => false)) for (let y = 2; y <= 3; y++) T(0, y, v, M.GLASS_C);
+      for (const v of keepPairs(sideB, (v) => Math.abs(v - BAR_HEARTH_V) <= 1)) for (let y = 2; y <= 3; y++) T(W2 - 1, y, v, M.GLASS_C);
       // A low-pitched roof of rusted sheet: a step in every few rows up to a dark ridge, gable ends boarded in.
       for (let k = 0; ; k++) {
         const va = k * BAR_ROOF_STEP, vb = F - k * BAR_ROOF_STEP;
@@ -2377,8 +2463,9 @@ function stampPart(p, c, box, put, car, letterAt) {
       const roofTo = depth;
       for (let l = 0; l <= lenL; l++) for (let d = 0; d <= roofTo; d++) T(l, d, YB + 4, style === 'scrapbox' ? [M.CAR_R, M.CAR_B, M.RUST, M.ROOF_TIN, M.CAR_S][h2(l + x0, d + z0) % 5] : l % 2 ? RA : RB);
       if (style === 'awning' || style === 'cart' || style === 'fair') {
-        // Out over the street on a slope, so whoever is buying stands in the shade of it.
-        for (let l = 0; l <= lenL; l++) { T(l, -1, YB + 4, l % 2 ? RA : RB); T(l, -2, YB + 3, l % 2 ? RA : RB); }
+        // Out over the street on a slope, so whoever is buying stands in the shade of it. The step down is lapped, a block under the
+        // upper edge, so the lower edge hangs off the cloth above it and not off a corner: on a corner alone it comes down at a touch.
+        for (let l = 0; l <= lenL; l++) { T(l, -1, YB + 4, l % 2 ? RA : RB); T(l, -1, YB + 3, l % 2 ? RA : RB); T(l, -2, YB + 3, l % 2 ? RA : RB); }
       } else if (style !== 'container') {
         // Every stall keeps its customers dry: something run out over the front, whatever it was made of. Patched, not matched.
         const over = { kiosk: [M.ROOF_TAR, M.RUST], tarp: [tarp, M.CANVAS], yard: [M.RUST, M.STEEL], clinic: [M.TENT_W, M.CANVAS], garage: [M.ROOF_TIN, M.RUST], booth: [M.STEEL, M.ALUM], hull: [M.AWN_B, M.TENT_W], supply: [M.TENT_G, M.CANVAS], farmstand: [M.ROOF_TIN, M.RUST], scrapbox: [M.RUST, M.CAR_S], medtent: [M.TENT_W, M.TENT_W], fete: [M.ROOF_TAR, M.SHINGLE] }[style] || [S.a, S.b];
@@ -2475,7 +2562,8 @@ function stampPart(p, c, box, put, car, letterAt) {
         // A stove going in the corner, the flue through the roof, and dinner hanging up where the customers can look at it.
         for (let y = YB + 5; y < YB + 8; y++) T(lenL - 1, back, y, M.IRON);
         T(lenL - 1, back, YB, M.IRON); T(lenL - 1, back, YB + 1, M.FIRE); T(lenL - 1, back, YB + 2, M.IRON); T(lenL - 1, back, YB + 3, M.IRON); T(lenL - 1, back, YB + 4, M.IRON);
-        for (let l = 1; l < lenL - 1; l += 2) T(l, 2, YB + 3, [M.BRICK_R, M.CORN, M.BRICK_P][(l + sd) % 3]);
+        // (Dried cobs, hay-coloured: the corn crop's own block is a plant, and a plant hung from a roof has nothing to hold it.)
+        for (let l = 1; l < lenL - 1; l += 2) T(l, 2, YB + 3, [M.BRICK_R, M.HAY, M.BRICK_P][(l + sd) % 3]);
       }
       T(lenL >> 1, 2, YB + 3, M.LAMP);
       // A way in for whoever keeps the stall: a narrow doorway toward the back of one side, a step in front of the stock, out into the
@@ -2511,7 +2599,8 @@ function stampPart(p, c, box, put, car, letterAt) {
     }
     case 'bunk': {
       for (const [a, b] of [[x0, z1], [x1, z1]]) box(a, YB, b, a, YB + 2, b, M.WOOD_D);
-      for (let k = 0; k < 3; k++) { box(x0, YB + 3 + k, z0 + k, x1, YB + 3 + k, z0 + k, p.col); box(x0, YB + 3 + k, z1 - k, x1, YB + 3 + k, z1 - k, p.col); }
+      // Each step of the roof laps the one below it by a block, so the canvas hangs together and not off its corners.
+      for (let k = 0; k < 3; k++) { const y0 = YB + 2 + (k ? k : 1); box(x0, y0, z0 + k, x1, YB + 3 + k, z0 + k, p.col); box(x0, y0, z1 - k, x1, YB + 3 + k, z1 - k, p.col); }
       box(x0, YB + 5, z0 + 3, x1, YB + 5, z1 - 3, p.col);
       box(x0, YB, z0, x1, YB + 2, z0, p.col);
       for (let a = x0; a <= x1; a += x1 - x0) box(a, YB, z0, a, YB + 2, z0 + 3, p.col);
@@ -2522,7 +2611,8 @@ function stampPart(p, c, box, put, car, letterAt) {
     case 'shelter': {
       // Lean-to: a sloped sheet over a row of bedrolls, open along the front.
       // Low against the back wall, rising to a tall open front you can see into.
-      for (let d = 0; d <= z1 - z0; d++) box(x0, YB + 2 + Math.floor(d / 3), z0 + d, x1, YB + 2 + Math.floor(d / 3), z0 + d, p.col);
+      // Where it steps up, the higher run starts a block lower too, lapping the run before it, so the sheet is all one piece.
+      for (let d = 0; d <= z1 - z0; d++) { const y = YB + 2 + Math.floor(d / 3); box(x0, d && d % 3 === 0 ? y - 1 : y, z0 + d, x1, y, z0 + d, p.col); }
       const frontTop = YB + 1 + Math.floor((z1 - z0) / 3);
       for (let a = x0; a <= x1; a += x1 - x0) { box(a, YB, z0, a, YB + 1, z0, M.WOOD_D); box(a, YB, z1, a, frontTop, z1, M.WOOD_D); }
       box(x0, YB, z0, x1, YB + 1, z0, M.PLANK);
@@ -2531,9 +2621,11 @@ function stampPart(p, c, box, put, car, letterAt) {
     }
     case 'bigtent': {
       for (const [a, b] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(a, YB, b, a, YB + 3, b, M.WOOD_D);
-      for (let k = 0; k < 4; k++) {
-        box(x0 + k, YB + 3 + k, z0, x0 + k, YB + 3 + k, z1, p.col);
-        box(x1 - k, YB + 3 + k, z0, x1 - k, YB + 3 + k, z1, p.col);
+      // Each step of the canvas laps the one below by a block (the ridge too), so it hangs together and not off its corners.
+      for (let k = 0; k < 5; k++) {
+        const lo = YB + 2 + (k ? k : 1), hi = Math.min(YB + 3 + k, YB + 7);
+        box(x0 + k, lo, z0, x0 + k, hi, z1, p.col);
+        box(x1 - k, lo, z0, x1 - k, hi, z1, p.col);
       }
       box(x0 + 4, YB + 7, z0, x1 - 4, YB + 7, z1, p.col);
       put(cxm, YB + 6, czm, M.LAMP);
@@ -2553,7 +2645,8 @@ function stampPart(p, c, box, put, car, letterAt) {
       box(x0, YB + h, z0, x1, YB + h, z1, p.roof);
       const cx = (x0 + x1) >> 1;
       box(cx - 1, YB, z1, cx + 1, YB + 2, z1, 0);
-      if (p.t !== 'hall') for (let a = x0 + 2; a < x1 - 1; a += 4) if (Math.abs(a - cx) > 2) { put(a, YB + 2, z1, p.lit ? M.WIN_LIT : M.GLASS_K); if (h > 6) put(a, YB + 6, z1, p.lit ? M.WIN_LIT : M.GLASS_K); }
+      // A window either side of the door, and the same over them upstairs in the ones with a loft.
+      if (p.t !== 'hall') for (const [a, b] of flankWins(x0, x1, cx - 1, cx + 1)) { box(a, YB + 1, z1, b, YB + 2, z1, p.lit ? M.WIN_LIT : M.GLASS_K); if (h > 6) box(a, YB + 5, z1, b, YB + 6, z1, p.lit ? M.WIN_LIT : M.GLASS_K); }
       if (p.t === 'hall') {
         // Proper windows, two across and two high, in tinted glass: along the front either side of the door, down both sides, and along the
         // back clear of the clerk's board.
@@ -2687,20 +2780,25 @@ function stampPart(p, c, box, put, car, letterAt) {
       break;
     }
     case 'windmill': {
+      // Four legs leaning in to the top. Where a leg steps in it takes the corner between, so each leg is one length of iron.
       for (let y = 0; y < h; y++) {
-        const k = Math.round(2 * (1 - y / h));
-        for (const [a, b] of [[-k, -k], [k, -k], [-k, k], [k, k]]) put(x0 + 2 + a, YB + y, z0 + 2 + b, M.IRON);
+        const k = Math.round(2 * (1 - y / h)), was = y ? Math.round(2 * (1 - (y - 1) / h)) : k;
+        for (const [sa, sb] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          put(x0 + 2 + sa * k, YB + y, z0 + 2 + sb * k, M.IRON);
+          if (was !== k) { put(x0 + 2 + sa * was, YB + y, z0 + 2 + sb * was, M.IRON); put(x0 + 2 + sa * k, YB + y, z0 + 2 + sb * was, M.IRON); }
+        }
       }
+      // The hub on the front of the head, and the sails: each a stepped line, every block sitting on the one before it.
       const hy = YB + h, cx = x0 + 2, cz = z0 + 1;
-      put(cx, hy, cz, M.STEEL_D);
-      for (let k = 1; k <= 9; k++) {
-        put(cx + k, hy + k, cz, M.ALUM); put(cx - k, hy - k, cz, M.ALUM);
-        put(cx + k, hy - k, cz, M.ALUM); put(cx - k, hy + k, cz, M.ALUM);
+      put(cx, hy, cz + 1, M.STEEL_D); put(cx, hy, cz, M.STEEL_D);
+      for (let k = 1; k <= 9; k++) for (const [sx, sy] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        put(cx + sx * k, hy + sy * k, cz, M.ALUM); put(cx + sx * k, hy + sy * (k - 1), cz, M.ALUM);
       }
       break;
     }
     case 'tank': {
-      for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(cxm + a, YB, czm + b, cxm + a, YB + h - 7, czm + b, M.IRON);
+      // The legs run a block up the side of the tank, so it sits in them: the round of the tank misses the very corners they stand on.
+      for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(cxm + a, YB, czm + b, cxm + a, YB + h - 6, czm + b, M.IRON);
       for (let y = h - 6; y < h; y++) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (a * a + b * b <= 17) put(cxm + a, YB + y, czm + b, M.TANK);
       for (let y = 0; y < 3; y++) { const q = 3 - y; for (let b = -q; b <= q; b++) for (let a = -q; a <= q; a++) put(cxm + a, YB + h + y, czm + b, M.RUST); }
       break;
@@ -2823,18 +2921,22 @@ function stampPart(p, c, box, put, car, letterAt) {
       const W = (hz ? z1 - z0 : x1 - x0) + 1, D = (hz ? x1 - x0 : z1 - z0) + 1, sd = p.sd, S = ROW_STYLES[p.pal], top = YB + p.floors * 5, seed = p.seed;
       const T = (u, y, v, id) => put(face === 'S' ? x0 + u : face === 'N' ? x1 - u : face === 'E' ? x1 - v : x0 + v, y, face === 'S' ? z1 - v : face === 'N' ? z0 + v : face === 'E' ? z0 + u : z1 - u, id);
       const sa = W - 5, sb = D - 7;   // the corner of the stairwell
+      // The windows in even bays centred on the front, the same columns on every floor and on the back; the door under the middle one.
+      // bay[u]: which window a column is in, or -1 for wall.
+      const { B } = rowBays(W, p.pal, seed), bay = new Int8Array(W).fill(-1), door = p.door, dw = p.dw || 2;
+      B.forEach(([s, e], k) => { for (let u = s; u <= e; u++) bay[u] = k; });
       // Stained and patched, in blocks rather than speckle: a sheet of tin here, some planks there, a burn nobody painted over.
       const brick = (u, y, v) => {
         if (S.brut) {
-          // Concrete: a fin of the darker pour at every bay, and the rain's streaks down from the roof in a few places.
-          if ((u + (seed & 3)) % S.p === S.w && !(u === 0 || u === W - 1)) return S.trim;
+          // Concrete: a fin of the darker pour either side of every window, and the rain's streaks down from the roof in a few places.
+          if (bay[u] < 0 && u > 0 && u < W - 1 && (bay[u - 1] >= 0 || bay[u + 1] >= 0)) return S.trim;
           return h2((u >> 1) + seed, 3) % 7 === 0 && y > top - 4 ? M.CONCRETE_D : S.wall;
         }
         const k = h2(((u + v) >> 2) + seed, (y >> 2) * 3) % 41;
         return k === 0 ? M.PLANK : k === 1 ? M.BURNT : S.wall;
       };
       // Most windows still have glass, which is more than can be said for outside. The rest got what was available.
-      const pane = (u, fl) => { if (p.wake && fl === 1) return M.GLASS_K; if (S.brut) return h2(((u / S.p) | 0) + seed, fl * 5) % 10 < 4 ? M.GLASS_T : M.GLASS_K; const k = h2(((u / S.p) | 0) + seed, fl * 5) % 10; return k < 2 ? M.WIN_LIT : k < 4 ? M.BARRICADE : M.GLASS_K; };
+      const pane = (k, fl) => { if (p.wake && fl === p.wake) return M.GLASS_K; const r = h2(k + seed, fl * 5) % 10; if (S.brut) return r < 4 ? M.GLASS_T : M.GLASS_K; return r < 2 ? M.WIN_LIT : r < 4 ? M.BARRICADE : M.GLASS_K; };
       for (let v = sd; v < D; v++) for (let u = 0; u < W; u++) {
         const front = v === sd, back = v === D - 1, side = u === 0 || u === W - 1;
         T(u, G0, v, M.WOOD_FLOOR);
@@ -2842,20 +2944,24 @@ function stampPart(p, c, box, put, car, letterAt) {
           const rel = y - (YB - 1), lv = rel % 5, fl = (rel / 5) | 0;
           let id = 0;
           if (front || back || side) {
-            const hit = (u + (seed & 3)) % S.p < S.w;
+            // Windows two high on every floor alike: a block of wall under the sill, a block over the head.
+            const k = bay[u], glaze = k >= 0 && (lv === 2 || lv === 3);
             if (lv === 0) id = S.trim;
             else if (side) id = brick(u, y, v);
             else if (front && fl === 0) {
-              const du = u - p.door;
-              if (du === 0 || du === 1) id = lv <= 3 ? 0 : M.WOOD_D;
-              else if (du === -1 || du === 2) id = M.WOOD_D;
-              else id = hit && (lv === 2 || lv === 3) ? (u & 1 ? M.IRON : pane(u, fl)) : brick(u, y, v);
-            } else if (hit && lv >= 1 && lv <= 3 && (front || fl > 0)) id = pane(u, fl);
+              const du = u - door;
+              if (du >= 0 && du < dw) id = lv <= 3 ? 0 : M.WOOD_D;
+              else if (du === -1 || du === dw) id = M.WOOD_D;
+              // On the street, the windows that clear the door's frame, some of them barred over.
+              else id = glaze && !(B[k][1] >= door - 1 && B[k][0] <= door + dw) ? (h2(k + seed, 7) % 3 === 0 ? M.IRON : pane(k, fl)) : brick(u, y, v);
+            } else if (glaze && (front || fl > 0)) id = pane(k, fl);
             else id = brick(u, y, v);
           } else if (u >= sa && u < sa + 4 && v >= sb && v < sb + 6) {
-            // The same switchback every building in the city has. Lane A climbs; lane B lands on the next floor.
-            const l = u - sa, r = v - sb, laneA = l < 2;
-            const solid = r === 0 ? lv === 0 : r <= 3 ? (laneA ? lv === r : r === 3 ? lv === 4 : lv === 0) : lv === 3;
+            // The same switchback every building in the city has, without the city's spine wall down the middle. Lane A climbs, up
+            // against the side wall, so every step is built into the wall and none of them hangs off the one below by a corner; lane B,
+            // on the room side, lands on the next floor, its last step held by a block under the floor it steps up onto.
+            const l = u - sa, r = v - sb, laneA = l >= 2;
+            const solid = r === 0 ? lv === 0 : r <= 3 ? (laneA ? lv === r : r === 3 ? lv === 4 : lv === 0 || (r === 2 && lv === 4)) : lv === 3;
             if (solid) id = y === top - 1 ? M.ROOF_TAR : M.WOOD_D;
           } else if (lv === 0) id = y === top - 1 ? M.ROOF_TAR : M.WOOD_FLOOR;
           if (id) T(u, y, v, id);
@@ -2874,7 +2980,8 @@ function stampPart(p, c, box, put, car, letterAt) {
       }
       // Rusted iron balconies down the fronts of the old walk-ups, with someone's washing on them.
       if (S.esc) {
-        const a = 1 + (seed & 3), b = Math.min(W - 2, a + 4);
+        // Across two windows at one end of the front, a block past them each way.
+        const e = B.length >= 2 ? (seed & 2 ? 0 : B.length - 2) : 0, a = B.length ? Math.max(1, B[e][0] - 1) : 1, b = B.length ? Math.min(W - 2, B[Math.min(B.length - 1, e + 1)][1] + 1) : Math.min(W - 2, 5);
         for (let f = 1; f < p.floors; f++) for (let u = a; u <= b; u++) {
           T(u, YB + f * 5 - 1, sd - 1, M.IRON);
         }
@@ -2902,10 +3009,11 @@ function stampPart(p, c, box, put, car, letterAt) {
       const brick = (u, y, v) => (y < YB + 2 ? M.WOOD_D : M.PLANK);
       for (let v = 3; v < D; v++) for (let u = 0; u < Wd; u++) C(v, G0, u, Math.abs(u - mid) <= 2 ? M.WOOD_D : M.WOOD_FLOOR);
       // The walls, with what is left of the windows, and a low tar roof that has been patched more than once.
+      // Tall windows down both sides of the nave, two wide, in even bays from the front corner to the back.
+      const nave = keepPairs(bays(D - 3, 2, 6, 3).map(([s, e]) => [s + 3, e + 3]), () => false);
       for (let v = 3; v < D; v++) {
-        const bay = (v - 6 + 500) % 5;
         for (const u of [0, Wd - 1]) for (let y = YB; y <= YB + 9; y++) {
-          const win = v > 9 && v < D - 2 && (bay === 1 || bay === 2) && y >= YB + 3 && y <= YB + 7;
+          const win = nave.has(v) && y >= YB + 3 && y <= YB + 7;
           C(v, y, u, win ? M.GLASS_T : brick(u, y, v));
         }
         // Timber shingles up to a dark ridge, out a block past the walls at the eaves with a board along the edge.

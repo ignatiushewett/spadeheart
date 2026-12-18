@@ -2,7 +2,7 @@
 // survivor and corpse; clothing comes from a per-variant colour row, so no two bodies match.
 import { makeRng } from '../shared/rng.js';
 
-const STRIDE = 8; // floats per instance
+const STRIDE = 9; // floats per instance: position and heading, pose, and the person's own look (personLook)
 export const SLOT = { SKIN: 0, SHIRT: 1, SHIRT2: 2, PANTS: 3, SHOES: 4, HAIR: 5, HAT: 6, VEST: 7, EYE: 8, MOUTH: 9, GUN: 10, WOOD: 11, BLADE: 12, MIL: 13, PACK: 14, BAND: 15 };
 export const HUMAN_VARIANT_START = 192;
 // Rows past the fixed ones, dressed while the game runs: a player's own clothes with whatever they have on over them. An instance asks
@@ -18,6 +18,34 @@ export const WARDROBE = { civ: [192, 16], mil: [208, 16], scrap: [224, 8], raide
 // Carried weapons, drawn from the actor mesh. The id travels in the instance data.
 export const NPC_WEAPON = { pistol: 1, rifle: 2, shotgun: 3, smg: 4, sniper: 5, lmg: 6, crossbow: 7, bat: 8, machete: 9, katana: 10, axe: 11, spear: 12, crowbar: 13, sledge: 14 };
 const SCALE = .1;
+
+// Who someone is, apart from what they have on: packed into one number that goes with them to the shader (ACTOR_FS reads it), so the
+// same clothes can be worn by any number of different people. Nothing is added to the body: it is the same blocks, coloured differently.
+// 0 is nobody in particular: the row's own face and hair.
+//   bit 0 set; bit 1 a woman; bits 2-4 hair (0 short, 1 cropped, 2 bald, 3 long, 4 to the jaw, 5 receding); bits 5-6 on a man's face
+//   (0 shaved, 1 stubble, 2 a beard); bits 7-10 skin, one of sixteen; bits 11-13 hair colour, one of eight (6 and 7
+//   grey); bit 14 glasses, painted round the eyes; bits 15-16 at the collar (0 nothing, 1 a scarf, 2 a bandana); bits 17-19 its colour;
+//   bit 21 the skin of the row underneath kept (a player's own). Bits 22-23 are not who they are but what they are carrying right now
+//   (0 nothing, 1 a crate of timber, 2 a block of masonry, 3 a sandbag), added on when they are drawn.
+export function personLook(seed, o = {}) {
+  let s = (seed >>> 0) || 1;
+  const r = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  r(); r(); r();
+  const pick = (w) => { let x = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((x -= w[i]) <= 0) return i; return w.length - 1; };
+  const female = o.female ?? r() < .5, kid = !!o.kid, age = kid ? 0 : r();
+  const skin = o.skin ?? Math.floor(r() * 16);
+  const dark = (skin >= 8 && skin <= 11) || skin === 15;
+  const style = o.style ?? (kid ? pick(female ? [2, 0, 0, 4, 3, 0] : [6, 2, 0, .5, .5, 0])
+    : female ? pick([1.2, .3, 0, 4, 3, 0]) : pick([5, 2.4, age > .6 ? 2 : .2, .3, .3, age > .45 ? 1.6 : .2]));
+  const face = o.face ?? (female || kid ? 0 : pick([4, 2.6, 2]));
+  let hair = age > .93 ? 7 : age > .7 && r() < .45 ? 6 : pick(dark ? [6, 3, 1, .3, 0, 0, 0, 0] : [2.4, 3, 2.6, .8, 1.1, .8, 0, 0]);
+  if (o.hair !== undefined) hair = o.hair;
+  const neck = o.neck ?? (kid ? 0 : pick([8, 1.1, .9]));
+  const neckC = Math.floor(r() * 8);
+  const glasses = o.glasses ?? (!kid && r() < (age > .6 ? .24 : .08));
+  return 1 | (female ? 2 : 0) | (style << 2) | (face << 5) | (skin << 7) | (hair << 11) | (glasses ? 1 << 14 : 0) | (neck << 15) | (neckC << 17) | (o.keepSkin ? 1 << 21 : 0);
+}
+
 
 function buildMesh(gl, build, instanceCap) {
   const verts = [], idx = [];
@@ -90,6 +118,9 @@ function buildMesh(gl, build, instanceCap) {
   gl.enableVertexAttribArray(4);
   gl.vertexAttribPointer(4, 4, gl.FLOAT, false, STRIDE * 4, 16);
   gl.vertexAttribDivisor(4, 1);
+  gl.enableVertexAttribArray(5);
+  gl.vertexAttribPointer(5, 1, gl.FLOAT, false, STRIDE * 4, 32);
+  gl.vertexAttribDivisor(5, 1);
   gl.bindVertexArray(null);
   return { vao, inst, count: idx.length, data: new Float32Array(instanceCap * STRIDE), n: 0, cap: instanceCap };
 }
@@ -138,6 +169,34 @@ const weaponParts = (box) => {
   g(W.spear, .36, -9, .35, 16, .71, Wd); g(W.spear, .2, -12.5, .2, -9, .86, Bl);
   g(W.crowbar, .3, -.4, .32, 12.6, .64); g(W.crowbar, .3, -1, -.74, -.4, .64); g(W.crowbar, .3, -.4, -.74, .7, -.34); g(W.crowbar, .26, 12.6, .36, 13.5, .6);
   g(W.sledge, .5, .9, .3, 13.4, .85, Wd); g(W.sledge, .58, 11.6, .26, 13.4, .89, G); g(W.sledge, 1.3, -1.4, -.95, .9, 2.1, G); g(W.sledge, 1.36, -1.5, -.6, -1.4, 1.75, Bl);
+};
+
+// Carried in both arms in front of the chest, shown by the carry bits of the look (ACTOR_VS poses the arms round it): a full block,
+// a crate of timber or a block of masonry, the size of the ones the world is built from; or a sandbag. Coloured in ACTOR_FS (slot 19).
+const carried = (box) => {
+  box(-5, 10.6, 2.5, 5, 20.6, 12.5, 160, 19);
+  box(-3.4, 14.5, 3.4, 3.4, 18.5, 8.4, 170, 19);
+};
+
+// A guitar, for the few who play one sat down. ACTOR_VS shows it only in state 5.25 and tilts it into the lap, its waist on the right
+// thigh and the neck up and forward to the left. Built flat along +x round (-3, 15.4, 3), the point it turns about: a dark body
+// with a spruce top, a black soundhole, a bridge and a fretboard, the neck and headstock with three pegs a side. About a metre long at
+// this scale. Slots 20-22 are coloured in ACTOR_FS.
+const guitar = (box, mid) => {
+  const b = (x0, y0, z0, x1, y1, z1, slot) => box(-3 + x0, 15.4 + y0, 3 + z0, -3 + x1, 15.4 + y1, 3 + z1, 180, slot);
+  if (mid) {
+    for (const [x0, y, x1] of [[-3.6, 2.9, -.3], [-.3, 2.3, 3.3]]) { b(x0, -y, 0, x1, y, 1.45, 21); b(x0, -y, 1.45, x1, y, 1.6, 20); }
+    b(.1, -.6, 1.5, 1.2, .6, 1.64, 22); b(3.3, -.5, .65, 13, .5, 1.75, 21);
+    return;
+  }
+  // The outline, lower bout to upper, each piece a dark body with the top on it.
+  for (const [x0, y, x1] of [[-3.4, 3, -.3], [-3.8, 2, -3.4], [-.3, 2.2, 1.1], [1.1, 2.5, 3.3]]) { b(x0, -y, 0, x1, y, 1.45, 21); b(x0, -y, 1.45, x1, y, 1.6, 20); }
+  b(-.05, -.65, 1.5, 1.25, .65, 1.64, 22);          // soundhole
+  b(-2.5, -1.3, 1.5, -2, 1.3, 1.75, 21);            // bridge
+  b(1.6, -.5, 1.5, 10.8, .5, 1.78, 22);             // fretboard, out over the top as far as the soundhole
+  b(3.3, -.5, .1, 4, .5, 1.5, 21); b(4, -.45, .65, 10.8, .45, 1.5, 21);   // heel and neck
+  b(10.8, -.7, .9, 13, .7, 1.4, 21);                // headstock
+  for (const x of [11.3, 11.95, 12.6]) { b(x - .17, .7, 1, x + .17, 1.05, 1.3, SLOT.GUN); b(x - .17, -1.05, 1, x + .17, -.7, 1.3, SLOT.GUN); }
 };
 
 // Same weapons, coarser, for the middle distance.
@@ -201,6 +260,8 @@ const bodyDetail = (part, box) => {
   box(3.8, 17, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);
   box(-4.6, 16.1, -.9, -3.5, 20.9, 1.9, 2, SLOT.SHIRT); box(3.5, 16.1, -.9, 4.6, 20.9, 1.9, 3, SLOT.SHIRT);
   box(-6.8, 15.1, -.85, -4.2, 16.6, 1.85, 2, SLOT.SHIRT); box(4.2, 15.1, -.85, 6.8, 16.6, 1.85, 3, SLOT.SHIRT);
+  carried(box);
+  guitar(box);
   weaponParts(box);
 };
 
@@ -233,6 +294,8 @@ const bodyMid = (part, box) => {
   box(-7.2, 16, -1.2, -3.8, 19, 2.2, 2, SLOT.BAND);
   box(3.8, 16, -1.2, 7.2, 19, 2.2, 3, SLOT.BAND);
   box(-4.6, 16.1, -.9, -3.5, 20.9, 1.9, 2, SLOT.SHIRT); box(3.5, 16.1, -.9, 4.6, 20.9, 1.9, 3, SLOT.SHIRT);
+  carried(box);
+  guitar(box, true);
   weaponPartsMid(box);
 };
 
@@ -523,9 +586,9 @@ export class ActorRenderer {
   reset() { this.frameN++; this.near.n = 0; this.mid.n = 0; this.far.n = 0; this.dog.n = 0; this.shadowOnly = 0; }
 
   // You, for your shadow only: the last of the near ones, left out when the people are drawn and put in when their shadows are.
-  pushShadowOnly(x, y, z, yaw, phase, state, variant, extra) {
+  pushShadowOnly(x, y, z, yaw, phase, state, variant, extra, look = 0) {
     if (this.near.n >= this.near.cap) return;
-    this.push(0, x, y, z, yaw, phase, state, variant, extra);
+    this.push(0, x, y, z, yaw, phase, state, variant, extra, look);
     this.shadowOnly = 1;
   }
 
@@ -535,10 +598,10 @@ export class ActorRenderer {
     if (m.n >= m.cap) return;
     const d = m.data, k = m.n++ * STRIDE;
     d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = yaw;
-    d[k + 4] = phase; d[k + 5] = state; d[k + 6] = variant; d[k + 7] = extra + 4194304;
+    d[k + 4] = phase; d[k + 5] = state; d[k + 6] = variant; d[k + 7] = extra + 4194304; d[k + 8] = 0;
   }
 
-  push(lod, x, y, z, yaw, phase, state, variant, extra) {
+  push(lod, x, y, z, yaw, phase, state, variant, extra, look = 0) {
     if (variant > 511) variant = this.lookRow(variant);
     let m = this.lods[lod];
     if (m.n >= m.cap) {
@@ -549,7 +612,7 @@ export class ActorRenderer {
     const d = m.data;
     const k = m.n++ * STRIDE;
     d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = yaw;
-    d[k + 4] = phase; d[k + 5] = state; d[k + 6] = variant; d[k + 7] = extra;
+    d[k + 4] = phase; d[k + 5] = state; d[k + 6] = variant; d[k + 7] = extra; d[k + 8] = look;
   }
 
   upload(gl) {

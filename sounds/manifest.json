@@ -1,0 +1,137 @@
+{
+ "_note": "Recorded sounds by name, files under sounds/. One is picked at random each time. Gun names replace the synthesised shots; reload_*, pump, bolt, cylinder_*, round, shell, crossbow, explosion, rocket_launch, thunder and the other one-shot names (gate, beep, static, sent, coin, crate, ...) replace those sounds; wind, storm and rain replace the ambient beds; records lists the radio's records. Anything not listed stays synthesised. Sources and licences in sounds/CREDITS.md.",
+ "pistol": [
+  "sfx/pistol_357.ogg"
+ ],
+ "magnum": [
+  "sfx/pistol_357.ogg"
+ ],
+ "smg": [
+  "sfx/rifle_1.ogg",
+  "sfx/rifle_2.ogg"
+ ],
+ "rifle": [
+  "sfx/smg_m12.ogg"
+ ],
+ "lmg": [
+  "sfx/smg_m12.ogg"
+ ],
+ "sniper": [
+  "sfx/hunting_rifle.ogg"
+ ],
+ "deer": [
+  "sfx/hunting_rifle.ogg"
+ ],
+ "shotgun": [
+  "sfx/pistol_357.ogg"
+ ],
+ "reload_pistol": [
+  "sfx/mixed/reload_pistol.wav"
+ ],
+ "reload_rifle": [
+  "sfx/mixed/reload_rifle.wav"
+ ],
+ "reload_lmg": [
+  "sfx/mixed/reload_lmg.wav"
+ ],
+ "cylinder_close": [
+  "sfx/hammer_cock.ogg"
+ ],
+ "crossbow": [
+  "sfx/bow_release.ogg"
+ ],
+ "explosion": [
+  "sfx/explosion_1.ogg",
+  "sfx/explosion_2.ogg"
+ ],
+ "thunder": [
+  "sfx/thunder_2.ogg"
+ ],
+ "wind": [
+  "sfx/wind.ogg"
+ ],
+ "storm": [
+  "sfx/strong_wind.ogg"
+ ],
+ "gate": [
+  "sfx/metal_gate_1.ogg",
+  "sfx/metal_gate_2.ogg"
+ ],
+ "beep": [
+  "sfx/walkie_talkie.ogg"
+ ],
+ "sent": [
+  "sfx/walkie_talkie.ogg"
+ ],
+ "static": [
+  "sfx/radio_interference.ogg"
+ ],
+ "coin": [
+  "sfx/coins.ogg"
+ ],
+ "pickup": [
+  "sfx/canvas_bag.ogg"
+ ],
+ "flesh": [
+  "sfx/punch_1.ogg",
+  "sfx/punch_2.ogg"
+ ],
+ "records": [
+  "records/april_showers_1921.mp3",
+  "records/parade_of_the_wooden_soldiers_1923.mp3",
+  "records/somebody_loves_me_1924.mp3",
+  "records/avalon_1920.ogg",
+  "records/wreck_of_the_old_97_1924.ogg"
+ ],
+ "bolt_open": [
+  "sfx/mixed/click.wav"
+ ],
+ "round": [
+  "sfx/mixed/round.wav"
+ ],
+ "pump": [
+  "sfx/mixed/pump_a.wav",
+  "sfx/mixed/pump_b.wav"
+ ],
+ "shell": [
+  "sfx/mixed/shell_a.wav",
+  "sfx/mixed/shell_b.wav"
+ ],
+ "step_wood": [
+  "sfx/mixed/step_wood_a.wav",
+  "sfx/mixed/step_wood_b.wav",
+  "sfx/mixed/step_wood_c.wav"
+ ],
+ "step_stone": [
+  "sfx/mixed/step_stone.wav"
+ ],
+ "step_leaves": [
+  "sfx/mixed/step_leaves_a.wav",
+  "sfx/mixed/step_leaves_b.wav"
+ ],
+ "step_mud": [
+  "sfx/mixed/step_mud.wav"
+ ],
+ "step_gravel": [
+  "sfx/mixed/step_gravel.wav"
+ ],
+ "infected_breath": ["sfx/infected_breath.wav"],
+ "infected_lunge": ["sfx/infected_lunge.wav"],
+ "infected_overpass": ["sfx/infected_overpass.wav"],
+ "infected_approach": ["sfx/infected_approach.wav"],
+ "infected_breach": ["sfx/infected_breach.wav"],
+ "_premixed": [
+  "reload_pistol",
+  "reload_rifle",
+  "reload_lmg",
+  "bolt_open",
+  "round",
+  "pump",
+  "shell",
+  "step_wood",
+  "step_stone",
+  "step_leaves",
+  "step_mud",
+  "step_gravel"
+ ]
+}

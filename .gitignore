@@ -1,6 +1,9 @@
 # Claude Code's local settings for this folder
 .claude/
 
+# Planning notes and prototypes, kept out of the public repository
+docs/
+
 # Editor and OS clutter
 .vscode/
 .idea/

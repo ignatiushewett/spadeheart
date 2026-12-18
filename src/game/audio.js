@@ -1,8 +1,8 @@
-// All sound is synthesised at runtime, so the game ships with no audio assets. Weapons and the long
-// ambient beds are rendered once into buffers, a few variations of each, and then played back
-// through distance filters and a street-canyon reverb.
-import { MenuMusic, LAMENT_SCORE } from './menumusic.js';
+// Recorded samples replace synthesised defaults as they load. Ambient beds and
+// one-shots play through distance filters and a street-canyon reverb.
+import { MenuMusic, LAMENT_SCORE, MENU_SCORES } from './menumusic.js';
 import { StationMusic } from './stationmusic.js';
+import { InfectedAudio } from './infectedaudio.js';
 
 const rand = Math.random;
 const TAU = Math.PI * 2;
@@ -14,22 +14,61 @@ const GUNS = {
   magnum: { crack: .8, bodyT: .11, bright: 2600, sub: 105, subT: .1, drive: 3.4, mech: 0, gain: 1 },
   smg: { crack: .4, bodyT: .032, bright: 4200, sub: 190, subT: .035, drive: 2.2, mech: .03, gain: .5 },
   rifle: { crack: 1, bodyT: .065, bright: 3300, sub: 118, subT: .07, drive: 3.2, mech: .035, gain: .78 },
+  lmg: { crack: 1, bodyT: .078, bright: 3000, sub: 104, subT: .08, drive: 3.4, mech: .03, gain: .86 },
+  deer: { crack: 1.1, bodyT: .13, bright: 2900, sub: 88, subT: .14, drive: 3.8, mech: 0, gain: 1.1 },
   shotgun: { crack: .35, bodyT: .17, bright: 1700, sub: 72, subT: .17, drive: 4, mech: 0, gain: 1.15 },
   sniper: { crack: 1.2, bodyT: .16, bright: 2600, sub: 78, subT: .18, drive: 4, mech: 0, gain: 1.25 },
   rocket: { crack: .2, bodyT: .5, bright: 900, sub: 48, subT: .4, drive: 2.4, mech: 0, gain: 1 },
 };
 
+// Sounds with a recording of their own if there is one, and otherwise made like a more general one.
+// Vowels by the letter that is typed, as the first three resonances of a grown man's mouth (Hz). A woman's or a child's are the same
+// shapes, higher (voiceOf). Each letter has the ways it is usually said.
+const VOWELS = {
+  a: [[730, 1090, 2440], [660, 1720, 2410], [640, 1190, 2390]],
+  e: [[530, 1840, 2480], [390, 1990, 2550], [500, 1500, 2500]],
+  i: [[390, 1990, 2550], [270, 2290, 3010]],
+  o: [[570, 840, 2410], [640, 1190, 2390], [450, 1030, 2380]],
+  u: [[640, 1190, 2390], [440, 1020, 2240], [300, 870, 2240]],
+  y: [[390, 1990, 2550], [490, 1350, 1690]],
+  schwa: [[500, 1500, 2500], [490, 1350, 1690]],
+};
+
+// How loud each recording sits against the rest, every one of them having been levelled to the same peak when it loaded.
+const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .44, pickup: .55, flesh: .85 };
+
+// Match the loudest 100 ms of each take. A single sharp transient and a long
+// dense report can have identical peaks but very different perceived levels.
+function balanceReport(buf, weight, recorded = false) {
+  const d = buf.getChannelData(0), windowSize = Math.round(buf.sampleRate * .1);
+  let sum = 0, loudest = 0, peak = 0;
+  for (let i = 0; i < d.length; i++) {
+    sum += d[i] * d[i];
+    if (i >= windowSize) sum -= d[i - windowSize] * d[i - windowSize];
+    loudest = Math.max(loudest, sum);
+    peak = Math.max(peak, Math.abs(d[i]));
+  }
+  const target = .105 + .1 * weight;
+  const balanced = Math.min(1, .78 / (peak || 1), target / (Math.sqrt(loudest / windowSize) || 1));
+  // The geometric mean puts each take halfway between the two mixes in dB.
+  const trim = Math.sqrt(balanced * weight * (recorded ? 2.6 : 1));
+  for (let i = 0; i < d.length; i++) d[i] *= trim;
+  return buf;
+}
+
+const FALLBACK = { reload_pistol: 'reload', reload_rifle: 'reload', reload_lmg: 'reload', shell: 'reload', round: 'click', cylinder_open: 'reload', cylinder_close: 'reload', bolt: 'pump', bolt_open: 'click' };
+
 // Interface sounds: heard as they are whatever else is going on (see uiOut).
-const UI_SOUNDS = new Set(['ui', 'uiOver', 'coin', 'bonk', 'beep', 'pickup', 'crate', 'static', 'sent']);
+const UI_SOUNDS = new Set(['ui', 'uiOver', 'uiConfirm', 'uiOpen', 'uiClose', 'coin', 'bonk', 'beep', 'pickup', 'crate', 'static', 'sent']);
 
 export class Audio2 {
   constructor() {
     this.ctx = null;
     this.volume = .8;
     this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
-    this.moanTimer = 0;
     this.ambientTimer = 20;
     this.bank = {};
+    this.lastTake = new Map();
   }
 
   init() {
@@ -56,12 +95,20 @@ export class Audio2 {
     this.master.connect(this.muffleF);
     this.muffleF.connect(this.muffleG);
     this.muffleG.connect(comp);
-    comp.connect(ctx.destination);
+    // Catch coincident peaks that slip through the compressor's attack.
+    // Unity gain up to -3 dBFS, then a smooth bend towards -1 dBFS.
+    const guard = ctx.createWaveShaper();
+    guard.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      const x = i / 2048 - 1;
+      return Math.abs(x) <= .71 ? x : Math.sign(x) * (.71 + .18 * Math.tanh((Math.abs(x) - .71) / .18));
+    });
+    comp.connect(guard);
+    guard.connect(ctx.destination);
     // The music goes round the master, so a wake-up or a nap ducking the world does not cut it off. It still answers to the volume setting.
     this.musicLevel = ctx.createGain();
     this.musicLevel.gain.value = this.volume * .55 * (this.musicShare ?? 1);
     this.musicLevel.connect(comp);
-    this.music = new MenuMusic(ctx, this.musicLevel);
+    this.music = new MenuMusic(ctx, this.musicLevel, MENU_SCORES);
     this.lament = new MenuMusic(ctx, this.musicLevel, LAMENT_SCORE);
     // The civilian stations' music: on your radio it is music, under the volume for music; out of a speaker in the world it is a sound
     // in the world like any other, muffled with the rest when you pause.
@@ -96,11 +143,110 @@ export class Audio2 {
     this.revGain.gain.value = .4;
     this.reverb.connect(this.revGain);
     this.revGain.connect(this.master);
+    this.infected = new InfectedAudio(ctx, this.master);
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const nd = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = rand() * 2 - 1;
     this.startAmbience();
     this.renderBank();
+    this.loadSamples();
+  }
+
+  // Recorded sounds, where there are any: sounds/manifest.json lists files for a sound's name, { "pistol": ["guns/pistol_1.ogg", ...] }.
+  // They take the place of the synthesised ones in the same bank, so they go through the same distance filters and echo. With no
+  // manifest, or a file that will not load, the synthesised ones stay.
+  async loadSamples() {
+    let list;
+    try { const r = await fetch('sounds/manifest.json', { cache: 'no-store' }); if (!r.ok) return; list = await r.json(); } catch (e) { return; }
+    this.samples = this.samples || {};
+    this.premixed = new Set(list._premixed || []);
+    for (const [kind, files] of Object.entries(list)) {
+      if (kind.startsWith('_') || !Array.isArray(files)) continue;
+      // Records are long: streamed off the disc as they play, never decoded whole.
+      if (kind === 'records') { if (this.station && files.length) this.station.useRecords(files.map((f) => `sounds/${f}`)); continue; }
+      const bufs = [];
+      for (const f of files) {
+        try { const r = await fetch(`sounds/${f}`); if (r.ok) bufs.push(await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch (e) { console.warn('sound', f, e); }
+      }
+      if (!bufs.length) continue;
+      if (kind.startsWith('infected_')) {
+        this.infected.add(kind.slice(9), bufs[0]);
+        continue;
+      }
+      const bed = this.beds && this.beds[kind];
+      // Shots and blasts are cut apart where a recording holds several, and every one-shot is levelled; a bed is left whole.
+      // A long recording of several (coins dropped one after another, a radio keyed again and again) gives up to ten, each on its own;
+      // thunder is left to roll as long as it does.
+      // Reviewed clips already have their intended balance and timing. Splitting
+      // on transients would turn one reload into several unrelated clicks.
+      const cut = bed || this.premixed.has(kind) ? bufs : bufs.flatMap((b) => kind === 'thunder' ? [this.level(b)] : this.shots(b, GUNS[kind] ? 1.15 : 1.4).slice(0, 10));
+      if (!cut.length) continue;
+      if (GUNS[kind]) {
+        (this.sampled || (this.sampled = {}))[kind] = true;
+        this.bank[kind] = cut.map(b => balanceReport(b, GUNS[kind].gain, true));
+      } else this.samples[kind] = cut;
+      if (bed) {
+        // A loop of the real thing in place of the made one, levelled so it sits where the made one did.
+        const b = bufs[0], d = b.getChannelData(0);
+        let sum = 0; for (let i = 0; i < d.length; i += 7) sum += d[i] * d[i];
+        const rms = Math.sqrt(sum / (d.length / 7)) || .1, trim = this.ctx.createGain();
+        trim.gain.value = bed.level / rms;
+        bed.from.disconnect();
+        const src = this.ctx.createBufferSource(); src.buffer = b; src.loop = true;
+        src.connect(trim); trim.connect(bed.to); src.start(0, rand() * b.duration);
+      }
+    }
+  }
+
+  // One channel of a recording, its lead-in of silence cut off, its peak brought to the same level as every other.
+  level(buf, from = -1, to = -1) {
+    const sr = buf.sampleRate, src = buf.getChannelData(0), src2 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : src;
+    let peak = 0;
+    for (let i = 0; i < src.length; i++) peak = Math.max(peak, Math.abs(src[i] + src2[i]) * .5);
+    if (from < 0) { from = 0; while (from < src.length && Math.abs(src[from] + src2[from]) * .5 < peak * .04) from++; from = Math.max(0, from - Math.floor(sr * .004)); }
+    if (to < 0) to = src.length;
+    const n = Math.max(1, to - from), out = this.ctx.createBuffer(1, n, sr), d = out.getChannelData(0), fade = Math.min(n, Math.floor(sr * .04)), k = .9 / (peak || 1);
+    for (let i = 0; i < n; i++) d[i] = (src[from + i] + src2[from + i]) * .5 * k * (i > n - fade ? (n - i) / fade : 1);
+    return out;
+  }
+
+  // A recording with several shots in it, cut into one buffer a shot: each starts where the sound jumps up out of quiet, and runs until
+  // the next does or a second and a bit has gone.
+  shots(buf, most = 1.15) {
+    const sr = buf.sampleRate, d = buf.getChannelData(0), W = Math.floor(sr * .005), env = [];
+    for (let i = 0; i < d.length; i += W) { let m = 0; for (let j = i; j < Math.min(d.length, i + W); j++) m = Math.max(m, Math.abs(d[j])); env.push(m); }
+    const peak = Math.max(...env), on = [];
+    for (let k = 6; k < env.length; k++) {
+      if (env[k] < peak * .3) continue;
+      let quiet = 0; for (let j = k - 6; j < k; j++) quiet = Math.max(quiet, env[j]);
+      if (quiet < peak * .12 && (!on.length || k - on[on.length - 1] > 50)) on.push(k);
+    }
+    const len = Math.round(most / .005);
+    if (!on.length) { const one = this.level(buf); return [one.length > most * sr ? this.level(buf, 0, Math.floor(most * sr)) : one]; }
+    return on.map((k, i) => this.level(buf, Math.max(0, (k - 1) * W), Math.min(d.length, (i + 1 < on.length ? on[i + 1] - 1 : k + len) * W, (k + len) * W)));
+  }
+
+  // A recorded one-shot by name (a reload, a pump), if there is one: true if it played.
+  sample(kind, x, y, z, gain = 1, reach = 20, wet = .08, ui = false, duration = 0) {
+    const bufs = this.samples && this.samples[kind];
+    if (!bufs || !bufs.length) return false;
+    const s = x === undefined ? { gain: 1, pan: 0 } : this.spatial(x, y, z, reach);
+    if (s.gain < .01) return true;
+    const k = (SAMPLE_GAIN[kind] ?? 1) * gain;
+    const mixed = this.premixed?.has(kind);
+    const previous = mixed && bufs.length > 1 ? this.lastTake.get(kind) : undefined;
+    let index = Math.floor(rand() * (bufs.length - (previous === undefined ? 0 : 1)));
+    if (previous !== undefined && index >= previous) index++;
+    if (mixed) this.lastTake.set(kind, index);
+    const buf = bufs[index];
+    let rate = .97 + rand() * .06;
+    if (mixed && duration) {
+      // Allow the quiet tail of an insert to overlap the next one.
+      const tail = kind === 'shell' ? .14 : 0;
+      rate = Math.max(1, (buf.duration - tail) / duration);
+    }
+    this.play(buf, ui ? this.uiOut(k * .6) : this.out(s.gain * k, s.pan, wet), rate);
+    return true;
   }
 
   // A motorbike's engine: a ragged sawtooth at the firing rate with a square an octave down, a throb at a quarter of it, and a bit of
@@ -160,7 +306,7 @@ export class Audio2 {
     h.o1.frequency.setTargetAtTime(fr, t, .05);
     h.o2.frequency.setTargetAtTime(fr * .502, t, .05);
     h.f.frequency.setTargetAtTime(420 + rev * 1300, t, .08);
-    h.lvl.gain.setTargetAtTime(Math.min(.32, s.gain * .38), t, .08);
+    h.lvl.gain.setTargetAtTime(Math.min(.212, s.gain * .254), t, .08);
     h.pan.pan.setTargetAtTime(s.pan, t, .05);
   }
 
@@ -187,7 +333,7 @@ export class Audio2 {
     e.f.frequency.setTargetAtTime(380 + rev * 1500 + load * 900, t, .06);
     e.out.gain.setTargetAtTime(s.gain, t, .05);
     e.lvl.gain.cancelScheduledValues(t);
-    e.lvl.gain.setTargetAtTime(.3 + rev * .18 + load * .15, t, .05);
+    e.lvl.gain.setTargetAtTime(.182 + rev * .108 + load * .091, t, .05);
     e.lvl.gain.setTargetAtTime(0, t + .3, .15);   // if nobody says anything more, it goes quiet
   }
 
@@ -220,6 +366,7 @@ export class Audio2 {
 
   // On in the menu, and a long slow fade once you leave it. Browsers will not make a sound until you have touched something, so it may have to wait for that.
   menuMusic(on) {
+    if (on) this.infected?.reset();
     this.wantMusic = on;
     if (!this.music) return;
     if (on) this.music.play();
@@ -271,7 +418,11 @@ export class Audio2 {
   // One job per tick, so nothing hitches while the bank fills up.
   renderBank() {
     const jobs = [];
-    for (const k of Object.keys(GUNS)) for (let v = 0; v < 3; v++) jobs.push(() => { (this.bank[k] || (this.bank[k] = [])).push(this.renderGun(GUNS[k])); });
+    // A gun with recordings of its own keeps them: the made ones are not mixed in, however late they finish.
+    for (const k of Object.keys(GUNS)) for (let v = 0; v < 3; v++) jobs.push(() => {
+      if (this.sampled && this.sampled[k]) return;
+      (this.bank[k] || (this.bank[k] = [])).push(balanceReport(this.renderGun(GUNS[k]), GUNS[k].gain));
+    });
     jobs.push(() => { this.bank.insects = this.renderInsects(); this.loopInto(this.bank.insects, this.insectGain); });
     jobs.push(() => { this.bank.crackle = this.renderCrackle(); this.loopInto(this.bank.crackle, this.fireGain); });
     const next = () => {
@@ -383,29 +534,58 @@ export class Audio2 {
     src.stop(t + dur + .02);
   }
 
-  // One letter of someone talking: a short, soft blip at their pitch, never quite the same twice.
-  voice(freq) {
+  // A syllable of someone talking to you, heard but not quite made out: soft, close, never the same twice. v is a voice from voiceOf
+  // (a plain number is a man's pitch); ch the letter that set it off, for its vowel. Over the radio it comes through a small speaker.
+  voice(v, ch = 'a', radio = false) {
     if (!this.ctx) return;
     if (!this.voiceBus) {
       const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 2600;
+      lp.type = 'lowpass'; lp.frequency.value = 4200;
       lp.connect(this.uiOut(.75));
       this.voiceBus = lp;
+      // The radio: nothing under 450 or over 2800, a little crushed, with the hiss of the channel under each word.
+      const hp = this.ctx.createBiquadFilter(), lo = this.ctx.createBiquadFilter(), sh = this.ctx.createWaveShaper();
+      hp.type = 'highpass'; hp.frequency.value = 450; lo.type = 'lowpass'; lo.frequency.value = 2800;
+      const c = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); }
+      sh.curve = c;
+      hp.connect(lo); lo.connect(sh); sh.connect(this.uiOut(.6));
+      this.radioBus = hp;
     }
-    const f = freq * (.95 + Math.random() * .1);
-    this.tone(this.voiceBus, .065, 'square', f, f * .96, .6);
+    this.syllable(radio ? this.radioBus : this.voiceBus, v, ch, radio ? .75 : .7);
+    if (radio && rand() < .5) this.noiseBurst(this.radioBus, .09, 'bandpass', 1800, 1600, .7, .025, .01);
   }
 
-  // The same, overheard: quieter, from where they stand, and gone in a few steps.
-  voiceAt(freq, x, y, z) {
+  // The same, overheard: quieter, duller, from where they stand, and gone in a few steps.
+  voiceAt(v, x, y, z, ch = 'a') {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, 9);
     if (s.gain < .05) return;
     const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 2100;
-    lp.connect(this.out(s.gain * 1.05, s.pan, .1));
-    const f = freq * (.95 + Math.random() * .1);
-    this.tone(lp, .075, 'square', f, f * .96, .6);
+    lp.type = 'lowpass'; lp.frequency.value = 1600 + s.gain * 2000;
+    lp.connect(this.out(s.gain * 1.05, s.pan, .14));
+    this.syllable(lp, v, ch, .68);
+  }
+
+  // One syllable: a short, rounded blip at their pitch (a soft triangle with a little of the old square's edge in it), coloured by the
+  // vowel of the letter through a gentle resonance, quick in and dying away, the pitch dipping as it goes. Never quite the same twice.
+  syllable(dest, v, ch, level) {
+    const ctx = this.ctx;
+    if (typeof v === 'number') v = { f: v, k: 1, b: .2 };
+    const set = VOWELS[(ch || '').toLowerCase()] || VOWELS.schwa, F = set[Math.floor(rand() * set.length)];
+    const t = ctx.currentTime, dur = (.055 + rand() * .035) * (v.durationScale ?? 1), f0 = v.f * (.95 + rand() * .1);
+    const tri = ctx.createOscillator(), sq = ctx.createOscillator(), sg = ctx.createGain();
+    tri.type = 'triangle'; sq.type = 'square'; sg.gain.value = .22;
+    for (const o of [tri, sq]) { o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * (rand() < .75 ? .94 : 1.05), t + dur); }
+    // The vowel: a soft peak at its second resonance, the top rolled off above it.
+    const pk = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter();
+    pk.type = 'peaking'; pk.frequency.value = F[1] * v.k; pk.Q.value = 1.4; pk.gain.value = 7;
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(3600, F[1] * v.k * 1.5); lp.Q.value = .6;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(.0001, t);
+    env.gain.exponentialRampToValueAtTime(level, t + .007);
+    env.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    tri.connect(pk); sq.connect(sg); sg.connect(pk); pk.connect(lp); lp.connect(env); env.connect(dest);
+    tri.start(t); sq.start(t); tri.stop(t + dur + .02); sq.stop(t + dur + .02);
   }
 
   tone(dest, dur, type, f0, f1, peak) {
@@ -424,12 +604,13 @@ export class Audio2 {
 
   gun(kind, x, y, z, npc = false) {
     if (!this.ctx) return;
+    if (kind === 'crossbow') { this.simple('crossbow', x, y, z); return; }
     const s = x === undefined ? { gain: 1, pan: 0, dist: 0 } : this.spatial(x, y, z, 46);
     if (s.gain < .005) return;
     const spec = GUNS[kind] || GUNS.pistol;
     const far = Math.min(1, s.dist / 260);
     const bank = this.bank[kind] || this.bank.pistol;
-    const dest = this.out(s.gain * (npc ? .6 : .92) * spec.gain, s.pan, .32 + far * .6);
+    const dest = this.out(s.gain * (npc ? .6 : .92), s.pan, .32 + far * .6);
     if (!bank || !bank.length) {
       this.noiseBurst(dest, spec.bodyT * 3, 'lowpass', spec.bright, 200, .6, .9);
       return;
@@ -445,7 +626,14 @@ export class Audio2 {
   explosion(x, y, z, size = 1, reach = 90) {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, reach);
-    const dest = this.out(Math.min(1.4, s.gain * 1.5), s.pan, .8);
+    if (this.samples && this.samples.explosion) {
+      const far = Math.min(1, s.dist / 300), lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 14000 * Math.pow(1 - far, 2) + 300;
+      lp.connect(this.out(s.gain * 1.11, s.pan, .8));
+      this.play(this.samples.explosion[Math.floor(rand() * this.samples.explosion.length)], lp, (.9 + rand() * .1) / Math.max(.7, Math.min(1.3, Math.sqrt(size))));
+      return;
+    }
+    const dest = this.out(s.gain * .8, s.pan, .8);
     this.noiseBurst(dest, 2.3 * size, 'lowpass', 1500, 45, .5, 1.3, .004);
     this.tone(dest, 1.5 * size, 'sine', 95, 18, 1.4);
     this.noiseBurst(dest, .09, 'highpass', 2200, 900, .3, .5);
@@ -458,7 +646,8 @@ export class Audio2 {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, 70);
     if (s.gain < .01) return;
-    const dest = this.out(Math.min(1, s.gain * 1.05), s.pan, .6);
+    if (this.sample('rocket_launch', x, y, z, 1, 70, .6)) return;
+    const dest = this.out(s.gain * .82, s.pan, .6);
     this.noiseBurst(dest, .35, 'lowpass', 900, 70, .6, .9, .003);
     this.tone(dest, .4, 'sine', 120, 38, .7);
     this.noiseBurst(dest, .9, 'bandpass', 500, 2600, .9, .55, .05);
@@ -468,48 +657,17 @@ export class Audio2 {
   collapse(x, y, z, size) {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, 70);
-    const dest = this.out(Math.min(1.2, s.gain * (.5 + size)), s.pan, .75);
+    const dest = this.out(s.gain * Math.min(.71, .32 + size * .4), s.pan, .75);
     this.noiseBurst(dest, 2.8 + size * 2, 'lowpass', 500, 40, .4, 1, .2);
     this.tone(dest, 2.6, 'sine', 54, 22, .7);
     for (let i = 0; i < 6; i++) setTimeout(() => { if (this.ctx) this.noiseBurst(dest, .22, 'bandpass', 700 + rand() * 900, 200, 1.6, .22); }, rand() * 2200);
-  }
-
-  moan(x, y, z, loud = 1) {
-    if (!this.ctx) return;
-    const s = this.spatial(x, y, z, 11);
-    if (s.gain < .01) return;
-    const ctx = this.ctx, t = ctx.currentTime;
-    const dur = .55 + rand() * 1.1;
-    const dest = this.out(s.gain * .42 * loud, s.pan, .22);
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    const f = 68 + rand() * 62;
-    o.frequency.setValueAtTime(f * (1 + rand() * .3), t);
-    o.frequency.linearRampToValueAtTime(f * (.68 + rand() * .3), t + dur);
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 5 + rand() * 9;
-    const lg = ctx.createGain();
-    lg.gain.value = 5 + rand() * 9;
-    lfo.connect(lg); lg.connect(o.frequency);
-    // Two formants make it read as a throat rather than a synth.
-    const f1 = ctx.createBiquadFilter();
-    f1.type = 'bandpass'; f1.frequency.value = 380 + rand() * 260; f1.Q.value = 4;
-    const f2 = ctx.createBiquadFilter();
-    f2.type = 'bandpass'; f2.frequency.value = 900 + rand() * 500; f2.Q.value = 6;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(.0001, t);
-    g.gain.linearRampToValueAtTime(.7, t + dur * .2);
-    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(dest);
-    o.start(t); lfo.start(t);
-    o.stop(t + dur + .05); lfo.stop(t + dur + .05);
   }
 
   bodyFall(x, y, z, impact) {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, 26);
     if (s.gain < .02) return;
-    const o = this.out(s.gain * Math.min(1, impact / 24), s.pan, .25);
+    const o = this.out(s.gain * Math.min(1, impact / 24) * .72, s.pan, .25);
     this.noiseBurst(o, .14, 'lowpass', 900, 110, 1, 1);
     this.tone(o, .14, 'sine', 120, 42, .8);
     if (impact > 30) this.noiseBurst(o, .22, 'bandpass', 1500, 420, 1.2, .8);
@@ -522,7 +680,7 @@ export class Audio2 {
     // Loud close to, and fading with distance like anything else, so you can tell which gate it is and how far: not the same everywhere.
     const s = this.spatial(x, y, z, 45);
     if (s.gain < .01) return;
-    const o = this.out(s.gain * 7, s.pan, .3);
+    const o = this.out(s.gain * 3.07, s.pan, .3);
     // Eased in, so it starts as a grind and not a knock: the only thump is the one when it gets there.
     this.noiseBurst(o, secs, 'lowpass', 200, 120, 1.1, .8, Math.min(.8, secs * .35));
     // The chain: a quick ratchet of clicks, steady while it runs.
@@ -530,15 +688,19 @@ export class Audio2 {
     for (let k = 0; k < n; k++) setTimeout(() => { if (this.ctx) this.noiseBurst(o, .035, 'bandpass', 2200 + rand() * 900, 1600, 4, .4 + rand() * .2); }, k * 150 + rand() * 25);
     // And when it gets there, the whole weight of it coming to a stop.
     // Not as loud as the rest of it: the same thud it has always been.
-    const s2 = this.spatial(x, y, z, 160), o2 = this.out(Math.min(3.2, s2.gain * 4.5), s2.pan, .3);
+    const s2 = this.spatial(x, y, z, 160), o2 = this.out(Math.sqrt(s2.gain * .38 * Math.min(3.2, s2.gain * 4.5)), s2.pan, .3);
     setTimeout(() => { if (this.ctx) { this.noiseBurst(o2, .6, 'lowpass', 440, 70, 1.4, 1.8, .004); this.tone(o2, .55, 'sine', 78, 38, .9); } }, secs * 1000);
   }
 
-  simple(kind, x, y, z) {
+  simple(kind, x, y, z, duration = 0) {
     if (!this.ctx) return;
     const s = x === undefined ? { gain: 1, pan: 0 } : this.spatial(x, y, z, 20);
     if (s.gain < .01) return;
     const ui = x === undefined && UI_SOUNDS.has(kind);
+    // A recording of it, if there is one. A beep with nowhere to come from is the radio's; one out in the world (a fuse, a beacon) is not.
+    if ((kind !== 'beep' || x === undefined) && this.sample(kind, x, y, z, 1, 20, .08, ui, duration)) return;
+    if (kind.startsWith('step_')) kind = 'step';
+    if (FALLBACK[kind]) kind = FALLBACK[kind];
     const d = (g, w = .1) => (ui ? this.uiOut(s.gain * g) : this.out(s.gain * g, s.pan, w));
     const later = (ms, fn) => setTimeout(() => { if (this.ctx) fn(); }, ms);
     switch (kind) {
@@ -556,9 +718,11 @@ export class Audio2 {
         break;
       }
       case 'bonk': this.tone(d(.35, .08), .1, 'triangle', 320, 120, .7); break;
+      // A crossbow: the string slapping forward, a low twang off the limbs, and the bolt hissing away.
+      case 'crossbow': { const o = d(.9, .06); this.noiseBurst(o, .03, 'bandpass', 1800, 900, 2, 1, .0005); this.tone(o, .16, 'triangle', 150, 110, .6); this.tone(o, .1, 'sawtooth', 300, 220, .12); this.noiseBurst(o, .18, 'highpass', 3200, 5200, 1, .18, .02); break; }
       case 'click': this.noiseBurst(d(.5, 0), .025, 'highpass', 2600, 2000, 1, .8); break;
       // The hammer or the striker falling on nothing: a sharp metal snap and a dull knock under it.
-      case 'dryfire': { const o = d(1.6, .02); this.noiseBurst(o, .035, 'bandpass', 1500, 950, 3, 1); this.tone(o, .06, 'square', 420, 160, .3); later(18, () => this.noiseBurst(d(1, .02), .05, 'lowpass', 520, 150, 1.2, .9)); break; }
+      case 'dryfire': { const o = d(1.15, .02); this.noiseBurst(o, .035, 'bandpass', 1500, 950, 3, 1); this.tone(o, .06, 'square', 420, 160, .3); later(18, () => this.noiseBurst(d(1, .02), .05, 'lowpass', 520, 150, 1.2, .9)); break; }
       case 'reload': {
         // Magazine out, magazine in, bolt forward.
         this.noiseBurst(d(.9, .02), .05, 'bandpass', 1500, 900, 3, 1);
@@ -567,8 +731,18 @@ export class Audio2 {
         break;
       }
       case 'pump': { this.noiseBurst(d(.75, .03), .07, 'bandpass', 800, 450, 2, 1); later(150, () => this.noiseBurst(d(.8, .03), .07, 'bandpass', 1400, 800, 2, 1)); break; }
-      case 'pickup': { const o = d(.18, .05); this.tone(o, .09, 'triangle', 620, 840, .5); later(60, () => this.tone(d(.18, .05), .1, 'triangle', 920, 1160, .4)); break; }
-      case 'coin': { const o = d(1, .06); this.tone(o, .14, 'square', 1500, 1400, .3); later(70, () => this.tone(d(1, .06), .22, 'square', 2000, 1900, .3)); break; }
+      // Picking something up: a hand closing on it, the scuff of it against cloth, and the soft knock of it going in the bag.
+      case 'pickup': { const o = d(.5, .04); this.noiseBurst(o, .07, 'bandpass', 1300 + rand() * 400, 700, 1.4, .55, .004); later(45, () => { const p = d(.5, .04); this.tone(p, .07, 'sine', 210 + rand() * 30, 120, .55); this.noiseBurst(p, .05, 'lowpass', 900, 300, 1, .4); }); break; }
+      // Money changing hands: two or three spades dropped on one another, each a little ring of metal that does not last.
+      case 'coin': {
+        const n = 2 + (rand() < .5 ? 1 : 0);
+        for (let k = 0; k < n; k++) later(k * (45 + rand() * 40), () => {
+          const o = d(.55 - k * .1, .06), f = 2300 + rand() * 500;
+          this.tone(o, .16, 'sine', f, f * .995, .35); this.tone(o, .1, 'sine', f * 1.58, f * 1.57, .2); this.tone(o, .07, 'sine', f * 2.31, f * 2.3, .12);
+          this.noiseBurst(o, .012, 'highpass', 5200, 4000, 1, .5);
+        });
+        break;
+      }
       case 'static': {
         // Old-television snow: a soft wash of hiss that cuts in, wavers, crackles quietly, and then trails
         // off over most of a second rather than stopping dead.
@@ -595,10 +769,29 @@ export class Audio2 {
         src.stop(t + len + .02);
         break;
       }
-      case 'ui': { const o = d(1.2, 0); this.tone(o, .06, 'triangle', 640, 430, .7); this.noiseBurst(o, .022, 'bandpass', 2400, 1300, 1.4, .45); break; }
-      case 'uiOver': this.tone(d(.45, 0), .026, 'triangle', 1180, 940, .5); break;
+      // A button: a firm switch under the finger. The snap of it going down, a short knock of body, and the lighter click of it coming
+      // back up, never quite the same twice.
+      case 'ui': {
+        const o = d(.68, 0), p = 1 + (rand() - .5) * .08;
+        this.noiseBurst(o, .012, 'bandpass', 3600 * p, 2600, 2.2, .9, .0005);
+        this.tone(o, .05, 'sine', 190 * p, 95, .75);
+        this.noiseBurst(o, .03, 'lowpass', 1100, 400, 1, .35);
+        later(34 + rand() * 10, () => this.noiseBurst(d(.6, 0), .009, 'bandpass', 4600 * p, 3600, 2.5, .55, .0005));
+        break;
+      }
+      // The pointer running over a button: the faintest tick, so a row of them reads like the teeth of a dial.
+      case 'uiOver': this.noiseBurst(d(.32, 0), .008, 'bandpass', 5200 + rand() * 600, 4200, 3, .6, .0004); break;
+      // Taking a job, signing, paying: the latch under the click, a heavier, lower set that says it is done.
+      case 'uiConfirm': {
+        later(20, () => { const o = d(.54, 0); this.tone(o, .12, 'sine', 120, 62, .8); this.noiseBurst(o, .06, 'lowpass', 700, 180, 1.2, .5); });
+        later(95, () => this.noiseBurst(d(.5, 0), .014, 'bandpass', 2400, 1800, 2, .6, .0005));
+        break;
+      }
+      // A screen coming up or going away: a short brush of canvas, rising as it opens and falling as it shuts.
+      case 'uiOpen': this.noiseBurst(d(.22, 0), .14, 'bandpass', 700, 2100, .9, .5, .03); break;
+      case 'uiClose': this.noiseBurst(d(.18, 0), .12, 'bandpass', 1900, 650, .9, .45, .01); break;
       // A blow landing on a body that stays up: a dull, heavy thud you feel more than hear.
-      case 'thump': { const o = d(.9, .04); this.tone(o, .16, 'sine', 110, 46, .9); this.noiseBurst(o, .09, 'lowpass', 700, 120, 1.4, .9); break; }
+      case 'thump': { const o = d(.66, .04); this.tone(o, .16, 'sine', 110, 46, .9); this.noiseBurst(o, .09, 'lowpass', 700, 120, 1.4, .9); break; }
       case 'hurt': { const o = d(.7, .05); this.noiseBurst(o, .22, 'lowpass', 900, 220, 2, .8); this.tone(o, .2, 'sawtooth', 150, 70, .25); break; }
       case 'crate': this.noiseBurst(d(.3, .08), .2, 'bandpass', 500, 900, 2.5, .8, .04); break;
       // A tyre sliding on tarmac: a short scream, a little different each time.
@@ -607,7 +800,7 @@ export class Audio2 {
       case 'thrash': { const o = d(.75, .05); this.noiseBurst(o, .13 + rand() * .06, 'bandpass', 2600 + rand() * 900, 1100, 1.1, .7, .008); this.noiseBurst(o, .03, 'highpass', 3400, 2600, 1, .5); break; }
       // Driven into a wall: the crack of it going, the thud through the frame, and what is left of it coming down after.
       case 'smash': {
-        const o = d(1.1, .25);
+        const o = d(.78, .25);
         this.noiseBurst(o, .38, 'lowpass', 1100, 140, 1.4, 1, .002);
         this.tone(o, .3, 'sine', 80, 34, .9);
         this.noiseBurst(o, .06, 'bandpass', 2200, 900, 1.5, .7);
@@ -626,9 +819,9 @@ export class Audio2 {
         later(n * 120 + 80, () => this.simple(one, x, y, z));
         break;
       }
-      case 'beep': this.tone(d(.3, .12), .08, 'square', 1250, 1250, .24); break;
+      case 'beep': this.tone(d(.226, .12), .08, 'square', 1250, 1250, .24); break;
       // Your own call going out: the same little radio chirp as one coming in, but two short notes stepping down.
-      case 'sent': { const o = d(.42, 0); this.tone(o, .05, 'square', 1250, 1250, .2); later(60, () => this.tone(d(.42, 0), .06, 'square', 940, 940, .18)); break; }
+      case 'sent': { const o = d(.29, 0); this.tone(o, .05, 'square', 1250, 1250, .2); later(60, () => this.tone(o, .06, 'square', 940, 940, .18)); break; }
       case 'gate': { const o = d(.4, .3); this.noiseBurst(o, .7, 'lowpass', 340, 120, 2, .7, .08); this.tone(o, .5, 'sawtooth', 64, 52, .18); break; }
       case 'splash': this.noiseBurst(d(.4, .15), .5, 'lowpass', 1800, 300, .6, .7, .02); break;
     }
@@ -644,7 +837,7 @@ export class Audio2 {
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 340; f.Q.value = .5;
-    this.windGain = gain(.05);
+    this.windGain = gain(.02);
     src.connect(f); f.connect(this.windGain);
     src.start();
     this.windFilter = f;
@@ -699,20 +892,10 @@ export class Audio2 {
     rh.type = 'highpass'; rh.frequency.value = 240;
     this.rainGain = gain(0);
     rain.connect(rh); rh.connect(rl); rl.connect(this.rainGain);
+    // Where a recording can take over each bed (see loadSamples): what feeds it now, and how loud a recording should sit in it.
+    this.beds = { wind: { from: f, to: this.windGain, level: .22 }, storm: { from: sf, to: this.stormGain, level: .26 }, rain: { from: rl, to: this.rainGain, level: .2 } };
     rain.start();
     this.rainFilter = rl;
-    // Low crowd drone that swells with the horde around you.
-    const crowd = ctx.createBufferSource();
-    crowd.buffer = this.noiseBuf;
-    crowd.loop = true;
-    crowd.playbackRate.value = .5;
-    const b1 = ctx.createBiquadFilter();
-    b1.type = 'bandpass'; b1.frequency.value = 240; b1.Q.value = 1.2;
-    const b2 = ctx.createBiquadFilter();
-    b2.type = 'lowpass'; b2.frequency.value = 520;
-    this.crowdGain = gain(0);
-    crowd.connect(b1); b1.connect(b2); b2.connect(this.crowdGain);
-    crowd.start();
     this.insectGain = gain(0);
     this.fireGain = gain(0);
     // Camp siren: two detuned tones climbing and falling. Silent until something sets it off.
@@ -729,6 +912,7 @@ export class Audio2 {
     a1.connect(aF); a2.connect(aF); aF.connect(this.alarmGain);
     // Every siren in the camp is the same one on the same wire, coming out of a horn on each gate. That is why they do not fight each other.
     this.sirenBus = ctx.createGain();
+    this.sirenBus.gain.value = .56;
     this.sirenWet = gain(.6, this.reverb);
     this.speakers = [];
     this.alarmGain.connect(this.sirenBus);
@@ -803,9 +987,9 @@ export class Audio2 {
       const dx = q.cx - l.x, dz = q.cz - l.z, d = Math.hypot(dx, dz);
       const v = 1 / (1 + (d / 130) * (d / 130));
       raw.push(v); dist.push(d); side.push((dx * cos + dz * sin) / (d + 12));
-      power += v * v;
+      power += v; // All speakers carry the same signal, so their amplitudes add.
     }
-    const k = power > 1 ? 1 / Math.sqrt(power) : 1;
+    const k = power > 1 ? 1 / power : 1;
     for (let i = 0; i < Math.max(horn.length, this.speakers.length); i++) {
       const s = this.speaker(i), on = i < horn.length;
       s.g.gain.setTargetAtTime(on ? raw[i] * k : 0, t, .12);
@@ -814,7 +998,7 @@ export class Audio2 {
       s.lp.frequency.setTargetAtTime(700 + 7000 / (1 + dist[i] / 45), t, .15);
     }
     const post = camp.post, dx = post.x - l.x, dz = post.z - l.z, d = Math.hypot(dx, dz);
-    this.beepOut.gain.setTargetAtTime(.17 / (1 + (d / 20) * (d / 20)), t, .12);
+    this.beepOut.gain.setTargetAtTime(.101 / (1 + (d / 20) * (d / 20)), t, .12);
     this.beepPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, (dx * cos + dz * sin) / (d + 6))) * .85, t, .1);
   }
 
@@ -928,6 +1112,9 @@ export class Audio2 {
       if (!this.ctx) return;
       const k = Math.max(.25, 1 - delay / 5);
       const dest = this.out(k * .9, (rand() - .5) * 1.4, .9);
+      // A recording of it if there is one: further off, quieter and duller.
+      const tb = this.samples && this.samples.thunder;
+      if (tb) { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600 + k * 9000; lp.connect(dest); this.play(tb[Math.floor(rand() * tb.length)], lp, .9 + rand() * .15); return; }
       this.noiseBurst(dest, 2.6 + rand() * 2, 'lowpass', 220 + k * 500, 36, .4, 1.2, .03 + delay * .03);
       this.tone(dest, 2.6, 'sine', 60, 22, .8);
       for (let i = 0; i < 4; i++) setTimeout(() => { if (this.ctx) this.noiseBurst(dest, 1.1, 'lowpass', 150, 40, .4, .7, .1); }, 250 + rand() * 1800);
@@ -936,16 +1123,17 @@ export class Audio2 {
 
   tick(dt, st) {
     if (!this.ctx) return;
-    const { nearZombies = 0, chasers = 0, sample = null, night = 0, height = 0, rain = 0, roof = 0, wind = .2, gust = .5, voices = 0, fireDist = 999, indoorsCamp = false, insects = 1 } = st;
+    const { nearZombies = 0, night = 0, height = 0, rain = 0, roof = 0, wind = .2, gust = .5, voices = 0, fireDist = 999, indoorsCamp = false, insects = 1 } = st;
     const t = this.ctx.currentTime;
     const near = Math.pow(Math.min(nearZombies, 900) / 900, .55);
-    this.crowdGain.gain.setTargetAtTime(Math.min(.5, near * .34 + Math.min(chasers, 3000) / 3000 * .12), t, .6);
     // Wind fills the empty city. It drops away when anything else is going on.
     const busy = Math.min(1, near * 1.2 + voices * .03);
     const out = 1 - roof * .7;
-    this.windGain.gain.setTargetAtTime((.08 + wind * .22 + Math.min(.18, height / 380)) * out * (1 - busy * .35), t, 1.2);
+    // Bring the wind back to its original level by the lightest part of a rain spell.
+    const windLevel = .4 + .6 * Math.min(1, rain / .14);
+    this.windGain.gain.setTargetAtTime((.08 + wind * .22 + Math.min(.18, height / 380)) * windLevel * out * (1 - busy * .35), t, 1.2);
     this.windFilter.frequency.setTargetAtTime(240 + wind * 620, t, 1.5);
-    this.whistleGain.gain.setTargetAtTime(Math.max(0, wind - .25) * .085 * out * (1 + rain * 1.4) * (.4 + .6 * Math.sin(t * .23) ** 2), t, 1);
+    this.whistleGain.gain.setTargetAtTime(Math.max(0, wind - .25) * .085 * windLevel * out * (1 + rain * 1.4) * (.4 + .6 * Math.sin(t * .23) ** 2), t, 1);
     // In the rain the wind comes with it, rising and falling in gusts. It is weather, so being busy does not drown it out much; a roof does, a little.
     const swell = Math.max(0, gust) * (.75 + .25 * Math.sin(t * .9) * Math.sin(t * .37 + 1));
     this.stormGain.gain.setTargetAtTime(Math.min(1, rain * 1.3) * (.08 + .2 * swell) * (1 - roof * .5) * (1 - busy * .2), t, .9);
@@ -960,13 +1148,6 @@ export class Audio2 {
     // Only a real crowd makes a murmur: a few people talking is just them.
     this.murmurGain.gain.setTargetAtTime(Math.min(.075, Math.max(0, voices - 10) * .0016) * (1 - roof * .3) * (1 - near * .6), t, 1.5);
 
-    this.moanTimer -= dt;
-    if (this.moanTimer <= 0 && sample) {
-      const rate = Math.min(9, 1 + nearZombies * .04);
-      this.moanTimer = (.2 + rand() * .9) / rate * 2;
-      const p = sample();
-      if (p) this.moan(p[0], p[1], p[2], p[3] ? 1.25 : .9);
-    }
     // Out here, not much. Now and then, something a long way off.
     this.ambientTimer -= dt;
     if (this.ambientTimer <= 0) {

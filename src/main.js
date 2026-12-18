@@ -41,14 +41,61 @@ const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeou
 const DAY_SECONDS = 1500;
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
-const CAMPS_V = 4;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes, St. Brigid's; 4: a deeper bar)
-const MAP_V = 4;           // where the settlements stand (2: B.S.R.C., St. Brigid's, Fort Vigil, Providence and the Docks moved; 3: and again, with Triage and Dayton Exchange; 4: Concord)
+const CAMPS_V = 6;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
+                           // 6: windows in even bays, doors in a bay, a clear way round Carver Yard's church)
+const MAP_V = 6;           // where the settlements stand (2: B.S.R.C., Fort Vigil, Providence and the Docks moved; 3: and again, with Triage; 4: Concord;
+                           // 5: two fewer, where only the ground they stood on changed: layout.gone; 6: no building has a part too thin for a
+                           // room, and the footprints that changed for it are layout.trimmed)
 // The ground that changed when they moved: Albion, Severn Bay and Dayton, whose streets go round the walls inside them, the fields Providence
 // moved across, and Triage's old and new ground by Gibson. (Out west is WEST_AREA's.)
 const MAP_AREAS = [{ town: 'albion' }, { town: 'severn' }, { town: 'dayton' }, { town: 'weston' }, { x0: 1990, z0: 1950, x1: 2330, z1: 2320 }, { x0: 2380, z0: 3570, x1: 3400, z1: 3870 }, { x0: 2700, z0: 420, x1: 3060, z1: 1080 }];
 const WEST_AREA = { x0: 0, z0: 1350, x1: 2250, z1: 2850 };
 const INTRO_TIME = 7.5;    // seconds of words on black before the wake-up
 const INTRO_FADE = 1.3;    // the last of that is them fading out, and a beat of nothing
+// Map 5 has two settlements fewer than map 4 (the old 5 and 8 are gone), and everyone after the first moves up. A save keeps settlements
+// by number all through it, so an older one is renumbered before anything reads it, and whatever belonged to a settlement that is gone goes.
+const CAMP_RENUMBER_5 = [0, 1, 2, 3, 4, -1, 5, 6, -1];
+function renumberCamps(s, to) {
+  const id = (k) => (k == null || +k < 0 ? k : (to[+k] ?? -1));
+  // An object keyed by settlement number: -1 (the road) stays as it is, anything at a settlement that is gone goes.
+  const byKey = (o) => {
+    if (!o || typeof o !== 'object') return o;
+    const out = {};
+    for (const [k, v] of Object.entries(o)) {
+      if (!/^-?\d+$/.test(k) || +k < 0) { out[k] = v; continue; }   // not a settlement's number, or the road
+      const n = id(k);
+      if (n >= 0) out[n] = v;
+    }
+    return out;
+  };
+  const person = (p) => {
+    if (!p) return;
+    for (const k of ['campRep', 'discovered', 'bail', 'bailExtra', 'bailLock', 'campKills', 'wanted', 'grief']) if (p[k]) p[k] = byKey(p[k]);
+    if (p.dlg && p.dlg.deeds) p.dlg.deeds = byKey(p.dlg.deeds);
+    if (typeof p.home === 'number') p.home = p.home >= 0 ? id(p.home) : p.home;
+  };
+  person(s.player);
+  for (const g of Object.values(s.coopGuests || {})) person(g);
+  // Followers from a settlement that is gone stay with you; they just have nowhere to go back to.
+  for (const f of s.followers || []) for (const k of ['camp', 'home', 'orderCamp', 'gateCamp']) if (typeof f[k] === 'number' && f[k] >= 0) f[k] = id(f[k]);
+  if (s.jobs && s.jobs.active) {
+    s.jobs.active = s.jobs.active.filter((j) => !(typeof j.campId === 'number' && j.campId >= 0 && id(j.campId) < 0) && !(typeof j.to === 'number' && j.to >= 0 && id(j.to) < 0) && !(typeof j.from === 'number' && j.from >= 0 && id(j.from) < 0));
+    for (const j of s.jobs.active) for (const k of ['campId', 'to', 'from']) if (typeof j[k] === 'number' && j[k] >= 0) j[k] = id(j[k]);
+  }
+  const C = s.camps;
+  if (C) {
+    if (Array.isArray(C.state)) C.state = C.state.filter((_, k) => id(k) >= 0);
+    if (typeof C.lastCamp === 'number' && C.lastCamp >= 0) C.lastCamp = id(C.lastCamp);
+    C.refugees = (C.refugees || []).filter((r) => id(r.at) >= 0).map((r) => ({ ...r, at: id(r.at) }));
+    C.news = (C.news || []).filter((n) => !(typeof n.campId === 'number' && n.campId >= 0 && id(n.campId) < 0)).map((n) => (typeof n.campId === 'number' && n.campId >= 0 ? { ...n, campId: id(n.campId) } : n));
+    C.fallNews = (C.fallNews || []).filter((e) => id(e.from) >= 0).map((e) => ({ ...e, from: id(e.from), to: e.to >= 0 ? id(e.to) : e.to, due: byKey(e.due), via: byKey(e.via), told: (e.told || []).map(id).filter((k) => k >= 0) }));
+  }
+  const D = s.director;
+  if (D) {
+    if (Array.isArray(D.plans)) D.plans = D.plans.filter((_, k) => id(k) >= 0);
+    D.displaced = (D.displaced || []).filter((e) => id(e.from) >= 0 && id(e.to) >= 0).map((e) => ({ ...e, from: id(e.from), to: id(e.to) }));
+  }
+}
 // What a broken voxel gives back when you tear it down by hand.
 const SALVAGE = new Map();
 for (const id of [M.PLANK, M.BARRICADE, M.BARRICADE2, M.WOOD, M.WOOD_D, M.TANK, M.DOOR, M.WOOD_FLOOR, M.BLOCK_WOOD, M.TRUNK, M.CRATE_OPEN]) SALVAGE.set(id, 'block_wood');
@@ -141,6 +188,41 @@ function mapNoise(a, b) {
   return p + (q - p) * ua + (r - p) * ub + (p - q - r + t) * ua * ub;
 }
 
+const MAP_ROAD = [76, 76, 73];
+const MAP_YELLOW_LINE = [163, 141, 88];
+const MAP_WHITE_LINE = [157, 154, 142];
+
+// Paint tree crowns into the cached map at the world's tree positions. Light
+// comes from the north-west, as it does on the roofs and hills beneath them.
+function mapCrown(img, x, y, seed, forest, light) {
+  const { width, height, data } = img;
+  if (x < 2 || y < 2 || x + 4 >= width || y + 4 >= height) return;
+  const hue = (seed % 47) / 47, size = (seed % 7 < 3 ? 2 : 1);
+  const r = 41 + 37 * hue - 18 * forest, g = 78 + 29 * hue - 23 * forest, b = 40 - 10 * hue - 6 * forest;
+  for (let j = -size; j <= size; j++) for (let i = -size; i <= size; i++) {
+    const d = i * i + j * j;
+    if (d > size * size + 1) continue;
+    const k = 4 * (x + i + (y + j) * width), shadow = k + 4 * (1 + 2 * width);
+    data[shadow] *= .5; data[shadow + 1] *= .57; data[shadow + 2] *= .69;
+    const sun = light * (.99 - (i + j) * .21 / size + (mapHash(x + i, y + j) - .5) * .44);
+    data[k] = r * sun; data[k + 1] = g * sun; data[k + 2] = b * sun;
+  }
+}
+
+function mapSea(wx, wz, depth) {
+  const shelf = Math.max(0, Math.min(1, (depth + 10) / 6));
+  const ripple = (mapNoise(wx * .073, wz * .32) - .5) * 9 + (mapHash(wx, wz) - .5) * 6;
+  return [10 + shelf * 18 + ripple, 39 + shelf * 55 + ripple, 61 + shelf * 37 + ripple];
+}
+
+const MAP_FIELDS = [[118, 91, 58], [104, 115, 50], [152, 139, 70], [105, 120, 66], [154, 108, 66], [72, 107, 48], [178, 151, 90]];
+function mapField(wx, wz, crop) {
+  const tone = MAP_FIELDS[crop] || MAP_FIELDS[0];
+  const row = (crop % 2 ? wx : wz) % 6 < 2 ? .87 : 1.04;
+  const k = row * (.89 + .22 * mapNoise(wx * .04, wz * .04));
+  return [tone[0] * k, tone[1] * k, tone[2] * k];
+}
+
 // Menus that leave the game running behind them.
 const LIVE_MODALS = new Set(['dialog', 'trade', 'map', 'inventory', 'crewpanel']);
 
@@ -174,7 +256,7 @@ class Game {
 
   defaultSettings() {
     return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
-      bob: 1, music: 1, vibrance: 1, grade: 0, gradeAmt: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 8 };
+      bob: 1, vmFov: 78, music: 1, vibrance: 1, grade: 0, gradeAmt: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 9 };
   }
 
   loadSettings() {
@@ -204,6 +286,8 @@ class Game {
         if ((mine.defaultsV ?? 0) < 7) { if (s.quality === 'high' && s.view === 320) { s.quality = 'ultra'; s.view = 416; } s.defaultsV = 7; }
         // Cinematic is a little darker now (85%): anyone on Cinematic who never touched the brightness moves with it, once.
         if ((mine.defaultsV ?? 0) < 8) { if ((mine.brightness ?? 1) === 1 && s.fov === LOOKS.cinematic.fov && s.uiScale === LOOKS.cinematic.uiScale) s.brightness = .85; s.defaultsV = 8; }
+        // A rougher picture by default: more grain, once, for anyone still on the old amount.
+        if ((mine.defaultsV ?? 0) < 9) { if ((mine.grain ?? .4) === .4) s.grain = LOOKS.cinematic.grain; s.defaultsV = 9; }
         return s;
       }
       // Older settings carry over, except motion blur, which now starts off for everyone.
@@ -344,7 +428,9 @@ class Game {
     // High ground goes a duller olive, not pale.
     const hk = Math.min(.38, Math.max(0, t) / 180);
     rgb = [rgb[0] + (84 - rgb[0]) * hk, rgb[1] + (84 - rgb[1]) * hk, rgb[2] + (54 - rgb[2]) * hk];
-    const fv = Math.max(0, Math.min(1, f + (mapNoise(wx * .02 + 9, wz * .02) - .5) * .18)), fk = Math.pow(fv, 2.2) * .55;
+    const patch = mapNoise(wx * .008, wz * .008) - .5;
+    rgb = [rgb[0] * 1.16 + patch * 54, rgb[1] * 1.24 + patch * 22, rgb[2] * 1.03 - patch * 10];
+    const fv = Math.max(0, Math.min(1, f + (mapNoise(wx * .02 + 9, wz * .02) - .5) * .18)), fk = Math.pow(fv, 1.5) * .76;
     return [rgb[0] + (18 - rgb[0]) * fk, rgb[1] + (34 - rgb[1]) * fk, rgb[2] + (17 - rgb[2]) * fk];
   }
 
@@ -374,10 +460,9 @@ class Game {
       const fx = wx / 16, fz = wz / 16, ix = Math.min(FGW - 2, fx | 0), iz = Math.min(FGD - 2, fz | 0), ux = fx - ix, uz = fz - iz, k = ix + iz * FGW;
       return (FG[k] * (1 - ux) + FG[k + 1] * ux) * (1 - uz) + (FG[k + FGW] * (1 - ux) + FG[k + FGW + 1] * ux) * uz;
     };
-    const FOREST = [24, 42, 22];
     const col = (id) => [PALETTE[id * 4], PALETTE[id * 4 + 1], PALETTE[id * 4 + 2]];
     const hash = mapHash;
-    const WATER = { deep: [20, 42, 54], shallow: [38, 66, 74] };
+    const roofs = [[158, 146, 125], [113, 121, 121], [150, 112, 85], [119, 108, 99], [182, 175, 150], [104, 113, 122]];
     for (let z = 0; z < h; z++) for (let px = 0; px < w; px++) {
       if (px === 0 && (z & 15) === 15) yield;
       const wx = px << 1, wz = z << 1, i = wz * WX + wx;
@@ -385,24 +470,26 @@ class Game {
       let rgb;
       if (top && L.lot[i]) {
         const b = L.buildings[L.lot[i] - 1], st = STYLES[b.style];
-        rgb = col(L.edge[i] <= 1 ? st.trim : st.roof);
+        const edge = L.edge[i], tint = roofs[L.lot[i] % roofs.length];
+        rgb = col(edge <= 1 ? st.trim : st.roof);
+        const rim = edge <= 1 ? (L.lot[i - WX] !== L.lot[i] || L.lot[i - 1] !== L.lot[i] ? 42 : -15) : 0;
+        rgb = [rgb[0] * .42 + tint[0] * .66 + rim, rgb[1] * .42 + tint[1] * .66 + rim, rgb[2] * .42 + tint[2] * .66 + rim];
         // Skylights, vents and rooftop clutter.
         if (L.edge[i] > 2 && hash(wx >> 3, wz >> 3) < .1 && (wx & 7) < 4 && (wz & 7) < 4) rgb = col(M.ALUM);
-        const k = .86 + Math.min(.34, (top - STREET_Y) / 340);
+        const k = .88 + hash(b.x0, b.z0) * .27 + Math.min(.16, (top - STREET_Y) / 420);
         rgb = [rgb[0] * k, rgb[1] * k, rgb[2] * k];
       } else if (g === G.WATER || (L.terr[i] < -2 && g === G.PARK)) {
-        const shore = hash(wx * .013 + 3, wz * .013) * .15 + (L.terr[i] > -6 ? .75 : 0);
-        rgb = [WATER.deep[0] + (WATER.shallow[0] - WATER.deep[0]) * shore, WATER.deep[1] + (WATER.shallow[1] - WATER.deep[1]) * shore, WATER.deep[2] + (WATER.shallow[2] - WATER.deep[2]) * shore];
-      } else if (g === G.ROAD) rgb = col((L.mark[i] & 15) === 1 ? M.LINE_Y : L.mark[i] & 15 ? M.LINE_W : M.ASPHALT);
-      else if (g === G.WALK) rgb = col(M.WALK);
+        rgb = mapSea(wx, wz, L.terr[i]);
+      } else if (g === G.ROAD) rgb = (L.mark[i] & 15) === 1 ? MAP_YELLOW_LINE : L.mark[i] & 15 ? MAP_WHITE_LINE : MAP_ROAD;
+      else if (g === G.WALK) rgb = [160, 151, 132];
       else if (g === G.PLAZA) rgb = col(L.mark[i] === 4 ? M.ASPHALT2 : M.WALK2);
       else if (g === G.SAND) {
-        const s0 = col(M.SAND), gr = this.groundColour(wx, wz, Math.max(0, L.terr[i]), 0, col, hash), at2 = (dx, dz) => L.ground[Math.max(0, Math.min(WZ - 1, wz + dz)) * WX + Math.max(0, Math.min(WX - 1, wx + dx))] === G.PARK ? 1 : 0;
+        const s0 = [223, 195, 139], gr = this.groundColour(wx, wz, Math.max(0, L.terr[i]), 0, col, hash), at2 = (dx, dz) => L.ground[Math.max(0, Math.min(WZ - 1, wz + dz)) * WX + Math.max(0, Math.min(WX - 1, wx + dx))] === G.PARK ? 1 : 0;
         const k = Math.min(.75, (at2(-8, 0) + at2(-14, 0) + at2(0, -10) + at2(0, 10)) * .19 + (hash(wx >> 1, wz >> 1) - .5) * .15);
         rgb = [s0[0] + (gr[0] - s0[0]) * Math.max(0, k), s0[1] + (gr[1] - s0[1]) * Math.max(0, k), s0[2] + (gr[2] - s0[2]) * Math.max(0, k)];
       }
-      else if (g === G.DIRT) rgb = col(M.PATH);
-      else if (g === G.FIELD) { const m = L.mark[i], dot = hash(wx >> 1, wz >> 1); rgb = col(m === 1 ? (wx % 6 < 4 ? M.LEAF2 : M.SOIL) : m === 2 ? (dot < .6 ? M.CORN : M.LEAF3) : m === 3 ? (dot < .35 ? M.COTTON : M.LEAF3) : m === 4 ? (dot < .5 ? M.PEANUT : M.SOIL) : m === 5 ? (wx % 8 < 2 ? M.LEAF2 : M.SOIL) : m === 6 ? M.GRASS_DRY : M.SOIL); rgb = [rgb[0] * .88, rgb[1] * .88, rgb[2] * .88]; }
+      else if (g === G.DIRT) rgb = [164, 135, 93];
+      else if (g === G.FIELD) rgb = mapField(wx, wz, L.mark[i]);
       else if (g === G.ALLEY) rgb = col(M.ALLEYWAY);
       else if (g === G.PROM) rgb = col((wx + wz) % 4 === 0 ? M.WOOD_D : M.WOOD);
       else if (g === G.CAMP) rgb = col(M.GRAVEL);
@@ -410,7 +497,7 @@ class Game {
       else if (g === G.PARK) {
         rgb = this.groundColour(wx, wz, L.terr[i], L.townAt(wx, wz) ? 0 : FA(wx, wz), col, hash);
       } else rgb = col(M.WALK);
-      // Relief: lit from the north-west, a little lighter the higher it is, and a contour every twelve blocks of height.
+      // Relief and broken sunlight on the high slopes.
       let shade = 1;
       if (!top && g !== G.WATER) {
         // Hill shading, lit from the north-west: the slope taken close in for the detail and further out for the shape of the land, so a
@@ -424,51 +511,49 @@ class Game {
         if (g === G.PARK || g === G.ROCK) shade *= .93 + Math.min(.14, Math.max(0, t) / 420);
         const lift = g === G.PARK ? 0 : Math.max(0, Math.min(60, t)) * .2;
         rgb = [rgb[0] + lift, rgb[1] + lift * .9, rgb[2] + lift * .7];
-        if (t > 3 && (g === G.PARK || g === G.ROCK || g === G.FIELD) && (Math.floor(t / 16) !== Math.floor(T(wx + 2, wz) / 16) || Math.floor(t / 16) !== Math.floor(T(wx, wz + 2) / 16))) shade *= .87;
+        if (t > 8 && (g === G.PARK || g === G.ROCK)) {
+          const high = Math.min(1, (t - 8) / 50);
+          const rock = mapNoise(wx * .012 + t * .034, wz * .019 + t * .016);
+          const grit = mapNoise(wx * .085, wz * .072);
+          shade *= 1 + high * ((rock - .46) * .58 + (grit - .5) * .5);
+          const stone = high * Math.max(0, rock + grit * .36 - .66);
+          rgb = [rgb[0] + stone * 65, rgb[1] + stone * 50, rgb[2] + stone * 60];
+        }
       }
-      const own = top || STREET_Y;
       for (let s = 1; s <= 8; s++) {
         const nz = wz - s * 4, nx = wx - s * 3;
         if (nz < 0 || nx < 0) break;
-        if ((L.height[nz * WX + nx] || STREET_Y + L.terr[nz * WX + nx]) - (top || STREET_Y + L.terr[i]) > s * 5) { shade = .58; break; }
+        if ((L.height[nz * WX + nx] || STREET_Y + L.terr[nz * WX + nx]) - (top || STREET_Y + L.terr[i]) > s * 5) { shade = g === G.ROAD ? .82 : .58; break; }
       }
-      const grain = .94 + hash(wx, wz) * .12;
+      const grain = g === G.WATER ? 1 : .89 + hash(wx, wz) * .22;
       const o = (px + z * w) * 4;
       img.data[o] = Math.min(255, rgb[0] * shade * grain);
       img.data[o + 1] = Math.min(255, rgb[1] * shade * grain);
       img.data[o + 2] = Math.min(255, rgb[2] * shade * grain);
       img.data[o + 3] = 255;
     }
-    x.putImageData(img, 0, 0);
-    // Things on the ground: trees and parked cars, at their real positions.
-    const hex = (id) => { const [r, g, b] = col(id); return `rgb(${r | 0},${g | 0},${b | 0})`; };
-    const carCols = [M.CAR_S, M.TAXI, M.BUS, M.CAR_W, M.CAR_K, M.CAR_W, M.BURNT];
-    const dim = (id, k) => { const [r, g, b] = col(id); return `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; };
-    const leafLv = [M.LEAF, M.LEAF2, M.LEAF].map((id, k) => [0, 1, 2, 3, 4].map((lv) => dim(id, (k === 2 ? .76 : .88) * (1 - lv * .06))));
-    const leafAt = (k, f) => leafLv[k][Math.max(0, Math.min(4, Math.round(f * 5)))];
-    const P_ = L.props;
-    for (let k = 0; k < P_.length; k += PROP_STRIDE) {
-      const t = P_[k], a = P_[k + 3], b = P_[k + 4], px = P_[k + 1] >> 1, pz = P_[k + 2] >> 1;
-      if (t === PROP.CAR) {
-        const len = b === 2 ? 10 : b === 3 ? 6 : 4, wid = 2;
-        x.fillStyle = hex(carCols[b] || M.CAR_S);
-        if (a === 0) x.fillRect(px, pz, wid, len); else x.fillRect(px, pz, len, wid);
-      } else if (t === PROP.TREE || t === PROP.PARKTREE) {
-        const r = t === PROP.PARKTREE ? 3 : 2;
-        x.fillStyle = 'rgba(6,12,6,.3)';
-        x.fillRect(px - (r >> 1) + 1, pz - (r >> 1) + 1, r, r);
-        x.fillStyle = leafAt(a % 3, FA(P_[k + 1], P_[k + 2]));
-        x.fillRect(px - (r >> 1), pz - (r >> 1), r, r);
-      }
+    // Crown colour follows the same hills as the ground. Do this before
+    // uploading the pixels so a dense forest needs no canvas calls per tree.
+    const props = L.props;
+    for (let k = 0; k < props.length; k += PROP_STRIDE) {
+      if (k % (8192 * PROP_STRIDE) === 0) yield;
+      const type = props[k];
+      if (type !== PROP.TREE && type !== PROP.PARKTREE) continue;
+      const wx = props[k + 1], wz = props[k + 2], px = wx >> 1, pz = wz >> 1;
+      const value = img.data[(px + pz * w) * 4 + 1];
+      const stand = mapNoise(wx * .016, wz * .014);
+      const light = Math.max(.78, Math.min(1.55, .65 + value * .004 + (stand - .5) * .48));
+      mapCrown(img, px, pz, props[k + 3], FA(wx, wz), light);
     }
-    for (let tz = -6; tz < WZ + 6; tz += 6) for (let tx = -6; tx < WX + 6; tx += 6) {
-      if (tx >= 6 && tx < WX - 6 && tz >= 6 && tz < WZ - 6) { tx = Math.ceil((WX - 6) / 6) * 6 - 6; continue; }
-      const j = r2(tx, tz), ax = tx + Math.floor(j * 40) % 4, az = tz + Math.floor(j * 70) % 4;
-      if (ax < 0 || az < 0 || ax >= WX || az >= WZ || L.ground[az * WX + ax] !== G.PARK || j >= L.forestAt(tx, tz) * .8) continue;
-      x.fillStyle = 'rgba(6,12,6,.3)';
-      x.fillRect((ax >> 1), (az >> 1), 3, 3);
-      x.fillStyle = leafAt(Math.floor(j * 9999) % 3, FA(ax, az));
-      x.fillRect((ax >> 1) - 1, (az >> 1) - 1, 3, 3);
+    x.putImageData(img, 0, 0);
+    const hex = (id) => { const [r, g, b] = col(id); return 'rgb(' + [r, g, b].join(',') + ')'; };
+    const dim = (id, k) => 'rgb(' + col(id).map(v => v * k | 0).join(',') + ')';
+    const carCols = [M.CAR_S, M.TAXI, M.BUS, M.CAR_W, M.CAR_K, M.CAR_W, M.BURNT];
+    for (let k = 0; k < props.length; k += PROP_STRIDE) {
+      if (props[k] !== PROP.CAR) continue;
+      const b = props[k + 4], len = b === 2 ? 10 : b === 3 ? 6 : 4, across = props[k + 3] !== 0;
+      x.fillStyle = hex(carCols[b] || M.CAR_S);
+      x.fillRect(props[k + 1] >> 1, props[k + 2] >> 1, across ? len : 2, across ? 2 : len);
     }
     // Camps, part by part.
     const partCol = { bonfire: M.FIRE, bench: M.WOOD_D, stall: M.AWN_G, crops: M.LEAF2, court: M.COURT, firepit: M.LOG, table: M.WOOD, garden: M.LEAF, flag: M.IRON, tower: M.IRON, bigtent: M.TENT_W, tent: M.TENT_G };
@@ -582,7 +667,6 @@ class Game {
       }
       return 0;
     };
-    const WATER = { deep: [20, 42, 54], shallow: [38, 66, 74] };
     for (let pz = 0; pz < h; pz++) for (let px = 0; px < w; px++) {
       if (px === 0 && (pz & 15) === 15) yield;
       const wx = X0 + px * 2, wz = Z0 + pz * 2;
@@ -591,24 +675,20 @@ class Game {
       const o = (px + pz * w) * 4;
       let rgb, land = true;
       if (this.seaAt(wx, wz)) {
-        const shore = hash(wx * .013 + 3, wz * .013) * .15;
-        rgb = [WATER.deep[0] + (WATER.shallow[0] - WATER.deep[0]) * shore, WATER.deep[1] + (WATER.shallow[1] - WATER.deep[1]) * shore, WATER.deep[2] + (WATER.shallow[2] - WATER.deep[2]) * shore];
+        rgb = mapSea(wx, wz, -10);
         land = false;
       } else {
         const crop = wz > WZ ? L.cropAt(wx, wz) : 0, t = at(E, wx, wz), road = roadAt(wx, wz);
         const steep = Math.abs(at(E, wx + 2, wz) - at(E, wx - 2, wz)) + Math.abs(at(E, wx, wz + 2) - at(E, wx, wz - 2));
         let park = false;
         const sandK = wx > 1800 ? (this.seaAt(wx + 14 + mapNoise(wz * .02, 3) * 12, wz) || this.seaAt(wx - 22, wz) ? 1 : this.seaAt(wx + 34, wz) ? .45 : 0) : 0;
-        if (sandK) { const s0 = col(M.SAND), gr = this.groundColour(wx, wz, t, 0, col, hash), k = 1 - sandK; rgb = [s0[0] + (gr[0] - s0[0]) * k, s0[1] + (gr[1] - s0[1]) * k, s0[2] + (gr[2] - s0[2]) * k]; }
-        else if (road === 1) rgb = col(M.ASPHALT);
-        else if (road === 2) rgb = col(M.LINE_Y);
+        if (sandK) { const s0 = [223, 195, 139], gr = this.groundColour(wx, wz, t, 0, col, hash), k = 1 - sandK; rgb = [s0[0] + (gr[0] - s0[0]) * k, s0[1] + (gr[1] - s0[1]) * k, s0[2] + (gr[2] - s0[2]) * k]; }
+        else if (road === 1) rgb = MAP_ROAD;
+        else if (road === 2) rgb = MAP_YELLOW_LINE;
         else if (road === 3) rgb = col(M.PATH);
         else if (crop === -1) rgb = col(M.PATH);
-        else if (crop > 0) {
-          const dot = hash(wx >> 1, wz >> 1);
-          rgb = col(crop === 1 ? (wx % 6 < 4 ? M.LEAF2 : M.SOIL) : crop === 2 ? (dot < .6 ? M.CORN : M.LEAF3) : crop === 3 ? (dot < .35 ? M.COTTON : M.LEAF3) : crop === 4 ? (dot < .5 ? M.PEANUT : M.SOIL) : crop === 5 ? (wx % 8 < 2 ? M.LEAF2 : M.SOIL) : crop === 6 ? M.GRASS_DRY : M.SOIL);
-          rgb = [rgb[0] * .88, rgb[1] * .88, rgb[2] * .88];
-        } else if ((t >= 12 && steep > 7) || t > 128 + mapNoise(wx * .02, wz * .02) * 30) { const r0 = col(M.SCHIST), gr = this.groundColour(wx, wz, t, 0, col, hash); rgb = [r0[0] * .62 + gr[0] * .3, r0[1] * .62 + gr[1] * .3, r0[2] * .62 + gr[2] * .3]; }
+        else if (crop > 0) rgb = mapField(wx, wz, crop);
+        else if ((t >= 12 && steep > 7) || t > 128 + mapNoise(wx * .02, wz * .02) * 30) { const r0 = col(M.SCHIST), gr = this.groundColour(wx, wz, t, 0, col, hash); rgb = [r0[0] * .62 + gr[0] * .3, r0[1] * .62 + gr[1] * .3, r0[2] * .62 + gr[2] * .3]; }
         else { rgb = this.groundColour(wx, wz, t, at(F, wx, wz), col, hash); park = true; }
         let shade = 1 + Math.max(-.6, Math.min(.5, ((at(E, wx + 4, wz) - at(E, wx - 4, wz)) + (at(E, wx, wz + 4) - at(E, wx, wz - 4))) * .07));
         const lift = park ? 0 : Math.max(0, Math.min(60, t)) * .2;
@@ -622,27 +702,17 @@ class Game {
       const outer = Math.min(1, Math.min(wx - X0, wz - Z0, Z1 - wz) / 160);
       img.data[o + 3] = Math.round((edgeIn < 0 ? 255 : 255 * (1 - edgeIn / 28) ** 1.5) * outer);
     }
-    x.putImageData(img, 0, 0);
     const P = (wx, wz) => [(wx - X0) / 2, (wz - Z0) / 2];
-    // The river north, out of the top of the world.
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    x.strokeStyle = 'rgb(29,54,64)'; x.lineWidth = 17;
-    const rx = L.gx(1633);
-    x.beginPath(); x.moveTo(...P(rx, 4)); x.bezierCurveTo(...P(rx + 7, -200), ...P(rx - 33, -420), ...P(rx - 8, -780)); x.stroke();
-    // Trees exactly as the world sets them out: one to each six blocks where the wood wants one, and the second stand in Trinity.
-    const dim = (id, k) => { const [r, g, b] = col(id); return `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`; };
-    const leafLv = [M.LEAF, M.LEAF2, M.LEAF].map((id, k) => [0, 1, 2, 3, 4].map((lv) => dim(id, (k === 2 ? .76 : .88) * (1 - lv * .06))));
+    // Tree cover continues beyond the playable boundary.
     const tree = (tx, tz, a, f) => {
       if (inWorld(tx, tz) || this.seaAt(tx + 4, tz) || this.seaAt(tx - 4, tz)) return;
       if (wz0(tz) && L.cropAt(tx, tz)) return;
       const [qx, qz] = P(tx, tz);
-      x.fillStyle = 'rgba(6,12,6,.3)';
-      x.fillRect(Math.round(qx), Math.round(qz), 3, 3);
-      x.fillStyle = leafLv[a % 3][Math.max(0, Math.min(4, Math.round(f * 5)))];
-      x.fillRect(Math.round(qx) - 1, Math.round(qz) - 1, 3, 3);
+      mapCrown(img, Math.round(qx), Math.round(qz), a, f, .96 + (mapNoise(tx * .016, tz * .014) - .5) * .74);
     };
     const wz0 = (tz) => tz > WZ;
     for (let wz = Math.floor(Z0 / 6) * 6; wz < Z1; wz += 6) for (let wx = Math.floor(X0 / 6) * 6; wx < X1; wx += 6) {
+      if (wx === Math.floor(X0 / 6) * 6 && wz % 96 === 0) yield;
       if (inWorld(wx, wz) && inWorld(wx + 4, wz + 4)) continue;
       const t = at(E, wx, wz), steep = Math.abs(at(E, wx + 2, wz) - at(E, wx - 2, wz)) + Math.abs(at(E, wx, wz + 2) - at(E, wx, wz - 2));
       if ((t >= 12 && steep > 7) || (!inWorld(wx, wz) && roadAt(wx, wz))) continue;
@@ -651,6 +721,11 @@ class Game {
       const tk = L.trinityAt(wx, wz);
       if (tk > .2 && r2(wx + 3, wz + 3) < tk * .85) tree(wx + 3, wz + 3, Math.floor(r2(wz + 3, wx) * 9999), f);
     }
+    x.putImageData(img, 0, 0);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    x.strokeStyle = 'rgb(16,52,70)'; x.lineWidth = 17;
+    const rx = L.gx(1633);
+    x.beginPath(); x.moveTo(...P(rx, 4)); x.bezierCurveTo(...P(rx + 7, -200), ...P(rx - 33, -420), ...P(rx - 8, -780)); x.stroke();
     return c;
   }
 
@@ -673,12 +748,12 @@ class Game {
       const fx = px / 2, fz = pz / 2, ix = Math.min(G4 - 2, fx | 0), iz = Math.min(G4 - 2, fz | 0), ux = fx - ix, uz = fz - iz, k = ix + iz * G4;
       return (A[k] * (1 - ux) + A[k + 1] * ux) * (1 - uz) + (A[k + G4] * (1 - ux) + A[k + G4 + 1] * ux) * uz;
     };
-    const grass = [col(M.GRASS_DRY), col(M.GRASS), col(M.GRASS2)], leaf = [col(M.LEAF), col(M.LEAF2), col(M.LEAF3)], sea = [20, 42, 54];
+    const leaf = [col(M.LEAF), col(M.LEAF2), col(M.LEAF3)];
     for (let pz = 0; pz < n; pz++) for (let px = 0; px < n; px++) {
       if (px === 0 && (pz & 31) === 31) yield;
       const wx = -S + px * P, wz = -S + pz * P, o = (px + pz * n) * 4;
       let rgb;
-      if (this.seaAt(wx, wz)) { const sh = hash(wx * .013 + 3, wz * .013) * .15; rgb = [20 + 18 * sh, 42 + 24 * sh, 54 + 20 * sh]; }
+      if (this.seaAt(wx, wz)) rgb = mapSea(wx, wz, -10);
       else {
         const t = at(E, px, pz), f = at(F, px, pz);
         rgb = this.groundColour(wx, wz, t, f, col, hash);
@@ -692,7 +767,7 @@ class Game {
       img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
     }
     x.putImageData(img, 0, 0);
-    x.strokeStyle = `rgb(${col(M.ASPHALT).map((v) => v | 0).join(',')})`;
+    x.strokeStyle = `rgb(${MAP_ROAD.join(',')})`;
     x.lineWidth = 2;
     for (const [z0, z1] of [[2470, 2560], [3646, 3700]]) { x.beginPath(); x.moveTo((S - 1420) / P, (z0 + S) / P); x.bezierCurveTo((S - 2200) / P, (z0 + 30 + S) / P, (S - 3200) / P, (z1 + S) / P, 0, (z1 + 60 + S) / P); x.stroke(); }
     return c;
@@ -757,7 +832,7 @@ class Game {
     W.onVoxelChange = () => { H.nearDirty = true; };
     W.onCollapse = (list) => this.onCollapse(list);
     W.onRemoved = (x, y, z, id) => this.structureLost(x, y, z, id);
-    this.particles.onImpact = (x, y, z, r, g, b, speed) => this.onDebrisImpact(x, y, z, r, g, b, speed);
+    this.particles.onImpact = (x, y, z, r, g, b, speed, tag) => this.onDebrisImpact(x, y, z, r, g, b, speed, tag);
   }
 
   setupInput() {
@@ -1043,6 +1118,7 @@ class Game {
 
   // A modal opens over the game: the view racks out of focus, and unless it is one of LIVE_MODALS the sim stops.
   openModal(fn) {
+    this.audio.simple('uiOpen');
     this.modalOpenWhilePlaying = true;
     document.exitPointerLock();
     fn();
@@ -1056,6 +1132,9 @@ class Game {
   }
 
   resume() {
+    if (this.ui.modal) this.audio.simple('uiClose');
+    // Back from a menu: the HUD shows itself for a moment, so you can see where you stand.
+    if (this.ui.wakeHud) for (const k of ['vitals', 'weapon-box', 'status', 'tracker']) this.ui.wakeHud(k, k === 'tracker' ? 6 : 3);
     // Nothing to go back to while you are dead: once the death screen is up, it stays up.
     if (this.state === 'play' && !this.player.alive) { if (this.deathShown) this.ui.open('death', false); return; }
     this.ui.closeAll();
@@ -1136,18 +1215,19 @@ class Game {
       return;
     }
     if (FLAGS[id] & F_CRACK) {
-      const stack = [x, y, z], seen = new Set();
-      let n = 0;
-      while (stack.length && n < 400) {
+      // The whole pane lets go at once: it bursts where the shot went in, and the rest of it comes down (dropPane).
+      const stack = [x, y, z], seen = new Set(), pane = [];
+      while (stack.length && pane.length < 1600) {
         const c = stack.pop(), b = stack.pop(), a = stack.pop();
         const k = a + c * WX + b * WX * WZ;
         if (seen.has(k)) continue;
         seen.add(k);
         const g = W.get(a, b, c);
         if (!isGlass(g)) continue;
-        if (W.set(a, b, c, 0)) { n++; if (n < 90) fx.glass(a, b, c, n < 30 ? 3 : 1, 3); }
+        if (W.set(a, b, c, 0)) { if (a === x && b === y && c === z) fx.glass(a, b, c, 7, 3); else pane.push(a, b, c, g); }
         stack.push(a + 1, b, c, a - 1, b, c, a, b + 1, c, a, b - 1, c, a, b, c + 1, a, b, c - 1);
       }
+      this.dropPane(pane);
     } else {
       if (W.set(x, y, z, 0)) fx.glass(x, y, z, 9, 3.2);
       if (cracks.size > 400) cracks.clear();
@@ -1470,17 +1550,12 @@ class Game {
     let sx = 0, sy = 0, sz = 0, y0 = 1e9;
     for (let k = 1; k < list.length; k += 4) if (list[k] < y0) y0 = list[k];
     // Nothing comes straight down. The whole of it goes over a little one way, a few degrees off the plumb, so the higher a piece
-    // started the further over it lands (a tall one visibly leans as it goes); and every piece wanders a little on its own as well.
+    // started the further over it lands (a tall one visibly leans as it goes). It comes down as it stood, then in slabs, then block by
+    // block (dropPieces).
     const la = rand() * 6.283, tilt = .1 + rand() * .12;
     this.collapseLean = { x: Math.cos(la), z: Math.sin(la), t: tilt, y0 };
-    const step = Math.max(1, Math.floor(count / 5500));
-    for (let k = 0; k < list.length; k += 4) {
-      sx += list[k]; sy += list[k + 1]; sz += list[k + 2];
-      if ((k / 4) % step === 0) {
-        const v = tilt * 3 * Math.sqrt(Math.max(0, list[k + 1] - y0));
-        this.particles.falling(list[k], list[k + 1], list[k + 2], list[k + 3], rand() * .4, Math.cos(la) * v + (rand() - .5) * 1.3, Math.sin(la) * v + (rand() - .5) * 1.3);
-      }
-    }
+    for (let k = 0; k < list.length; k += 4) { sx += list[k]; sy += list[k + 1]; sz += list[k + 2]; }
+    this.dropPieces(list, Math.cos(la), Math.sin(la), y0, (h) => tilt * 3 * Math.sqrt(h));
     sx /= count; sy /= count; sz /= count;
     this.player.voxelsBroken += count;
     // What it was made of decides what it leaves: a tree is leaves and wood, and comes down as a log in its own litter, with no dust to
@@ -1502,6 +1577,159 @@ class Game {
     if (built > 30) this.collapseDust(list, built);
   }
 
+  // Something coming down, block by block. Each block starts out as it was, where it was, lit the way it was (the sky its faces had,
+  // worked out as the mesher works it out, and the shading into its corners), and the whole of it moves as one, going over the way it
+  // leans (lx, lz: which way; speed(h): how fast at h blocks above its foot, y0). Then it breaks up: into slabs a few blocks across, each
+  // pushed off its own way, mostly outward, then those into blocks, which tumble and turn to rubble on the way down. Whatever is nearest
+  // the ground goes first, being first to hit it. A big one draws its outside in full, as far as the room for blocks goes, and a share of
+  // what is inside it; a building that is all outside draws a share of that.
+  // o: slab (blocks across one), when the slabs come loose (t1: from, over) and the blocks after that (t2), and how hard the slabs are
+  // pushed off (push).
+  dropPieces(list, lx, lz, y0, speed, o = {}) {
+    const W = this.world, L = this.layout, n = list.length / 4, P = this.particles;
+    if (!n) return;
+    // Invalidate the cached silhouette once, even if several lots fall this frame.
+    this.collapseShadowDirty = true;
+    const slab = o.slab || 3, t1 = o.t1 || [.1, .35], t2 = o.t2 || [.08, .3], push = o.push ?? 1, budget = o.budget || 11000;
+    let cx = 0, cz = 0, x0 = Infinity, x1 = -Infinity, yMin = Infinity, yMax = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < list.length; k += 4) {
+      const x = list[k], y = list[k + 1], z = list[k + 2];
+      cx += x; cz += z;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      yMin = Math.min(yMin, y); yMax = Math.max(yMax, y);
+      z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    cx = cx / n + .5; cz = cz / n + .5;
+    // Neighbouring faces share most of their corner samples. Cache opacity for the
+    // duration of the collapse, with a one-cell border for diagonal neighbours.
+    const width = x1 - x0 + 3, layer = width * (z1 - z0 + 3), volume = layer * (yMax - yMin + 3);
+    const key = (x, y, z) => x - x0 + 1 + (z - z0 + 1) * width + (y - yMin + 1) * layer;
+    // What was there before it fell: 1 nothing, 2 something solid, 3 glass (which shades nothing, but hides the glass beside it).
+    const kindOf = id => !id ? 1 : (FLAGS[id] & F_GLASS) ? 3 : 2;
+    let cellAt;
+    if (volume <= 1048576) {
+      // Zero means not looked at yet.
+      const cells = new Uint8Array(volume);
+      for (let k = 0; k < list.length; k += 4) cells[key(list[k], list[k + 1], list[k + 2])] = kindOf(list[k + 3]);
+      cellAt = (x, y, z) => { const i = key(x, y, z); return cells[i] || (cells[i] = kindOf(W.get(x, y, z))); };
+    } else {
+      // A sparse collapse spanning several buildings can enclose a vast empty volume.
+      const was = new Map();
+      for (let k = 0; k < list.length; k += 4) was.set(key(list[k], list[k + 1], list[k + 2]), list[k + 3]);
+      cellAt = (x, y, z) => kindOf(was.get(key(x, y, z)) || W.get(x, y, z));
+    }
+    const opaque = (x, y, z) => cellAt(x, y, z) === 2 ? 1 : 0;
+    // The top of a column as the mesher has it: from the map, so the same before and after.
+    const top = (x, z) => {
+      if (x < 0 || z < 0 || x >= WX || z >= WZ) return 0;
+      const i = z * WX + x;
+      return L.height[i] || (L.ground && L.ground[i] === G.WATER ? 0 : STREET_Y + L.terr[i]);
+    };
+    // How open a face is to the sky, in eighths: its own column counts twice, and six round it (as the mesher counts it). Read off the
+    // tops of the columns round what fell, worked out once and kept as bytes, as the mesher keeps them; or straight off the map for one
+    // spread too wide for that.
+    const R = 6, gx0 = x0 - R, gz0 = z0 - R, gw = x1 - x0 + 1 + 2 * R, gh = z1 - z0 + 1 + 2 * R;
+    let skyOf;
+    if (gw * gh <= 262144) {
+      const tops = new Uint8Array(gw * gh), w2 = 2 * gw + 2, w4 = 4 * gw;
+      for (let j = 0, i = 0; j < gh; j++) for (let q = 0; q < gw; q++, i++) tops[i] = top(gx0 + q, gz0 + j);
+      skyOf = (sx, sy, sz) => {
+        const i = (sz - gz0) * gw + sx - gx0;
+        return (sy >= tops[i] ? 2 : 0) + (sy >= tops[i - 4] ? 1 : 0) + (sy >= tops[i + 4] ? 1 : 0) + (sy >= tops[i - w4] ? 1 : 0)
+          + (sy >= tops[i + w4] ? 1 : 0) + (sy >= tops[i - w2] ? 1 : 0) + (sy >= tops[i + w2] ? 1 : 0);
+      };
+    } else {
+      skyOf = (sx, sy, sz) => (sy >= top(sx, sz) ? 2 : 0) + (sy >= top(sx - 4, sz) ? 1 : 0) + (sy >= top(sx + 4, sz) ? 1 : 0)
+        + (sy >= top(sx, sz - 4) ? 1 : 0) + (sy >= top(sx, sz + 4) ? 1 : 0) + (sy >= top(sx - 2, sz - 2) ? 1 : 0) + (sy >= top(sx + 2, sz + 2) ? 1 : 0);
+    }
+    let take = null;
+    if (n > budget) {
+      // Its outside: the first and last block of it along every line through it, each way.
+      const lx_ = new Map(), ly_ = new Map(), lz_ = new Map();
+      const span = (m, k, v) => { const e = m.get(k); if (!e) m.set(k, [v, v]); else { if (v < e[0]) e[0] = v; if (v > e[1]) e[1] = v; } };
+      for (let k = 0; k < list.length; k += 4) { const x = list[k], y = list[k + 1], z = list[k + 2]; span(lx_, y * WZ + z, x); span(ly_, x + z * WX, y); span(lz_, x + y * WX, z); }
+      const outer = new Uint8Array(n);
+      let no = 0;
+      for (let i = 0, k = 0; i < n; i++, k += 4) {
+        const x = list[k], y = list[k + 1], z = list[k + 2], a = lx_.get(y * WZ + z), b = ly_.get(x + z * WX), c = lz_.get(x + y * WX);
+        if (x === a[0] || x === a[1] || y === b[0] || y === b[1] || z === c[0] || z === c[1]) { outer[i] = 1; no++; }
+      }
+      const pOut = Math.min(1, budget / Math.max(1, no)), pIn = Math.max(0, (budget - no) / Math.max(1, n - no));
+      take = (i) => rand() < (outer[i] ? pOut : pIn);
+    }
+    // How far it has to fall: from its foot to whatever is under it.
+    let drop = 0;
+    { let bx = list[0], bz = list[2]; for (let k = 0; k < list.length; k += 4) if (list[k + 1] === y0) { bx = list[k]; bz = list[k + 2]; break; }
+      while (drop < 60 && y0 - 1 - drop > 1 && !W.get(bx, y0 - 1 - drop, bz)) drop++; }
+    const seed = rand() * 100, ox = rand() * slab, oy = rand() * slab, oz = rand() * slab;
+    const hs = (a, b, c, s) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + s * 19.3) * 43758.5453; return v - Math.floor(v); };
+    // Each face: which way it looks, then the two ways across it as the mesher has them (u along z for a face looking along x and along x
+    // otherwise; v along y, or along z for a top or a bottom).
+    const FACE = [
+      [1, 0, 0, 0, 0, 1, 0, 1, 0], [-1, 0, 0, 0, 0, 1, 0, 1, 0], [0, 1, 0, 1, 0, 0, 0, 0, 1],
+      [0, -1, 0, 1, 0, 0, 0, 0, 1], [0, 0, 1, 1, 0, 0, 0, 1, 0], [0, 0, -1, 1, 0, 0, 0, 1, 0]];
+    // The shading into one corner of a face (0 darkest, 3 open), from the two blocks along its edges and the one across the corner.
+    const corner = (e1, e2, cn) => (e1 && e2) ? 0 : 3 - (e1 + e2 + cn);
+    const look = { t1: 0, t2: 0, mt: 0, kx: 0, ky: 0, kz: 0, sky: 0, ao: 0, ao2: 0, hid: 0 };
+    for (let i = 0, k = 0; i < n; i++, k += 4) {
+      if (take && !take(i)) continue;
+      const x = list[k], y = list[k + 1], z = list[k + 2], id = list[k + 3];
+      // How it was lit: for each face, how open to the sky (in eighths, as the mesher counts it) and how dark into each corner.
+      // And for a pane, which of its faces were against more of the glass: never drawn in the window, so not drawn while it is whole.
+      let sky = 0, ao = 0, ao2 = 0, hid = 0;
+      const glass = FLAGS[id] & F_GLASS;
+      for (let f = 0, p9 = 1; f < 6; f++, p9 *= 9) {
+        const F = FACE[f], sx = x + F[0], sy = y + F[1], sz = z + F[2];
+        sky += p9 * skyOf(sx, sy, sz);
+        // A face against something solid was not seen: no shading on it (it only shows once the block comes loose).
+        let b = 255;
+        const nk = cellAt(sx, sy, sz);
+        if (glass && nk === 3) hid |= 1 << f;
+        if (nk !== 2) {
+          const ux = F[3], uy = F[4], uz = F[5], vx = F[6], vy = F[7], vz = F[8];
+          const c0 = opaque(sx - ux, sy - uy, sz - uz), c1 = opaque(sx + ux, sy + uy, sz + uz);
+          const c2 = opaque(sx - vx, sy - vy, sz - vz), c3 = opaque(sx + vx, sy + vy, sz + vz);
+          b = corner(c0, c2, opaque(sx - ux - vx, sy - uy - vy, sz - uz - vz)) | (corner(c1, c2, opaque(sx + ux - vx, sy + uy - vy, sz + uz - vz)) << 2)
+            | (corner(c1, c3, opaque(sx + ux + vx, sy + uy + vy, sz + uz + vz)) << 4) | (corner(c0, c3, opaque(sx - ux + vx, sy - uy + vy, sz - uz + vz)) << 6);
+        }
+        if (f < 3) ao += b * 2 ** (f * 8); else ao2 += b * 2 ** ((f - 3) * 8);
+      }
+      // About when it would land, and so when it has to have come apart by.
+      const h = y - y0, tl = Math.sqrt(2 * (h + drop + .5) / 14.5);
+      const gx = Math.floor((x + ox) / slab), gy = Math.floor((y + oy) / slab), gz = Math.floor((z + oz) / slab);
+      const r1 = hs(gx, gy, gz, seed), r2 = hs(gx, gy, gz, seed + 7.7), r3 = hs(gx, gy, gz, seed + 3.1);
+      look.t1 = Math.min(t1[0] + r1 * t1[1], tl * .45);
+      look.t2 = Math.max(look.t1, Math.min(look.t1 + t2[0] + rand() * t2[1], tl * .75));
+      look.mt = Math.max(.12, Math.min(.5, tl - look.t2));
+      // Its slab's push: out from the middle of what fell, a little to one side or the other, and some slabs drop away faster.
+      const dx = x + .5 - cx, dz = z + .5 - cz, dl = Math.hypot(dx, dz) || 1, out = (.5 + r2 * .9) * push, side = (r3 - .5) * 1.2 * push;
+      look.kx = dx / dl * out - dz / dl * side; look.kz = dz / dl * out + dx / dl * side; look.ky = -r2 * .8 * push;
+      look.sky = sky; look.ao = ao; look.ao2 = ao2; look.hid = hid;
+      const vl = speed(Math.max(0, h));
+      P.falling(x, y, z, id, rand() * .4, lx * vl, lz * vl, look);
+    }
+  }
+
+  // A pane of glass that has let go all at once: it tips out of its frame, to the outside, and drops, whole for a moment, then in pieces,
+  // then in bits, the way anything that stood comes down; and each bit goes to pieces where it lands (onDebrisImpact).
+  dropPane(list) {
+    if (!list.length) return;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, sx = 0, sz = 0;
+    for (let k = 0; k < list.length; k += 4) {
+      const x = list[k], z = list[k + 2];
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); y0 = Math.min(y0, list[k + 1]); sx += x; sz += z;
+    }
+    const m = list.length / 4, mx = Math.round(sx / m), mz = Math.round(sz / m), W = this.world, P = this.player;
+    // Its thin side, and which way of that is out: the side with open sky over it a few steps from the wall (the room has a ceiling), or
+    // if both or neither, away from you.
+    const alongX = x1 - x0 >= z1 - z0, ax = alongX ? 0 : 1, az = alongX ? 1 : 0;
+    const roofed = (s) => { const x = mx + ax * 3 * s, z = mz + az * 3 * s; for (let y = y0 + 1; y < y0 + 24; y++) if (W.get(x, y, z)) return 1; return 0; };
+    let out = roofed(-1) - roofed(1);
+    if (!out) out = Math.sign((alongX ? mz - P.z : mx - P.x) + .5) || 1;
+    // Tipping out: the top of it goes over faster than the foot, which is still in the frame.
+    this.dropPieces(list, ax * out, az * out, y0, (h) => .8 + .7 * h, { slab: 2, t1: [.08, .18], t2: [.05, .2], push: .45 });
+  }
+
   // A collapse the host saw, played out for a guest: the blocks falling (a sample of them), the leaning, the noise, the shake and the dust.
   // Nothing in the world changes here: the host's edits do that.
   playCollapse(list, count, big) {
@@ -1510,11 +1738,8 @@ class Game {
     for (let k = 1; k < list.length; k += 4) if (list[k] < y0) y0 = list[k];
     const la = rand() * 6.283, tilt = .1 + rand() * .12;
     this.collapseLean = { x: Math.cos(la), z: Math.sin(la), t: tilt, y0 };
-    for (let k = 0; k < list.length; k += 4) {
-      sx += list[k]; sy += list[k + 1]; sz += list[k + 2];
-      const v = tilt * 3 * Math.sqrt(Math.max(0, list[k + 1] - y0));
-      this.particles.falling(list[k], list[k + 1], list[k + 2], list[k + 3], rand() * .4, Math.cos(la) * v + (rand() - .5) * 1.3, Math.sin(la) * v + (rand() - .5) * 1.3);
-    }
+    for (let k = 0; k < list.length; k += 4) { sx += list[k]; sy += list[k + 1]; sz += list[k + 2]; }
+    this.dropPieces(list, Math.cos(la), Math.sin(la), y0, (h) => tilt * 3 * Math.sqrt(h));
     const m = list.length / 4;
     sx /= m; sy /= m; sz /= m;
     this.audio.collapse(sx, sy, sz, Math.min(1, count / 1500));
@@ -2201,8 +2426,14 @@ class Game {
     return mats;
   }
 
-  onDebrisImpact(x, y, z, r, g, b, speed) {
+  onDebrisImpact(x, y, z, r, g, b, speed, tag = 0) {
     const W = this.world, ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    // Glass that came down goes to pieces where it lands: a spray of it and the sound, and nothing else.
+    if (tag < -.32) {
+      this.particles.glass(x - .5, iy + 1, z - .5, 3, 1.6 + Math.min(2.4, speed * .2));
+      if (!(this.glassLandAt > this.time - .06)) { this.glassLandAt = this.time; this.audio.simple('glass', x, y, z); }
+      return;
+    }
     // A block that comes down hard breaks on landing: now and then into a couple of lumps that bounce off it, and the chips.
     if (!this.collapseOrganic && speed > 4 && rand() < .16 && Math.hypot(x - this.player.x, z - this.player.z) < 160) {
       const n = 1 + (rand() < .5 ? 1 : 0);
@@ -2483,6 +2714,7 @@ class Game {
     if (!slot) return;
     const s = await dbGet(slotKey(slot)).catch(() => null);
     if (!s || (s.permaDead && !asSomeoneNew)) return;
+    if ((s.mapV || 1) < 5) renumberCamps(s, CAMP_RENUMBER_5);
     this.slot = slot;
     this.horde.menu = false;
     this.difficulty = s.difficulty;
@@ -2497,14 +2729,19 @@ class Game {
     if (rebuilt) edits = this.world.dropEditsIn(edits, 1600, 3240, yard.x1 + 12, yard.z1 + 12);
     // The mountain and Fort Vigil moved south. Anything dug or built out there in an older save was in ground that is not where it
     // was, so it goes, and so does any damage the fort had: it is a new wall.
-    const moved = (s.west || 0) !== WEST_V || (s.mapV || 1) !== MAP_V, A = WEST_AREA;
+    // (Map 5 only took away Dayton Exchange and St. Brigid's: everywhere else is as map 4 had it, so that is the last time it all moved.)
+    const moved = (s.west || 0) !== WEST_V || (s.mapV || 1) < 4, A = WEST_AREA;
+    // Where those two stood is town again. Whatever was dug or built inside their walls was in a camp that is not there. And where a
+    // building lost a part too thin for a room (map 6), what was dug or built there was in a wall or a floor that is not there now.
+    const goneSince = [...((s.mapV || 1) < 5 ? this.layout.gone || [] : []), ...((s.mapV || 1) < 6 ? this.layout.trimmed || [] : [])];
+    for (const r of goneSince) edits = this.world.dropEditsIn(edits, r.x0, r.z0, r.x1, r.z1);
     const areas = [A, ...MAP_AREAS.map((r) => (r.town ? this.layout.towns.find((t) => t.key === r.town) : r)).filter(Boolean)];
     if (moved) {
       // Whatever was dug or built there was in ground that is not where it was, and every wall that moved is a new wall.
       for (const r of areas) edits = this.world.dropEditsIn(edits, r.x0, r.z0, r.x1, r.z1);
       for (const c of this.layout.camps) {
         const cs = s.camps && s.camps.state && s.camps.state[c.id];
-        if (cs && c.key !== 'garvey' && c.key !== 'wash' && c.key !== 'morning' && c.key !== 'tompkins') { cs.breaches = []; cs.broken = null; }
+        if (cs && c.key !== 'garvey' && c.key !== 'wash' && c.key !== 'morning') { cs.breaches = []; cs.broken = null; }
       }
       s.lotHurt = []; s.lightsGone = [];
     }
@@ -2523,8 +2760,9 @@ class Game {
     if ((s.campsV || 0) !== CAMPS_V) for (const c of this.layout.camps) edits = this.world.dropEditsIn(edits, c.x0 + 2, c.z0 + 2, c.x1 - 2, c.z1 - 2);
     this.world.importEdits(edits);
     this.lightsGone = new Set((s.lightsGone || []).filter((k) => {
-      if (!rebuilt) return true;
       const [x, z] = k.split(',').map((v) => v / 2);
+      if (goneSince.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)) return false;
+      if (!rebuilt) return true;
       return !(x > yard.x0 && x < yard.x1 && z > yard.z0 && z < yard.z1);
     }));
     this.lightChecks = [];
@@ -2534,6 +2772,11 @@ class Game {
     this.clearLoadedWorld();
     this.player.reset();
     this.player.fromSave(s.player);
+    // Saved inside one of the two that are gone: out in the street where its two gate roads meet now, not inside a new building.
+    for (const r of goneSince) {
+      const P = this.player;
+      if (P.x >= r.x0 && P.x <= r.x1 && P.z >= r.z0 && P.z <= r.z1) { P.x = r.cx + .5; P.z = r.cz + .5; P.y = STREET_Y + .05; }
+    }
     if (moved) {
       // Stood out there: on top of whatever the ground is now, not inside a hillside.
       const P = this.player, L = this.layout;
@@ -3252,7 +3495,7 @@ class Game {
     }
     this.audio.setListener(cam.x, cam.y, cam.z, cam.yaw);
     const w = this.weather, H = this.horde;
-    this.audio.tick(dt, { nearZombies: H.nearCount, chasers: Math.min(H.chasers, 500), rain: w.rain * .18, wind: Math.hypot(w.windX, w.windZ), gust: w.gust, height: 20, night: this.renderer.sky.night, insects: .2 * Math.max(0, 1 - k / .55) });
+    this.audio.tick(dt, { nearZombies: H.nearCount, rain: w.rain * .18, wind: Math.hypot(w.windX, w.windZ), gust: w.gust, height: 20, night: this.renderer.sky.night, insects: .2 * Math.max(0, 1 - k / .55) });
     this.particles.update(dt);
     this.tickAtmosphere(dt, cam.x, cam.z);
     this.flareSun();
@@ -3418,20 +3661,11 @@ class Game {
     if ((this.autoSave = (this.autoSave || 0) - dt) <= 0) { this.autoSave = 60; if (P.alive) this.saveGame(); }
 
     // Audio
-    const sampleMoan = () => {
-      if (guest) return this.coop.sampleMoan(P);
-      if (!H.n) return null;
-      for (let t = 0; t < 6; t++) {
-        const i = Math.floor(rand() * H.n);
-        if (Math.hypot(H.px[i] - P.x, H.pz[i] - P.z) < 60) return [H.px[i], H.py[i] + 2, H.pz[i], H.state[i] > 0];
-      }
-      return null;
-    };
     this.audio.setListener(P.x, P.y, P.z, P.yaw);
     const siren = this.campSim.alarm;
     this.audio.setAlarm(siren && !this.settings.muteSiren ? siren : null, this.campSim.alarmLevel);
     this.stationMusic(siren);
-    this.audio.tick(dt, this.audioState(sampleMoan, night));
+    this.audio.tick(dt, this.audioState(night));
 
     const wasSwim = this.wasSwim;
     this.wasSwim = P.y + 1 < WATER_Y;
@@ -3517,10 +3751,11 @@ class Game {
     this.bikes.lights(r);
     this.explFlash = Math.max(0, this.explFlash - dt * 2.2);
     if (this.wakeFx) this.updateWake(dt);
+    this.audio.infected?.update(dt, cam, W, guest ? this.coop : H);
   }
 
   // Everything the sound beds want to know about where you are and what is around you.
-  audioState(sample, night) {
+  audioState(night) {
     const P = this.player, w = this.weather, N = this.npcs;
     // How many people are about: wind and crickets give way to a busy camp.
     let voices = 0;
@@ -3535,7 +3770,7 @@ class Game {
     }
     for (const f of this.layout.fireSpots) fireDist = Math.min(fireDist, Math.hypot(f.x - P.x, f.z - P.z) * 1.5);
     return {
-      nearZombies: this.horde.nearCount, chasers: this.horde.chasers, sample, night, height: P.y, rain: w.rain, gust: w.gust,
+      nearZombies: this.horde.nearCount, night, height: P.y, rain: w.rain, gust: w.gust,
       roof: 1 - Math.min(1, P.skyVis), wind: Math.hypot(w.windX, w.windZ), voices, fireDist, indoorsCamp: P.sanctuary,
     };
   }
@@ -3838,7 +4073,7 @@ class Game {
     this.horde.fillInstances(r.camPos, r.camForward, asp, cam.fov);
     if (this.state === 'play' || this.state === 'menu') { this.npcs.draw(); this.dogs.draw(this.actors); }
     if (this.coop && this.state === 'play') this.coop.draw();
-    // Your own shadow: your body, drawn only into the shadow map, posed the way a co-op partner sees you: walking in step with you,
+    // One dressed body for the camera and the shadow map, posed the way a co-op partner sees you: walking in step with you,
     // the gun you hold up and aimed where you aim it, swinging, crouched, sat, on the bike, or arms out in a fall.
     if (this.state === 'play' && P.alive) {
       const B = this.selfBody || (this.selfBody = { phase: 0, moving: false, readyT: 0, sink: 0, pitch: 0, yaw: P.yaw });
@@ -3898,10 +4133,13 @@ class Game {
         const fx = Math.sin(bike.yaw), fz = -Math.cos(bike.yaw);
         bx = bike.x - fx * .65; bz = bike.z - fz * .65; by = bike.sy + .85;
       }
-      this.actors.pushShadowOnly(bx, by, bz, Math.PI - B.yaw, bike ? bike.lean || 0 : B.phase, st, look, extra + L.camp * 64);
+      const third = (this.tpDist || 0) > .6;
+      const first = !bike && (this.tpDist || 0) <= .05 && !this.photoMode && !this.wakeFx && this.ui.modal !== 'dialog';
+      // Negative iLook identifies the eye view and carries the eased drop of the hips.
+      this.actors.pushShadowOnly(bx, by, bz, Math.PI - B.yaw, bike ? bike.lean || 0 : B.phase, st, look, extra + L.camp * 64, first ? -1 - B.sink : 0);
       // Something for your own words to hang over.
       this.selfAnchor = Object.assign(this.selfAnchor || { name: P.charName || 'You', self: true, dead: false, kid: false }, { x: bx, y: by, z: bz, yaw: Math.PI - B.yaw, state: P.sitting ? 5 : 0 });
-      if ((this.tpDist || 0) > .6) this.actors.shadowOnly = 0;   // third person: you, drawn
+      if (first || third) this.actors.shadowOnly = 0;
     }
     this.actors.upload(gl);
 
@@ -3925,34 +4163,27 @@ class Game {
     if (isPlay && !P.alive) { aperture = 1.1; r.focus = 1.5; }
     r.aperture = aperture;
 
-    // The bikes are built before the shadows, so they cast them.
+    // Prepare the moving geometry once. Placement outlines only enter the colour pass.
     this.bikes.build();
-    r.renderShadows(this.world, this.far, this.actors, false, (g, prog) => this.particles.drawCubesWith(g, r, prog, this.bikes.cubes, this.bikes.n));
+    const previewN = this.state === 'play' ? P.blockPreview() : 0;
+    this.particles.prepareCubes(gl, this.bikes.cubes, this.bikes.n, P.pvCubes, previewN);
+    r.renderShadows(this.world, this.far, this.actors, this.collapseShadowDirty, this.particles);
+    if (r.sky.night <= .97) this.collapseShadowDirty = false;
     r.renderWorld(this.world, this.far,
       (g) => {
         this.actors.draw(g, r);
         { const rd = this.bikes.ride; r.rideSpeed = rd ? Math.hypot(rd.vx || 0, rd.vz || 0) : 0; }
-        // Bikes, and the outline of where a block would go if you are holding some.
-        let ex = this.bikes.cubes, en = this.bikes.n;
-        const pn = this.state === 'play' ? P.blockPreview() : 0;
-        if (pn) {
-          const need = (en + pn) * 9;
-          if (!this.cubeMix || this.cubeMix.length < need) this.cubeMix = new Float32Array(need + 4096);
-          if (en) this.cubeMix.set(ex.subarray(0, en * 9));
-          this.cubeMix.set(P.pvCubes.subarray(0, pn * 9), en * 9);
-          ex = this.cubeMix; en += pn;
-        }
-        this.particles.drawCubes(g, r, ex, en);
+        this.particles.drawCubes(g, r);
         if (this.state === 'play' && !this.photoMode) this.viewModel.drawThrown(g, r, P);
       },
-      (g) => { this.particles.drawSprites(g, r); r.drawBeams(); r.drawRain(); });
+      (g) => { this.particles.drawGlass(g, r); this.particles.drawSprites(g, r); r.drawBeams(); r.drawRain(); });
 
     const health = P.health;
     this.fadeK = damp(this.fadeK, 1, 2.4, dt);
     const fx = {
       motion: this.settings.motion ? (isPlay ? .3 : .2) : 0,
       hurt: isPlay ? Math.min(1, Math.max(P.hurtFlash, health < 40 ? (40 - health) / 55 : 0)) : 0,
-      sat: isPlay ? .9 - (health < 30 ? (30 - health) / 60 : 0) - P.infection * .002 : .92,
+      sat: isPlay ? .86 - (health < 30 ? (30 - health) / 60 : 0) - P.infection * .002 : .92,
       flash: this.explFlash,
       fade: this.fadeK,
       flareVis: this.flareVis,

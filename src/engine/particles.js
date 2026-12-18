@@ -1,12 +1,17 @@
 // Debris cubes (voxel chunks, blood, casings) and soft sprites (smoke, fire, flashes, tracers).
-import { PALETTE } from '../shared/materials.js';
+import { PALETTE, FLAGS } from '../shared/materials.js';
+import { aabbInFrustum } from './math.js';
 
 const BLOOD_SCALE = 2.4, GORE_SCALE = 2;   // everything that bleeds goes through these
-const CUBE_CAP = 14000;
+// Room for a building's worth of falling blocks on top of everything else (see onCollapse).
+const CUBE_CAP = 20000;
 // The glow given to a piece of a block (a falling one, a lump, a chip): read by the shader as "weather this like a wall", not as light.
 const BLOCK = -.25, BLOCK_GLASS = -.4;
 // Which of the two a block's pieces get: glass catches the sky, anything else is weathered like a wall.
 const tagOf = (id) => (PALETTE[id * 4 + 3] & 2 ? BLOCK_GLASS : BLOCK);
+// A falling block lit as if every face were out under the open sky with nothing round it: for one that comes with no word of how it stood.
+const OPEN_SKY = 531440, OPEN_AO = 16777215;
+const CUBE_INFO = 8;
 const SPRITE_CAP = 10000;
 const CUBE_STRIDE = 9;
 const SPRITE_STRIDE = 15;
@@ -16,10 +21,16 @@ export class Particles {
   constructor(gl, world) {
     this.world = world;
     this.cn = 0;
-    const CF = 17; // x y z vx vy vz size r g b rot rotV life glow flags, then for a piece of a broken block: the size it shrinks to, how long it has been shrinking
+    // x y z vx vy vz size r g b rot rotV life glow flags, then for a piece of a broken block: the size it shrinks to, how long it has been
+    // shrinking. Then for a piece of something that stood, coming down (flags 2): how long it has been falling, when the slab round it
+    // comes loose and when it comes loose of that, the block it was, how long it takes to turn to rubble, its slab's push, how it was lit
+    // (sky, corners in two halves), what kind of block, the lean it goes over with, how far it has come apart (0 whole, 1 its slab loose,
+    // 2 on its own), and how much faster it drops once on its own.
+    const CF = 35;
     this.c = new Float32Array(CUBE_CAP * CF);
     this.CF = CF;
     this.cubeInst = new Float32Array(CUBE_CAP * CUBE_STRIDE);
+    this.cubeInfo = new Float32Array(CUBE_CAP * CUBE_INFO);
     this.sn = 0;
     // x y z vx vy vz size grow r g b a fade rot rotV kind life stretch gravity, then for smoke that billows: its whole life, how hot
     // it was when it left the fire, and how thick it gets at its thickest.
@@ -47,6 +58,16 @@ export class Particles {
     const vb = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    // The depth pass only needs position. Reuse the first vertex at each
+    // corner across all three faces, keeping the colour pass's flat normals.
+    const corners = new Map(), indices = new Uint8Array(36);
+    for (let i = 0; i < indices.length; i++) {
+      const key = (v[i * 6] > 0 ? 1 : 0) | (v[i * 6 + 1] > 0 ? 2 : 0) | (v[i * 6 + 2] > 0 ? 4 : 0);
+      if (!corners.has(key)) corners.set(key, i);
+      indices[i] = corners.get(key);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1);
@@ -58,6 +79,13 @@ export class Particles {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, s, 0); gl.vertexAttribDivisor(2, 1);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, s, 16); gl.vertexAttribDivisor(3, 1);
     gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, s, 32); gl.vertexAttribDivisor(4, 1);
+    // What a falling piece of a building was, in a buffer of its own so everything else drawn as cubes (a bike) keeps its nine numbers.
+    this.cubeInfoBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeInfoBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.cubeInfo.byteLength, gl.DYNAMIC_DRAW);
+    const si = CUBE_INFO * 4;
+    gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.FLOAT, false, si, 0); gl.vertexAttribDivisor(5, 1);
+    gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, si, 16); gl.vertexAttribDivisor(6, 1);
 
     this.spriteVAO = gl.createVertexArray();
     gl.bindVertexArray(this.spriteVAO);
@@ -83,7 +111,7 @@ export class Particles {
     c[k] = x; c[k + 1] = y; c[k + 2] = z; c[k + 3] = vx; c[k + 4] = vy; c[k + 5] = vz;
     c[k + 6] = size; c[k + 7] = r; c[k + 8] = g; c[k + 9] = b;
     c[k + 10] = rand() * 6.28; c[k + 11] = (rand() - .5) * 14; c[k + 12] = life; c[k + 13] = glow; c[k + 14] = flags;
-    c[k + 15] = 0; c[k + 16] = 0;
+    c.fill(0, k + 15, k + this.CF);
     return k;
   }
 
@@ -250,12 +278,26 @@ export class Particles {
     this.s[k + 12] = 0; this.s[k + 19] = life; this.s[k + 20] = .25; this.s[k + 21] = .55;
   }
 
-  // A falling slab from a collapse: every voxel keeps its colour on the way down.
-  // vx, vz: the drift it goes down with, the way the whole thing is leaning and a little of its own.
-  falling(x, y, z, id, delay, vx = 0, vz = 0) {
+  // A block of something that stood, coming down. It starts out as the block it was: where it was, the right way up, the full size of it
+  // and looking just as it did, and moving with the rest of what fell, going over the way the whole thing leans (vx, vz, eased in).
+  // Then the slab round it comes loose (at look.t1, given look's push), then it comes loose of that (at look.t2) and tumbles on its own, a
+  // little smaller, going over to the look of rubble in look.mt seconds. look also says how it was lit where it stood (sky, ao, ao2: see
+  // CUBE_FS). Without one it is on its own from the start, lit as if out in the open. delay: how much faster it drops once on its own.
+  falling(x, y, z, id, delay, vx = 0, vz = 0, look = null) {
     const r = PALETTE[id * 4] / 255, g = PALETTE[id * 4 + 1] / 255, b = PALETTE[id * 4 + 2] / 255;
     const life = 3.5 + rand() * 1.5;
-    this.cube(x + .5, y + .5, z + .5, vx + (rand() - .5) * .35, -rand() * .6 - delay, vz + (rand() - .5) * .35, .98, r, g, b, life, tagOf(id), 2);
+    // A hair over full size, so it is drawn in front of the block it was until the world's own copy of it is gone.
+    const k = this.cube(x + .5, y + .5, z + .5, look ? 0 : vx, 0, look ? 0 : vz, 1.002, r, g, b, life, tagOf(id), 2);
+    if (k < 0) return;
+    const c = this.c;
+    c[k + 10] = 0; c[k + 11] = 0;
+    c[k + 18] = look ? look.t1 : 0; c[k + 19] = look ? look.t2 : 0;
+    c[k + 20] = x; c[k + 21] = y; c[k + 22] = z; c[k + 23] = look ? look.mt : .35;
+    if (look) { c[k + 24] = look.kx; c[k + 25] = look.ky; c[k + 26] = look.kz; }
+    c[k + 27] = look ? look.sky : OPEN_SKY; c[k + 28] = look ? look.ao : OPEN_AO; c[k + 29] = look ? look.ao2 : OPEN_AO;
+    // What kind of block, and above that (in 256s) which of its faces were against glass beside it (see dropPieces).
+    c[k + 30] = 2 + FLAGS[id] + (look ? look.hid * 256 : 0);
+    c[k + 31] = vx; c[k + 32] = vz; c[k + 34] = delay;
   }
 
   update(dt) {
@@ -276,13 +318,27 @@ export class Particles {
         c[k + 6] = 1 + (c[k + 15] - 1) * t * (2 - t);
         if (t >= 1) c[k + 15] = 0;
       }
+      if (flags === 2) {
+        // Whole, then in slabs, then on its own (see falling).
+        const age = (c[k + 17] += dt);
+        if (c[k + 33] === 0) {
+          if (age < c[k + 18]) { const e = Math.min(1, age / .35), s = e * e * (3 - 2 * e); c[k + 3] = c[k + 31] * s; c[k + 5] = c[k + 32] * s; }
+          else { c[k + 33] = 1; c[k + 3] += c[k + 24]; c[k + 4] += c[k + 25]; c[k + 5] += c[k + 26]; }
+        }
+        if (c[k + 33] === 1 && age >= c[k + 19]) {
+          c[k + 33] = 2;
+          c[k + 3] += (rand() - .5) * 1.3; c[k + 5] += (rand() - .5) * 1.3; c[k + 4] -= rand() * .6 + c[k + 34];
+          c[k + 11] = (rand() - .5) * 14;
+          c[k + 15] = .96; c[k + 16] = 0;
+        }
+      }
       // A block coming down off a building falls a little slower than a chip does, so a collapse can be watched as it goes.
       c[k + 4] -= (flags === 2 ? 14.5 : 16) * dt;
       c[k] += c[k + 3] * dt; c[k + 1] += c[k + 4] * dt; c[k + 2] += c[k + 5] * dt;
       c[k + 10] += c[k + 11] * dt * (flags === 2 ? .15 : 1);
       if (w.solid(Math.floor(c[k]), Math.floor(c[k + 1]), Math.floor(c[k + 2]))) {
         if (flags === 2) {
-          if (this.onImpact) this.onImpact(c[k], c[k + 1], c[k + 2], c[k + 7], c[k + 8], c[k + 9], -c[k + 4]);
+          if (this.onImpact) this.onImpact(c[k], c[k + 1], c[k + 2], c[k + 7], c[k + 8], c[k + 9], -c[k + 4], c[k + 13]);
           c[k + 12] = 0;
           continue;
         }
@@ -322,41 +378,124 @@ export class Particles {
     this.sn = m;
   }
 
-  // extra: more cubes to draw this frame only, already laid out as instances (a vehicle, say). They are not simulated.
-  // Only the cubes given (the bikes), drawn with a program already set up: into the shadow map.
-  drawCubesWith(gl, renderer, prog, extra, extraN) {
-    const n = Math.min(extraN, CUBE_CAP);
-    if (n <= 0) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, extra, 0, n * CUBE_STRIDE);
+  // Test against the sun's view. A wall just outside the camera can still shade the street.
+  shadowCount(cascade, planes) {
+    const b = this.casterBounds;
+    const visible = this.blockN && aabbInFrustum(planes, b[0], b[1], b[2], b[3], b[4], b[5]);
+    return (visible ? this.blockN : 0) + (cascade === 0 ? this.bikeN : 0);
+  }
+
+  drawShadow(gl, renderer, cascade, n) {
     gl.bindVertexArray(this.cubeVAO);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+    // When the blocks are outside the near cascade, skip straight to the bikes.
+    const skip = cascade === 0 && n === this.bikeN && this.blockN;
+    if (skip) this.instanceFrom(gl, this.blockN);
+    gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_BYTE, 0, n);
+    if (skip) this.instanceFrom(gl, 0);
     renderer.stats.draws++;
   }
 
-  drawCubes(gl, renderer, extra = null, extraN = 0) {
-    if (!this.cn && !extraN) return;
-    const c = this.c, CF = this.CF, o = this.cubeInst;
+  // Where in the instance buffers the cubes start: the panes of glass coming down are drawn from further along (drawGlass).
+  instanceFrom(gl, at) {
+    const s = CUBE_STRIDE * 4, si = CUBE_INFO * 4, a = at * s, b = at * si;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeBuf);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, s, a); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, s, a + 16); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, s, a + 32);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeInfoBuf);
+    gl.vertexAttribPointer(5, 4, gl.FLOAT, false, si, b); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, si, b + 16);
+  }
+
+  // Upload once for both shadow cascades, opaque geometry and the final glass pass.
+  prepareCubes(gl, bikes, bikeN = 0, preview, previewN = 0) {
+    this.glassAt = this.glassN = this.blockN = this.bikeN = 0;
+    if (!this.cn && !bikeN && !previewN) return;
+    const c = this.c, CF = this.CF, o = this.cubeInst, inf = this.cubeInfo;
+    // One cube into the buffers at slot q. A falling piece of a building also gets the block it was, how far it has gone over to rubble,
+    // and how it was lit; anything else, nothing.
+    const put = (i, q) => {
+      const k = i * CF, a = q * CUBE_STRIDE, b = q * CUBE_INFO;
+      o[a] = c[k]; o[a + 1] = c[k + 1]; o[a + 2] = c[k + 2]; o[a + 3] = c[k + 6];
+      o[a + 4] = c[k + 7]; o[a + 5] = c[k + 8]; o[a + 6] = c[k + 9]; o[a + 7] = c[k + 10];
+      o[a + 8] = c[k + 13];
+      if (c[k + 14] !== 2 || !c[k + 30]) { inf.fill(0, b, b + CUBE_INFO); return; }
+      inf[b] = c[k + 20]; inf[b + 1] = c[k + 21]; inf[b + 2] = c[k + 22];
+      inf[b + 3] = c[k + 33] < 2 ? 0 : Math.min(1, (c[k + 17] - c[k + 19]) / c[k + 23]);
+      inf[b + 4] = c[k + 27]; inf[b + 5] = c[k + 28]; inf[b + 6] = c[k + 29]; inf[b + 7] = c[k + 30];
+    };
+    // Put casters first. Keep small effects and glass at opposite ends of one scratch array.
+    const idx = this.cubeIdx || (this.cubeIdx = new Uint16Array(CUBE_CAP));
+    let q = 0, gn = 0, other = 0;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < this.cn; i++) {
-      const k = i * CF, q = i * CUBE_STRIDE;
-      o[q] = c[k]; o[q + 1] = c[k + 1]; o[q + 2] = c[k + 2]; o[q + 3] = c[k + 6];
-      o[q + 4] = c[k + 7]; o[q + 5] = c[k + 8]; o[q + 6] = c[k + 9]; o[q + 7] = c[k + 10];
-      o[q + 8] = c[k + 13];
+      const k = i * CF;
+      if (c[k + 13] === BLOCK && c[k + 6] >= .45) {
+        put(i, q++);
+        x0 = Math.min(x0, c[k]); y0 = Math.min(y0, c[k + 1]); z0 = Math.min(z0, c[k + 2]);
+        x1 = Math.max(x1, c[k]); y1 = Math.max(y1, c[k + 1]); z1 = Math.max(z1, c[k + 2]);
+      } else if (c[k + 14] === 2 && c[k + 30] && c[k + 13] < -.32) idx[CUBE_CAP - 1 - gn++] = i;
+      else idx[other++] = i;
     }
-    const xn = Math.min(extraN, CUBE_CAP - this.cn);
-    if (xn > 0) o.set(extra.subarray(0, xn * CUBE_STRIDE), this.cn * CUBE_STRIDE);
-    const total = this.cn + Math.max(0, xn);
+    this.blockN = q;
+    if (q) {
+      // One voxel covers the half-diagonal even when a full block tumbles.
+      const b = this.casterBounds || (this.casterBounds = new Float32Array(6));
+      b[0] = x0 - 1; b[1] = y0 - 1; b[2] = z0 - 1;
+      b[3] = x1 + 1; b[4] = y1 + 1; b[5] = z1 + 1;
+    }
+    this.bikeN = Math.min(bikeN, CUBE_CAP - this.cn);
+    const pn = Math.min(previewN, CUBE_CAP - this.cn - this.bikeN);
+    if (this.bikeN) o.set(bikes.subarray(0, this.bikeN * CUBE_STRIDE), q * CUBE_STRIDE);
+    q += this.bikeN;
+    if (pn) o.set(preview.subarray(0, pn * CUBE_STRIDE), q * CUBE_STRIDE);
+    q += pn;
+    inf.fill(0, this.blockN * CUBE_INFO, q * CUBE_INFO);
+    for (let j = 0; j < other; j++) put(idx[j], q++);
+    const solid = q;
+    for (let j = 0; j < gn; j++) put(idx[CUBE_CAP - 1 - j], solid + j);
+    this.glassAt = solid; this.glassN = gn;
+    const total = solid + gn;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, o, 0, total * CUBE_STRIDE);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeInfoBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, inf, 0, total * CUBE_INFO);
+  }
+
+  drawCubes(gl, renderer) {
+    const solid = this.glassAt;
+    if (!solid) return;
     const p = renderer.pCube.use();
     renderer.frameUniforms(p);
     // Where the rain reaches, so a bike under a roof stays dry.
     renderer.bindRainMap(p);
     gl.activeTexture(gl.TEXTURE0);
     if (p.u.uRideSpeed) gl.uniform1f(p.u.uRideSpeed, renderer.rideSpeed || 0);
+    if (p.u.uGlassPass) gl.uniform1i(p.u.uGlassPass, 0);
     gl.bindVertexArray(this.cubeVAO);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, total);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, solid);
     renderer.stats.draws++;
+    renderer.stats.tris += solid * 12;
+  }
+
+  // The panes of glass coming down (put last by prepareCubes), over everything solid and blended with what is behind them, as the
+  // windows they were are drawn; going solid as they break up into shards.
+  drawGlass(gl, renderer) {
+    if (!this.glassN) return;
+    const p = renderer.pCube.use();
+    renderer.frameUniforms(p);
+    renderer.bindRainMap(p);
+    gl.activeTexture(gl.TEXTURE0);
+    if (p.u.uGlassPass) gl.uniform1i(p.u.uGlassPass, 1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindVertexArray(this.cubeVAO);
+    this.instanceFrom(gl, this.glassAt);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, this.glassN);
+    this.instanceFrom(gl, 0);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.uniform1i(p.u.uGlassPass, 0);
+    renderer.stats.draws++;
+    renderer.stats.tris += this.glassN * 12;
   }
 
   drawSprites(gl, renderer) {

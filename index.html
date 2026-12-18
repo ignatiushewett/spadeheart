@@ -215,11 +215,18 @@ select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); 
 #status .faction span.bad { color: var(--red); }
 #status .faction span.calm { color: var(--blue); }
 /* Starving or sleep deprived: a box of its own under the camp line, like an operation's, until it is dealt with. */
-#status .need { display: block; margin-top: 8px; width: 250px; padding: 6px 10px 7px; background: rgba(0,0,0,.62); border-left: 3px solid #c0503f; }
-#status .need b { display: block; color: #ff8a7a; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-#status .need span { display: block; margin-top: 2px; color: var(--dim); font-size: 12px; line-height: 1.3; white-space: normal; }
+#status .need { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+#status .need b { color: #e9a092; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+#status .need span { color: var(--dim); font-size: 12px; }
 .trk.op.lost b { color: #ff7a6a; }
 #right-col { position: absolute; right: 22px; top: 256px; width: 270px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+/* Out of the way until there is something to see: these sink back when nothing in them has changed for a few seconds. */
+#vitals, #weapon-box, #status, #tracker, #hotbar { transition: opacity .9s ease; }
+#vitals.idle { opacity: .18; }
+#weapon-box.idle { opacity: .28; }
+#weapon-box.idle #hotbar { opacity: 0; }
+#status.idle { opacity: .4; }
+#tracker.idle { opacity: 0; }
 #hud.no-map #minimap { display: none; }
 /* F1: nothing on screen but the world and what you are holding. The screen fade and a scope still show. */
 #hud.hud-off > :not(#sleep-veil):not(#scope):not(#overhead) { visibility: hidden !important; }
@@ -391,6 +398,10 @@ body.waking #hud > * { visibility: hidden; }
 .dz-item svg { width: calc(100% - 10px); max-width: 84px; aspect-ratio: 2 / 1; height: auto; filter: drop-shadow(0 1px 0 rgba(0,0,0,.6)); }
 .dz-item.flat svg { width: auto; height: 26px; max-width: calc(100% - 10px); }
 .dz-item.blk svg { width: 30px; height: 30px; aspect-ratio: 1; }
+/* The item itself, drawn from its model. */
+.dz-item img.ico { display: block; width: calc(100% - 8px); max-width: 112px; aspect-ratio: 2 / 1; height: auto; object-fit: contain; pointer-events: none; user-select: none; }
+.dz-item.flat img.ico { width: auto; height: 34px; max-width: calc(100% - 8px); }
+.dz-item img.ico.sq, .dz-item.blk img.ico { width: 40px; height: 40px; aspect-ratio: 1; }
 .dz-item .q { position: absolute; top: 2px; right: 2px; z-index: 1; font: 10px var(--mono); color: var(--ink); background: rgba(10,10,9,.78); padding: 0 3px; text-shadow: 0 1px 0 #000; }
 .dz-item .n { position: absolute; left: 2px; bottom: 2px; z-index: 1; font-size: 11px; color: var(--ink); background: rgba(10,10,9,.78); padding: 0 4px; text-shadow: 0 1px 0 #000; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dz-item:hover, .dz-item.sel { border-color: rgba(233,228,216,.4); background: rgba(200,69,58,.08); }
@@ -483,7 +494,7 @@ body.waking #hud > * { visibility: hidden; }
 .cd-switch.on { color: var(--ink); border-color: var(--amber); }
 .cd-switch.on i { background: rgba(200,69,58,.45); }
 .cd-switch.on i::after { left: 16px; background: var(--ink); }
-.cd-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 14px 0 16px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+.cd-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0 16px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
 .cd-stats span { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; color: var(--faint); font-size: 11px; }
 .cd-stats span + span { border-left: 1px solid var(--line); }
 .cd-stats b { color: var(--ink); font: 600 16px var(--mono); }
@@ -646,63 +657,49 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
    conversation panel is centred without a transform while it is up, so the board's fixed position is the screen's. */
 #dialog:has(.jboard) #dialog-panel { left: 0; right: 0; margin: 0 auto; transform: none; }
 .jboard { position: absolute; z-index: 2; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: min(1100px, 94vw); height: min(600px, calc(90vh - 250px)); display: flex; flex-direction: column; background: rgba(10,10,9,.88); border: 2px solid rgba(233,228,216,.22); border-left: 3px solid var(--amber); box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 18px 48px rgba(0,0,0,.55); backdrop-filter: blur(8px); }
-.jb-title { display: flex; align-items: baseline; gap: 16px; padding: 14px 20px 10px; border-bottom: 1px solid var(--line); flex: none; }
-.jb-title h2 { margin: 0; font-size: 22px; }
-.jb-title small { color: var(--dim); font-size: 14px; }
-.jb-head { display: flex; align-items: flex-end; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); flex: none; }
-.jb-tab { padding: 11px 16px 9px; color: var(--dim); font: 600 15px var(--sans); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; cursor: pointer; }
+/* Quiet: a head with where you are and the two sides of the board, the notes down the left, the one you picked on the right. */
+.jb-title { display: flex; align-items: baseline; gap: 14px; padding: 14px 20px 0; border-bottom: 1px solid var(--line); flex: none; }
+.jb-title h2 { margin: 0; font-size: 20px; }
+.jb-title small { color: var(--faint); font-size: 13px; margin-right: 18px; }
+.jb-tab { padding: 6px 2px 10px; margin: 0 10px -1px 0; color: var(--faint); font: 600 14px var(--sans); border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; transition: color .15s; }
 .jb-tab:hover { color: var(--ink); }
-.jb-tab.on { color: var(--amber); border-bottom-color: var(--amber); }
-.jb-sum { margin-left: auto; align-self: center; display: flex; gap: 14px; color: var(--dim); font-size: 13px; }
+.jb-tab.on { color: var(--ink); border-bottom-color: var(--amber); }
+.jb-sum { margin-left: auto; display: flex; gap: 16px; }
 .jb-sum i { font: normal 13px var(--mono); color: var(--faint); }
-.jb-sum i:first-of-type { color: var(--amber); }
-.jb-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); flex: 1; min-height: 0; }
-.jb-list { overflow-y: auto; padding: 2px 12px 12px; border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.jb-list .list-title { margin: 12px 4px 6px; }
-.jb-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; width: 100%; text-align: left; padding: 9px 10px; margin: 0 0 4px; font: inherit; color: inherit; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.06); border-left: 3px solid transparent; cursor: pointer; }
-.jb-row:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); }
-.jb-row.on { background: rgba(200,69,58,.12); border-color: rgba(200,69,58,.45); border-left-color: var(--amber); }
-.jb-row.dim { opacity: .55; }
-.jb-row .jb-kind { grid-row: 1 / 3; align-self: center; }
+.jb-sum i:last-child { color: var(--dim); }
+.jb-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); flex: 1; min-height: 0; }
+.jb-list { overflow-y: auto; padding: 4px 10px 12px; border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.jb-list .list-title { margin: 14px 8px 4px; color: var(--faint); font-size: 11px; }
+.jb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; width: 100%; text-align: left; padding: 8px 10px; margin: 0; font: inherit; color: inherit; background: none; border: 0; border-left: 2px solid transparent; cursor: pointer; transition: background .12s; }
+.jb-row:hover { background: rgba(255,255,255,.04); }
+.jb-row.on { background: rgba(255,255,255,.06); border-left-color: var(--amber); }
+.jb-row.dim { opacity: .5; }
 .jb-row b { color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jb-row .jb-pay { color: var(--amber); font: 13px var(--mono); text-align: right; white-space: nowrap; }
-.jb-row .jb-sub { grid-column: 2; color: var(--dim); font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jb-row .jb-state { grid-column: 3; color: #9fd0ff; font-size: 12px; text-align: right; white-space: nowrap; }
-.jb-kind { display: inline-block; width: fit-content; padding: 3px 7px; font: 600 10px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #15120a; background: var(--dim); }
-.jb-kind.kill, .jb-kind.vanguard { background: #c8453a; color: #fff3ec; }
-.jb-kind.fetch { background: #d8b45a; }
-.jb-kind.hold, .jb-kind.night { background: #6aa6c8; }
-.jb-kind.bounty { background: #b07acb; }
-.jb-kind.patrol { background: #7fb069; }
-.jb-kind.courier { background: #d88a3a; color: #1a1208; }
-.jb-empty { color: var(--dim); padding: 16px 6px; }
-.jb-detail { overflow-y: auto; padding: 18px 24px 18px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.jb-detail .op-banner { margin: -18px -24px 14px; }
-.jb-kicker { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 13px; margin-bottom: 8px; }
-.jb-detail h3 { margin: 0 0 8px; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.2; }
-.jb-brief { margin: 0 0 14px; color: #cfc9bb; font: 16px/1.5 var(--talk); }
-.jb-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 14px; }
-.jb-facts span { color: var(--dim); white-space: nowrap; }
-.jb-facts b { color: var(--ink); font-weight: 600; text-align: right; }
-.jb-facts em { font-style: normal; }
-.jb-facts em.ok { color: var(--green); }
-.jb-facts em.bad { color: #ffb9ae; }
-.jb-facts div.ok b { color: var(--green); }
-.jb-facts div.bad b { color: #ffb9ae; }
-.jb-facts.risk b { color: #ffb9ae; }
-.jb-facts.perks { margin: 14px 0 12px; padding: 9px 12px 6px; background: rgba(120,180,100,.08); border-left: 2px solid #9fd08a; }
-.jb-facts.perks > div:first-of-type { border-top: 0; }
-.jb-facts.perks h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #9fd08a; text-transform: uppercase; letter-spacing: .06em; }
-.jb-facts.perks h4 small { text-transform: none; letter-spacing: 0; color: var(--dim); font-weight: 400; }
-.jb-facts.perks b { color: #c4e6b4; }
-.jb-money { margin: 14px 0 12px; }
-.jb-money b { color: var(--amber); font-size: 30px; font-weight: 700; line-height: 1; }
-.jb-money span { margin-left: 8px; color: var(--amber); font-size: 15px; }
-.jb-money p { margin: 4px 0 0; color: var(--dim); font-size: 13px; }
-.jb-act { margin-top: auto; padding: 11px 18px; font: 600 15px var(--sans); color: #fff3ec; background: var(--amber); border: 1px solid var(--amber); cursor: pointer; }
-.jb-act:hover:not(:disabled) { filter: brightness(1.12); }
-.jb-act:disabled { color: var(--faint); background: var(--panel-2); border-color: var(--line); cursor: default; }
-.jb-why { margin: 6px 0 0; color: var(--dim); font-size: 12px; text-align: center; }
+.jb-row .jb-pay { color: var(--dim); font: 13px var(--mono); text-align: right; white-space: nowrap; }
+.jb-row.on .jb-pay { color: var(--ink); }
+.jb-row .jb-sub { color: var(--faint); font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jb-row .jb-state { color: var(--dim); font-size: 12px; text-align: right; white-space: nowrap; }
+.jb-empty { color: var(--faint); padding: 18px 8px; }
+.jb-detail { overflow-y: auto; padding: 20px 26px 18px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.jb-detail .op-banner { margin: -20px -26px 16px; }
+.jb-detail h3 { margin: 0 0 10px; color: var(--ink); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.jb-note { margin: 0 0 6px; color: #cfc9bb; font: 16px/1.55 var(--talk); }
+.jb-sign { margin: 0 0 14px; color: var(--dim); font: 14px var(--talk); text-align: right; }
+.jb-sign::before { content: '- '; }
+.jb-line { margin: 8px 0 0; color: var(--dim); font: 13px var(--mono); }
+.jb-line.bad { color: #e9a092; }
+.jb-terms { list-style: none; margin: 12px 0 0; padding: 0; color: var(--ink); font-size: 14px; }
+.jb-terms li { padding: 4px 0; }
+.jb-terms li span { display: inline-block; min-width: 118px; color: var(--faint); font-size: 13px; }
+.jb-terms li.perk, .jb-terms li.risk { color: var(--dim); }
+.jb-money { margin: 16px 0 14px; }
+.jb-money b { color: var(--ink); font: 600 26px var(--mono); line-height: 1; }
+.jb-money span { margin-left: 8px; color: var(--dim); font-size: 14px; }
+.jb-money p { margin: 5px 0 0; color: var(--faint); font-size: 13px; }
+.jb-act { margin-top: auto; padding: 10px 18px; font: 600 15px var(--sans); color: var(--ink); background: rgba(200,69,58,.18); border: 1px solid var(--amber); cursor: pointer; transition: background .12s; }
+.jb-act:hover:not(:disabled) { background: rgba(200,69,58,.34); }
+.jb-act:disabled { color: var(--faint); background: none; border-color: var(--line); cursor: default; }
+.jb-why { margin: 8px 0 0; color: var(--faint); font-size: 13px; text-align: center; }
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 2px 0 12px; max-height: 34vh; overflow-y: auto; }
 .board .card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px 10px; font: inherit; color: inherit; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); border-left: 3px solid #9fd0ff; cursor: pointer; }
 .board .card:hover { background: rgba(159,208,255,.09); border-color: rgba(159,208,255,.35); border-left-color: #9fd0ff; }
@@ -730,6 +727,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 .map-key { display: grid; grid-template-columns: 12px 1fr; gap: 3px 8px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
 .map-key i { display: block; width: 8px; height: 8px; }
 #bigmap { width: 100%; height: 100%; display: block; background: #152c37; cursor: grab; }
+#bigmap, #minimap { filter: saturate(.65) contrast(.93) brightness(.96); }
 #map-side { padding: 6px 16px 14px; overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 /* Loading / death */
@@ -886,6 +884,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
       <div class="s-page on" data-page="display">
         <div class="row" data-hint="Sets field of view, camera shake, film grain, HUD scale and interface opacity together. Cinematic is tighter and rougher with a lighter HUD; Casual is wide and steady with the HUD at full size."><label>Style</label><select id="s-look"><option value="cinematic">Cinematic</option><option value="casual">Casual</option><option value="custom" disabled>Custom</option></select><span></span></div>
         <div class="row" data-hint="How much of the city you see at once, in degrees. Wider shows more but makes things smaller."><label>Field of view</label><input type="range" id="s-fov" data-k="fov" min="60" max="120" step="1"><output id="s-fov-o"></output></div>
+        <div class="row" data-hint="How wide the lens on your gun and hands is. Higher shows more of the gun and the arms, smaller and further off."><label>Weapon field of view</label><input type="range" id="s-vmFov" data-k="vmFov" min="60" max="95" step="1"><output id="s-vmFov-o"></output></div>
         <div class="row" data-hint="Lifts or darkens the whole picture. Nights are meant to be dark; raise this if you cannot see anything at all."><label>Brightness</label><input type="range" id="s-bright" data-k="brightness" min="0.6" max="1.6" step="0.05"><output id="s-bright-o"></output></div>
         <div class="row" data-hint="A different look over the whole picture. Spadeheart is the game's own grade."><label>Colour grade</label><select id="s-grade"><option value="0">Spadeheart</option><option value="1">Natural</option><option value="2">Bleach</option><option value="3">Golden</option><option value="4">Winter</option><option value="5">Noir</option><option value="6">Vivid</option><option value="7">Sepia</option><option value="8">Toxic</option><option value="9">Night shift</option></select><span></span></div>
         <div class="row" data-hint="How much of the chosen colour grade is laid over the game's own look."><label>Grade strength</label><input type="range" id="s-gradeamt" data-k="gradeAmt" min="0" max="1" step="0.05"><output id="s-gradeamt-o"></output></div>

@@ -73,10 +73,75 @@ function lament() {
 }
 export const LAMENT_SCORE = lament();
 
+// Two more for the menu, on the same piano in the same room, so the title screen is not the one piece over and over. Both written for
+// the game. Each bar: its chord for the left hand, low to high, and the tune over it as [step, note], a step being one of the left
+// hand's notes.
+
+// A nocturne in F minor: the left hand rocking through each chord in six, the tune slow over the top, once through and then again an
+// octave up and softer, and a held chord at the end.
+const NOCTURNE = [
+  ['F2 C3 F3 Ab3', [[0, 'C5'], [3, 'Ab4']]], ['Db2 Ab2 Db3 F3', [[0, 'F4'], [2, 'Ab4'], [4, 'Db5']]],
+  ['Bb1 F2 Bb2 Db3', [[0, 'C5'], [3, 'Bb4']]], ['C2 G2 C3 E3', [[0, 'G4'], [3, 'E4']]],
+  ['F2 C3 F3 Ab3', [[0, 'C5'], [3, 'F5']]], ['Eb2 Bb2 Eb3 G3', [[0, 'Eb5'], [2, 'Db5'], [4, 'C5']]],
+  ['Ab1 Eb2 Ab2 C3', [[0, 'C5'], [3, 'Eb5']]], ['C2 G2 C3 E3', [[0, 'E4'], [3, 'G4']]],
+  ['Bb1 F2 Bb2 Db3', [[0, 'F5'], [3, 'Db5']]], ['F2 C3 F3 Ab3', [[0, 'C5'], [3, 'Ab4']]],
+  ['Db2 Ab2 Db3 F3', [[0, 'Bb4'], [2, 'Ab4'], [4, 'F4']]], ['C2 G2 C3 E3', [[0, 'G4'], [3, 'E4']]],
+  ['F2 C3 F3 Ab3', [[0, 'Ab4'], [3, 'C5']]], ['Bb1 F2 Bb2 Db3', [[0, 'Db5'], [2, 'C5'], [4, 'Bb4']]],
+  ['C2 G2 C3 E3', [[0, 'G4'], [3, 'E4']]], ['F2 C3 F3 Ab3', [[0, 'F4']]],
+];
+function nocturne() {
+  const out = [], STEP = .42;
+  let t = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    NOCTURNE.forEach(([chord, tune], b) => {
+      const c = chord.split(' ');
+      [c[0], c[1], c[2], c[3], c[2], c[1]].forEach((n, i) => out.push({ t: t + i * STEP, m: midi(n), v: i === 0 ? .4 : .27 }));
+      for (const [at, n] of tune) out.push({ t: t + at * STEP + .015, m: midi(n) + pass * 12, v: (pass ? .36 : .5) * (b === NOCTURNE.length - 1 ? .9 : 1) });
+      t += STEP * 6 * (pass === 1 && b >= NOCTURNE.length - 2 ? 1.25 : 1);
+    });
+  }
+  'F2 C3 F3 Ab3 C4 F4'.split(' ').forEach((n, k) => out.push({ t: t + .3 + k * .15, m: midi(n), v: .34 }));
+  return { notes: out, length: t + 8 + REST };
+}
+
+// A slow waltz in A minor, the kind a band plays last when the hall is nearly empty: a low note on the one, the chord on two and three,
+// the tune turning round over it. Twice through, slowing at the end.
+const WALTZ = [
+  ['A1 E3 A3 C4', [[0, 'E5'], [2, 'C5']]], ['D2 F3 A3 D4', [[0, 'D5'], [2, 'A4']]],
+  ['E2 E3 G#3 B3', [[0, 'B4'], [2, 'G#4']]], ['A1 E3 A3 C4', [[0, 'A4']]],
+  ['F1 F3 A3 C4', [[0, 'C5'], [1, 'A4'], [2, 'F4']]], ['G1 G3 B3 D4', [[0, 'D5'], [2, 'B4']]],
+  ['C2 E3 G3 C4', [[0, 'E5'], [2, 'G5']]], ['E2 E3 G#3 B3', [[0, 'G#4'], [1, 'B4'], [2, 'E5']]],
+  ['A1 E3 A3 C4', [[0, 'A5'], [2, 'E5']]], ['D2 F3 A3 D4', [[0, 'F5'], [1, 'D5'], [2, 'A4']]],
+  ['G1 G3 B3 D4', [[0, 'B4'], [2, 'D5']]], ['C2 E3 G3 C4', [[0, 'C5'], [1, 'E5'], [2, 'G5']]],
+  ['F1 F3 A3 C4', [[0, 'F5'], [2, 'C5']]], ['D2 F3 A3 D4', [[0, 'D5'], [1, 'F5'], [2, 'E5']]],
+  ['E2 E3 G#3 B3', [[0, 'E5'], [1, 'D5'], [2, 'B4']]], ['A1 E3 A3 C4', [[0, 'A4']]],
+];
+function waltz() {
+  const out = [], BEAT = .7;
+  let t = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    WALTZ.forEach(([chord, tune], b) => {
+      const c = chord.split(' '), slow = pass === 1 && b >= WALTZ.length - 3 ? 1 + (b - WALTZ.length + 4) * .14 : 1;
+      out.push({ t, m: midi(c[0]), v: .42 });
+      for (let beat = 1; beat < 3; beat++) c.slice(1).forEach((n, k) => out.push({ t: t + beat * BEAT * slow + k * .012, m: midi(n), v: .2 }));
+      for (const [at, n] of tune) out.push({ t: t + at * BEAT * slow + .02, m: midi(n), v: .48 });
+      t += BEAT * 3 * slow;
+    });
+  }
+  'A1 E2 A2 C3 E3 A3'.split(' ').forEach((n, k) => out.push({ t: t + .4 + k * .15, m: midi(n), v: .32 }));
+  return { notes: out, length: t + 8 + REST };
+}
+
+// What the menu plays: one after another, starting from a different one each time the game is opened.
+export const MENU_SCORES = [SCORE, nocturne(), waltz()];
+
 export class MenuMusic {
   constructor(ctx, dest, sc = SCORE) {
     this.ctx = ctx;
-    this.score = sc;
+    // A list of pieces is played in turn, round and round.
+    this.scores = Array.isArray(sc) ? sc : null;
+    this.si = this.scores ? Math.floor(Math.random() * this.scores.length) : 0;
+    this.score = this.scores ? this.scores[this.si] : sc;
     this.fade = ctx.createGain();
     this.fade.gain.value = 0;
     this.fade.connect(dest);
@@ -148,7 +213,10 @@ export class MenuMusic {
       const n = S.notes[this.next];
       this.strike(Math.max(now + .02, this.origin + n.t + (Math.random() - .5) * .012), n.m, n.v * (.94 + Math.random() * .12));
       this.next++;
-      if (this.next >= S.notes.length) { this.next = 0; this.origin += S.length; }
+      if (this.next >= S.notes.length) {
+        this.next = 0; this.origin += S.length;
+        if (this.scores) { this.si = (this.si + 1) % this.scores.length; this.score = this.scores[this.si]; return; }
+      }
     }
   }
 

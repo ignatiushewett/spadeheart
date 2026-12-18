@@ -2,12 +2,19 @@
 // homes, routines and work, guards on the walls, gates that open for you, patrols on the streets outside.
 import { WX, WZ, STREET_Y, WATER_Y, G } from '../shared/constants.js';
 import { xU, zV, ROLES } from '../shared/layout.js';
+import { wordFrom } from './places.js';
+import { lookOf } from './people.js';
 import { ITEMS, RUMORS, randomName, buildStock, pickFocus, CITIZENSHIP, papersFor, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from './items.js';
 import { NPC_WEAPON, WARDROBE } from '../engine/actors.js';
 import { isGlass as isGlassId, M, MOVING } from '../shared/materials.js';
+import { civilianPhase, localExchange } from './camplife.js';
+import { CAMP_STORIES } from './campstories.js';
+import { DAILY_TALK } from './dailytalk.js';
 import { LORE, COMMON_BARKS, ACTIVITY_BARKS, CONVERSATIONS, CAMP_TALK } from './camplore.js';
 import { MORE_TALK, MORE_BARKS, COMPANION_TALK, COMPANION_BARKS } from './chatter.js';
 for (const k in MORE_TALK) if (CONVERSATIONS[k]) CONVERSATIONS[k].push(...MORE_TALK[k]);
+for (const k in DAILY_TALK) CONVERSATIONS[k].push(...DAILY_TALK[k]);
+for (const k in CAMP_STORIES) CAMP_TALK[k].push(...CAMP_STORIES[k]);
 for (const k in MORE_BARKS) if (COMMON_BARKS[k]) COMMON_BARKS[k].push(...MORE_BARKS[k]);
 // Lines that belong to one camp or one person: heard twice, they give the game away, so they come round rarely.
 const BAR_HIRES = 3;           // guns for hire waiting at each bar
@@ -46,6 +53,18 @@ const PANIC_KIDS = ['Mom? Mom!', 'I want to go home!', 'Are they coming in?', "I
 const pickOf = (a) => a[Math.floor(rand() * a.length)];
 const pickName = () => randomName();
 
+// What someone carries to their work: whoever is off to build or mend, a crate of timber or a block of masonry; to the garden, a sack;
+// to the market or the stores, some of them a crate. Which, by who they are, so it is the same thing every trip.
+function carryOf(n) {
+  let h = 0;
+  for (const ch of n.name || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const k = n.task.kind;
+  if (k === 'work') return h % 3 === 2 ? 2 : 1;
+  if (k === 'farm') return h % 2 ? 3 : 0;
+  if (k === 'shop' || k === 'market' || k === 'stand') return h % 5 === 1 ? 1 : 0;
+  return 0;
+}
+
 // dmg, seconds between shots, range, sound. Melee weapons (range 0) only matter up close.
 const NPC_GUNS = {
   pistol: { dmg: 40, rate: .75, range: 48, sound: 'pistol', label: 'pistol' },
@@ -53,7 +72,7 @@ const NPC_GUNS = {
   shotgun: { dmg: 95, rate: 1, range: 34, sound: 'shotgun', label: 'shotgun' },
   smg: { dmg: 34, rate: .3, range: 50, sound: 'smg', label: 'SMG' },
   sniper: { dmg: 220, rate: 1.7, range: 140, sound: 'sniper', label: 'rifle' },
-  lmg: { dmg: 46, rate: .18, range: 88, sound: 'rifle', label: 'machine gun' },
+  lmg: { dmg: 46, rate: .18, range: 88, sound: 'lmg', label: 'machine gun' },
   crossbow: { dmg: 130, rate: 1.4, range: 78, sound: null, label: 'crossbow' },
   bat: { label: 'bat' }, machete: { label: 'machete' }, katana: { label: 'sword' }, axe: { label: 'axe' }, spear: { label: 'spear' },
 };
@@ -101,10 +120,8 @@ const DOCK = {
   wash: { keep: .4, why: 'The Assembly voted on your case. It was close.' },
   union: { keep: .15, why: 'Failure to meet a tasking. Nobody at Fort Vigil gets partial credit.' },
   sheep: { keep: .2, why: 'The Judge has ruled on it, and she does not hear appeals.' },
-  tompkins: { keep: .35, why: 'Nobody here wants to fine you. There just is not much left in the tin.' },
   morning: { keep: .3, why: 'Those spades were going to buy antibiotics.' },
   garvey: { keep: .3, why: 'A deal is a deal, and Coach Calloway has a whole team to feed.' },
-  tryon: { keep: .15, why: 'The shortfall has been entered in the ledger, in a very nice hand.' },
 };
 const DEFEND_REAL_HELP = 30;   // kills it takes before your help buys the camp more time
 const SPADE = '\u2660\ufe0e';
@@ -112,11 +129,10 @@ const SPADE = '\u2660\ufe0e';
 const BODY_HIT = 1 / 80;
 const FF_GRACE = 600;
 // What people put their weapon away to do.
-const STOW_TASKS = { sleep: 1, work: 1, farm: 1, sit: 1, teach: 1, class: 1, shop: 1, warm: 1, play: 1 };
+const STOW_TASKS = { browse: 1, mourn: 1, talk: 1, sleep: 1, work: 1, farm: 1, sit: 1, teach: 1, class: 1, shop: 1, warm: 1, play: 1 };
 const WATCH_SIGHT = 85;   // how far out the watch on a wall picks targets: what they could make out well enough to hit   // seconds of play between stray rounds that are let go without harm
 // Said round a fire, to whoever else is there.
-const WARM_LINES = ['Nights are getting colder.', 'Do not let it go out, whatever you do.', 'Feels like the first warm thing in a week.', 'Remember takeout? I would kill for takeout.',
-  'Pass me that log.', 'Hands are finally working again.', 'Who is on the wall tonight?', 'You smell that? Somebody is burning a tyre again.', 'My dad used to do this every summer. Upstate.'];
+const WARM_LINES = ["Leave that end sticking out. It's still wet.", "Mind your coat.", "My socks are nearly dry.", "Can someone turn that log?", "Smoke's following me round.", "Any chance of a spot by the coals?"];
 const POSE = { drill: 7.5, drillcmd: 4, cower: 5, warm: 0, sit: 5, class: 5, sleep: 7, work: 6, farm: 6, talk: 4, teach: 4, shop: 0, browse: 0, stand: 0, mourn: 0, patrol: 0, play: 4 };
 
 // Whoever calls the drill.
@@ -280,7 +296,7 @@ const MUZZLE = { 1: [.66, .0975], 2: [-.62, .09], 3: [-.70, .123], 4: [-.06, .10
 const TORCH_MOUNT = { 0: [.98, .1], 1: [.66, .03], 2: [-.22, .02], 3: [-.24, .0], 4: [-.05, .05], 5: [.05, .0], 6: [.1, .0], 7: [.3, .02] };
 
 // How much a camp has to spend it on: what it charges to take you back.
-const BAIL_WEALTH = { bryant: 1.6, battery: 1.3, wash: .6, union: 1.2, sheep: 1.1, tompkins: .5, morning: .9, garvey: .7, tryon: 1.4 };
+const BAIL_WEALTH = { bryant: 1.6, battery: 1.3, wash: .6, union: 1.2, sheep: 1.1, morning: .9, garvey: .7 };
 
 class NPC {
   constructor(kind, x, y, z, opts = {}) {
@@ -404,8 +420,10 @@ export class NPCs {
       for (const p of c.poiBy.sleep || []) p.edges = (p.seats || []).map((q) => ({ x: q.x, z: q.z, kind: 'sit', yaw: q.yaw, seat: true, bed: p }));
       const h = c.hall;
       c.hallEdges = h ? (c.poiBy.sleep || []).filter((p) => p.x > h.x0 && p.x < h.x1 + 1 && p.z > h.z0 && p.z < h.z1 + 1).flatMap((p) => p.edges) : [];
+      this.upstairs(c);
     }
     for (const p of c.pois) { p.by = null; if (p.edges) for (const e of p.edges) e.by = null; }
+    for (const p of c.upPois || []) { p.by = null; for (const e of p.edges) e.by = null; }
     if (c.drill) { c.drill.cmd.by = null; for (const q of c.drill.ranks) q.by = null; }
     for (const p of c.hallPois || []) p.by = null;
     for (const p of c.hallYard || []) p.by = null;
@@ -492,6 +510,8 @@ export class NPCs {
       const weapon = kid ? null : rand() < .9 ? pickOf(c.folkWeapons) : null;
       const n = add(new NPC('resident', 0, STREET_Y, 0, { weapon, kid, variant: row(c.wardrobe), hp: kid ? 120 : 220 }));
       if (!kid) adults.push(n);
+      // One in twenty or so has a guitar, and plays it when they sit down (see strummers).
+      if (!kid && n.personaSeed % 23 === 7) n.guitar = true;
     }
     // There is always a line at the town hall.
     if (c.hallQueue) for (let k = 0; k < c.hallQueue.length + 3; k++) { const q = adults.pop(); if (q) q.hallQueue = true; }
@@ -729,19 +749,120 @@ export class NPCs {
     }
     // After dark most people are in bed. The rest drift to the stalls, where a lot of what changes hands at that hour isn't on the counter.
     if (night) return r < .66 ? 'sleep' : r < .8 ? 'warm' : r < .88 ? 'sit' : r < .95 ? 'market' : 'talk';
-    if (evening) return r < .26 ? 'sit' : r < .44 ? 'market' : r < .58 ? 'talk' : r < .72 ? 'warm' : r < .76 ? 'stroll' : r < .8 ? 'hall' : r < .9 ? 'shop' : 'sleep';
-    if (morning) return r < .18 ? 'shop' : r < .38 ? 'sit' : r < .46 ? 'warm' : r < .52 ? 'stroll' : r < .82 ? 'work' : r < .86 ? 'hall' : 'talk';
+    // Anyone not at work would mostly rather sit somewhere than walk about: a step, a crate, a bench, the end of a bed.
+    if (evening) return r < .34 ? 'sit' : r < .48 ? 'market' : r < .62 ? 'talk' : r < .76 ? 'warm' : r < .78 ? 'stroll' : r < .82 ? 'hall' : r < .9 ? 'shop' : 'sleep';
+    if (morning) return r < .16 ? 'shop' : r < .46 ? 'sit' : r < .54 ? 'warm' : r < .57 ? 'stroll' : r < .87 ? 'work' : r < .91 ? 'hall' : 'talk';
     if (r < .29) return 'work';
     if (r < .37) return 'farm';
-    if (r < .46) return 'shop';
-    if (r < .6) return 'talk';
-    if (r < .77) return 'sit';
-    if (r < .81) return 'hall';     // in at the town hall: a seat, a queue, somebody to argue with
-    if (r < .89) return 'stroll';   // down the lanes, or round the houses, for no reason they could tell you
-    if (r < .92) return 'sleep';    // a nap: it was a long night on the wall
-    if (r < .95) return 'warm';
-    if (r < .97) return 'mourn';
+    if (r < .44) return 'shop';
+    if (r < .57) return 'talk';
+    if (r < .84) return 'sit';
+    if (r < .87) return 'hall';     // in at the town hall: a seat, a queue, somebody to argue with
+    if (r < .91) return 'stroll';   // down the lanes, or round the houses, for no reason they could tell you
+    if (r < .94) return 'sleep';    // a nap: it was a long night on the wall
+    if (r < .97) return 'warm';
+    if (r < .99) return 'mourn';
     return 'stand';
+  }
+
+  // Upstairs in the walk-ups. Every floor of a rowhouse has the beds the ground floor has (camps.js), so the same places to sleep, and to
+  // sit on the end of a bed, a floor or three up: in at the door, along the front of the room and up the switchback in the back corner.
+  // Added after the ground floor's, so nothing already handed out by its place in the list moves.
+  upstairs(c) {
+    const sleep = c.poiBy.sleep;
+    if (!sleep) return;
+    const ground = sleep.slice();
+    for (const p of c.parts) {
+      if (p.t !== 'rowhouse' || !(p.floors > 1) || (p.face !== 'S' && p.face !== 'N')) continue;
+      const W = p.x1 - p.x0 + 1, D = p.z1 - p.z0 + 1, S = p.face === 'S', sd = p.sd || 1;
+      if (W < 8 || D < 9) continue;
+      // (u, v): across the front and back from it, as the builder lays the house out, to the world.
+      const st = { sa: W - 5, sb: D - 7, sd, at: S ? (u, v) => [p.x0 + u, p.z1 + 1 - v] : (u, v) => [p.x1 + 1 - u, p.z0 + v] };
+      const [ix, iz] = st.at(p.door + (p.dw || 2) / 2, sd + 1.6);
+      st.inside = { x: ix, z: iz };
+      const mine = ground.filter((q) => q.x > p.x0 && q.x < p.x1 + 1 && q.z > p.z0 && q.z < p.z1 + 1);
+      for (let f = 1; f < p.floors; f++) for (const q of mine) {
+        const up = { st, f, y: STREET_Y + f * 5 };
+        const b = { x: q.x, z: q.z, kind: 'sleep', yaw: q.yaw, up };
+        b.edges = (q.edges || []).map((e) => ({ x: e.x, z: e.z, kind: 'sit', yaw: e.yaw, seat: true, bed: b, up }));
+        sleep.push(b); (c.upPois || (c.upPois = [])).push(b);
+      }
+    }
+  }
+
+  // From just inside a walk-up's door to (x, z) on floor f, as x, y, z triples: along the front of the room to the foot of the stairs,
+  // half a flight up the lane against the side wall, across the landing, the other half up the room side onto the floor above, as many
+  // times as it takes, then back along the front of that floor and in to the place. Down is the same, backwards.
+  stairWay(st, f, x, z) {
+    const { at, sa, sb, sd } = st, cv = sd + 1.6, pts = [st.inside.x, STREET_Y, st.inside.z];
+    const pt = (u, v, y) => { const [px, pz] = at(u, v); pts.push(px, y, pz); };
+    pt(sa + 3, cv, STREET_Y);
+    // Each step is taken at its edge, a block up at a time, rather than walked as a slope through the steps.
+    for (let k = 0; k < f; k++) {
+      const y = STREET_Y + k * 5;
+      pt(sa + 3, Math.max(cv, sb + .5), y);
+      for (let s = 1; s <= 3; s++) { pt(sa + 3, sb + s - .14, y + s - 1); pt(sa + 3, sb + s + .14, y + s); }
+      pt(sa + 3, sb + 4.9, y + 3); pt(sa + 1, sb + 4.9, y + 3);
+      pt(sa + 1, sb + 4.14, y + 3); pt(sa + 1, sb + 3.86, y + 4); pt(sa + 1, sb + 3.14, y + 4); pt(sa + 1, sb + 2.86, y + 5);
+      pt(sa + 1, sb + .5, y + 5);
+      if (k + 1 < f) pt(sa + 3, sb + .5, y + 5);
+    }
+    const y = STREET_Y + f * 5, [, cz] = at(0, cv);
+    pt(sa + 1, cv, y);
+    pts.push(x, y, cz, x, y, z);
+    return pts;
+  }
+
+  // From where they are on a floor to another place on it: out to the front of the room, along it, and in.
+  acrossFloor(n, poi) {
+    const st = poi.up.st, y = n.floorY, [, cz] = st.at(0, st.sd + 1.6);
+    n.climb = { pts: [n.x, y, cz, poi.x, y, cz, poi.x, y, poi.z], i: 0, up: poi.up, poi };
+  }
+
+  // Up to a place upstairs, from inside the door.
+  goUp(n, poi) {
+    n.climb = { pts: this.stairWay(poi.up.st, poi.up.f, poi.x, poi.z), i: 0, up: poi.up, poi };
+    n.path = null;
+  }
+
+  // Back down from wherever they are upstairs to inside the door, before going anywhere else.
+  goDown(n) {
+    const A = n.upAt;
+    // Moved off somewhere by something else while they were up there: they are simply down again.
+    if (!A || Math.hypot(n.x - A.st.inside.x, n.z - A.st.inside.z) > 24) { n.floorY = 0; n.upAt = null; n.y = STREET_Y; n.climb = { pts: [n.x, STREET_Y, n.z], i: 0, up: null }; n.arrived = false; n.path = null; return; }
+    const w = this.stairWay(A.st, A.f, n.x, n.z), pts = [];
+    for (let i = w.length - 3; i >= 0; i -= 3) pts.push(w[i], w[i + 1], w[i + 2]);
+    n.climb = { pts, i: 0, up: null };
+    n.arrived = false; n.path = null;
+  }
+
+  // Walking a fixed way through a building, off the walking grid: up and down the steps, at a walk.
+  climbStep(n, dt) {
+    const R = n.climb, P = R.pts;
+    let left = Math.min(n.speed, 2.4) * dt;
+    n.phase += left * 2.1; n.state = .7;
+    while (left > 0 && R.i < P.length) {
+      const dx = P[R.i] - n.x, dy = P[R.i + 1] - n.y, dz = P[R.i + 2] - n.z, d = Math.hypot(dx, dz, dy * .6);
+      if (Math.abs(dx) + Math.abs(dz) > .02) n.yaw = Math.atan2(dx, dz);
+      if (d <= left) { n.x = P[R.i]; n.y = P[R.i + 1]; n.z = P[R.i + 2]; left -= d; R.i += 3; continue; }
+      n.x += dx / d * left; n.y += dy / d * left; n.z += dz / d * left; left = 0;
+    }
+    if (R.i < P.length) return;
+    n.climb = null; n.path = null;
+    const t = n.task;
+    if (R.up) {
+      n.floorY = R.up.y; n.upAt = R.up;
+      // Only there if this is still where they mean to be: if their plans changed on the way up, they come back down.
+      n.arrived = !!(t && t.poi === R.poi);
+      if (n.arrived) { if (R.poi.yaw !== undefined) n.yaw = R.poi.yaw; n.state = POSE[t.kind] ?? 0; }
+    } else { n.floorY = 0; n.upAt = null; n.y = STREET_Y; n.arrived = false; }
+  }
+
+  // Who is playing a guitar in a settlement right now: never more than a few at once, so it stays something you come across.
+  strummers(c) {
+    const all = this.strumSet || (this.strumSet = {}), S = all[c.id] || (all[c.id] = new Set());
+    for (const m of S) if (m.dead || !m.task || !m.task.strum || m.camp !== c.id) S.delete(m);
+    return S;
   }
 
   // People mostly keep to their own part of town, which keeps every quarter of the camp busy.
@@ -885,17 +1006,23 @@ export class NPCs {
     // the siren stops.
     if (n.kind === 'resident' && this.hunting(c.id)) {
       // A bed, a seat in the bar or the hall, any seat or bench, a workbench or a desk; and failing all of that, down where they stand.
-      const spot = (n.bed && (!n.bed.by || n.bed.by === n) ? n.bed : this.freePoi(c, 'sleep', n))
+      // Already up the stairs of a walk-up, where they are is as good a place as any.
+      const was = n.task && n.task.poi, here = n.floorY && n.arrived && was && was.up && was.up.y === n.floorY && !was.by ? was : null;
+      const spot = here || (n.bed && (!n.bed.by || n.bed.by === n) ? n.bed : this.freePoi(c, 'sleep', n))
         || (c.bar && c.bar.pois.find((q) => !q.by && q.kind === 'sit')) || (c.hallPois || []).find((q) => !q.by && q.kind === 'sit')
         || this.freePoi(c, 'sit', n) || this.freePoi(c, 'work', n) || this.freePoi(c, 'class', n);
       n.task = { poi: spot || { x: n.x, z: n.z, kind: 'cower' }, kind: 'cower', loose: !spot, t: 40 + rand() * 30, hide: true };
       if (spot) spot.by = n;
-      n.path = null; n.pathI = 0; n.arrived = !spot;
+      n.path = null; n.pathI = 0; n.arrived = !spot || spot === here;
+      if (spot && spot === here) n.state = POSE.cower ?? n.state;
       return;
     }
     let kind = milling ? 'market' : this.scheduleKind(n);
     const tod = this.g.tod;
     const wet = this.g.weather && this.g.weather.rain > .3;
+    // A free desk at the front of the school takes one adult off ordinary duties.
+    if (tod >= .3 && tod < .68 && !n.kid && !n.browser && !n.hire && !n.hallGoer && !n.hallQueue && !n.hallYard &&
+        (kind === 'work' || kind === 'talk') && c.poiBy.teach?.some(p => !p.by)) kind = 'teach';
     if (wet && !n.kid && (kind === 'stroll' || kind === 'stand' || kind === 'talk' || kind === 'warm' || kind === 'farm' || kind === 'market' || kind === 'mourn')) kind = rand() < .55 ? 'hall' : rand() < .5 ? 'sleep' : 'sit';
     // In at the hall: one of its seats, or out of the weather along its walls. Failing that, a seat anywhere.
     if (kind === 'hall') {
@@ -910,7 +1037,7 @@ export class NPCs {
       kind = 'sit';
     }
     const idler = n.browser;
-    if (idler && kind !== 'sleep' && rand() < .75) kind = 'browse';
+    if (idler && kind !== 'sleep' && rand() < .55) kind = 'browse';
     else if (kind === 'shop' && rand() < .5) kind = 'browse';
     else if (n.armed && !n.kid && kind === 'stand' ) kind = 'patrol';
     else if (n.armed && !n.kid && kind === 'work' && rand() < .25) kind = 'patrol';
@@ -940,7 +1067,7 @@ export class NPCs {
     if (poi && poi.bed && !n.kid && !poi.bed.by && !poi.bed.edges.some((e) => e.by) && rand() < .3) { poi = poi.bed; kind = 'sleep'; }
     // Off to the bar: always, for a gun waiting to be hired; often of an evening for the regulars, and now and then for anyone else.
     const barHire = n.hire && !n.marketHire;
-    if (c.bar && kind !== 'sleep' && !n.kid && (barHire || n.barGoer || n.kind === 'follower' || (kind !== 'work' && kind !== 'farm' && rand() < BAR_DROP_IN))) {
+    if (c.bar && kind !== 'teach' && kind !== 'sleep' && !n.kid && (barHire || n.barGoer || n.kind === 'follower' || (kind !== 'work' && kind !== 'farm' && rand() < BAR_DROP_IN))) {
       const evening = this.g.tod > .7 || this.g.tod < .05;
       const go = barHire ? 1 : n.barGoer ? (evening ? .72 : .4) : n.kind === 'follower' ? .3 : evening ? .5 : .28;
       const free = rand() < go ? c.bar.pois.filter((q) => !q.by && q.kind !== 'browse') : [];
@@ -983,12 +1110,21 @@ export class NPCs {
     const time = overnight ? ((.24 + rand() * .1 - tod + 1) % 1) * 1500 : kind === 'sleep' ? 40 + rand() * 120 : kind === 'market' ? (loose ? 7 + rand() * 9 : 30 + rand() * 50) : kind === 'play' ? 2 + rand() * 4 : kind === 'browse' ? 22 + rand() * 28 : kind === 'shop' ? 20 + rand() * 30 : kind === 'sit' ? 120 + rand() * 180 : n.hallYard ? 20 + rand() * 30 : stroll ? 6 + rand() * 16 : idler ? 25 + rand() * 30 : kind === 'warm' ? 90 + rand() * 120 : 75 + rand() * 120;
     n.task = { poi, kind, loose, t: slot < 0 ? time : slot === 0 ? 15 + rand() * 30 : 45 };
     if (slot >= 0) n.task.slot = slot;
+    // Sat down with a guitar: they play it, unless there are already a few playing in the place.
+    // Only with room for it: a guitar is not played pushed up against a table.
+    if (n.guitar && kind === 'sit' && !loose && slot < 0 && poi && poi.yaw !== undefined) {
+      const W = this.g.world, lap = (poi.up ? poi.up.y : STREET_Y) + 1, fx = Math.floor(poi.x + Math.sin(poi.yaw)), fz = Math.floor(poi.z + Math.cos(poi.yaw));
+      const S = this.strummers(c);
+      if (S.size < 3 && !W.solid(fx, lap, fz) && !W.solid(fx, lap + 1, fz)) { n.task.strum = true; S.add(n); }
+    }
     n.path = null;
     n.pathI = 0;
     n.arrived = false;
     if (instant) {
       n.x = poi.x; n.z = poi.z;
       n.arrived = true;
+      // Straight to a place upstairs, or straight down from one: the floor they are on goes with them.
+      if (poi.up || n.floorY || n.climb) { n.climb = null; n.floorY = poi.up ? poi.up.y : 0; n.upAt = poi.up || null; n.y = n.floorY || STREET_Y; }
       n.task.t *= rand();
       if (poi.yaw !== undefined) n.yaw = poi.yaw;
     }
@@ -1057,13 +1193,24 @@ export class NPCs {
     const campId = n.kind === 'follower' ? n.visit : n.camp;
     const c = g.layout.camps[campId];
     const S = g.campSim.state[campId];
+    // On the stairs of a walk-up: nothing else until they are off them. Upstairs, they come back down before going anywhere else.
+    if (n.climb) { this.climbStep(n, dt); return; }
+    // Someone hiding up there stays hidden, trouble or not.
+    const hid = n.task && n.task.hide, tp = n.task && n.task.poi;
+    // Somewhere else on the same floor of the same house: across the room to it, not down the stairs and back up.
+    if (n.floorY && !n.arrived && !n.flee && !(n.threat && !hid) && tp && tp.up && n.upAt && tp.up.st === n.upAt.st && tp.up.y === n.floorY) {
+      this.acrossFloor(n, tp); this.climbStep(n, dt); return;
+    }
+    if (n.floorY && (!n.arrived || n.flee || (n.threat && !hid) || !n.task || !n.task.poi || !n.task.poi.up || n.task.poi.up.y !== n.floorY)) { this.goDown(n); this.climbStep(n, dt); return; }
     if (n.flee) { this.updateFleeing(n, dt, dp, c); return; }
-    // Everyone in a camp lives at street level, or on top of a bed. Nobody gets to stay anywhere else, however they got there.
+    // Everyone in a camp lives at street level (or on the floor of a walk-up they went up to), or on top of a bed. Nobody gets to stay
+    // anywhere else, however they got there.
     if (n.drillW && (!n.task || n.task.kind !== 'drill' || n.threat || n.alarmed)) { n.weaponId = n.drillW; n.drillW = 0; }
-    const rest = n.arrived && n.task && n.task.kind === 'sleep' ? STREET_Y + 1 : STREET_Y;
+    const rest = (n.floorY || STREET_Y) + (n.arrived && n.task && n.task.kind === 'sleep' ? 1 : 0);
     if (n.y !== rest) n.y += Math.sign(rest - n.y) * Math.min(Math.abs(rest - n.y), dt * 12);
     // Trouble is local. Those near it fight or run; the far side of camp hears shooting and carries on.
-    if (n.threat) {
+    if (n.threat && n.floorY && hid) n.calmT = 0;
+    else if (n.threat) {
       n.calmT = 0;
       if (!n.alarmed || (n.arrived && (n.reactT -= dt) <= 0)) this.reactTo(n, c);
     } else if (n.alarmed) {
@@ -1127,20 +1274,29 @@ export class NPCs {
       // Their stall has shut its shutter: nothing to look at, so they move on.
       if ((t.kind === 'browse' || t.kind === 'shop') && n.stall && this.g.shutters && (this.frameN + n.tick) % 30 === 0 && this.g.shutters.closedStall(c, n.stall.x, n.stall.z)) t.t = 0;
       n.state = POSE[t.kind] ?? 0;
+      if (t.kind === 'farm' && (g.time + n.phase) % 13 < 8) n.state = 6.5;
+      // Cut an outdoor break short when the rain sets in. Let startTask reserve shelter.
+      if (!n.inConvo && !n.underRoof && g.weather.rain > .35 && !n.kid &&
+          (t.kind === 'stand' || t.kind === 'talk' || t.kind === 'warm') && t.t > 12) t.t = 3 + rand() * 9;
       // In the ranks: press-ups, then jumping jacks, everyone together, changing over on the call.
       if (t.kind === 'drill') { n.state = Math.floor(g.time / 16) % 2 ? 7.6 : 7.5; n.yaw = t.poi.yaw; if (n.weaponId) { n.drillW = n.weaponId; n.weaponId = 0; } }
       else if (t.kind === 'drillcmd') { n.yaw = t.poi.yaw; if (Math.sin(g.time * 1.7 + n.tick) < -.3) n.state = 0; if (dp < 40 && rand() < dt * .06) this.bark(n, pickOf(DRILL_LINES), 40); }
-      if (n.speakT > 0) { n.speakT -= dt; if (n.state !== 5) n.state = 4; }
+      if (n.turn && n.state === 4) n.state = 0;
+      // Talking with their hands only to somebody: on their own, a line said aloud is just said.
+      if (n.speakT > 0) { n.speakT -= dt; if (n.state !== 5 && !n.turn && (n.inConvo || this.company(n))) n.state = 4; }
       // Stood waiting in a panic: arms going, head turning, never quite still.
       else if (panic > .4 && n.state === 0 && Math.sin(g.time * 1.3 + n.tick * 2.1) > .2) { n.state = 4; if (rand() < dt * 1.5) n.yaw += (rand() - .5) * 1.6; }
       // Round a fire: hands held out to it now and then, and the odd word over it.
       if (t.kind === 'warm' && !(n.speakT > 0)) {
-        if (Math.sin(g.time * .6 + n.tick * 1.3) > .45) n.state = 4;
+        if (!n.inConvo) n.yaw = t.poi.yaw;
         if (t.poi.fire && t.poi.fire.out) t.t = Math.min(t.t, 2);
-        if (dp < 30 && rand() < dt * .008) this.bark(n, pickOf(WARM_LINES), 30);
+        if (!n.inConvo && dp < 30 && this.barkGlobal <= 0 && rand() < dt * .008) {
+          const line = this.freshLine(WARM_LINES, true);
+          if (line) this.bark(n, line, 30);
+        }
       }
       // People at a stall talk with their hands, on and off.
-      if ((t.kind === 'browse' || t.kind === 'market') && !(n.speakT > 0) && Math.sin(g.time * .5 + n.tick * 1.7 + n.phase) > .35) n.state = 4;
+      if (!n.inConvo && t.kind === 'market' && !(n.speakT > 0) && Math.sin(g.time * .5 + n.tick * 1.7 + n.phase) > .35 && this.company(n)) n.state = 4;
       // Time can jump if you slept through it. Nobody stays in bed until noon on that account.
       if (t.kind === 'sleep' && t.t > 40 && g.tod > .3 && g.tod < .7) t.t = 5 + rand() * 35;
       if (t.slot !== undefined) {
@@ -1163,7 +1319,8 @@ export class NPCs {
     if (!n.path) {
       if (this.pathBudget <= 0) { n.state = 0; return; }
       this.pathBudget--;
-      n.path = this.findPath(c, n.x, n.z, t.poi.x, t.poi.z);
+      const via = t.poi.up ? t.poi.up.st.inside : t.poi;
+      n.path = this.findPath(c, n.x, n.z, via.x, via.z);
       // The first point is the middle of the cell they already stand in: heading there means a step backwards.
       n.pathI = n.path && n.path.length > 2 ? 2 : 0;
       if (!n.path) { this.startTask(n, c); return; }
@@ -1204,6 +1361,7 @@ export class NPCs {
       const onPath = n.pathI < n.path.length && !leaving;
       if (n.pathI < n.path.length) { tx = n.path[n.pathI]; tz = n.path[n.pathI + 1]; }
       else if (t.loose) { n.arrived = true; n.state = POSE[t.kind] ?? 0; return; }  // a spot in the open: the end of the path will do
+      else if (t.poi.up) { tx = t.poi.up.st.inside.x; tz = t.poi.up.st.inside.z; }
       else { tx = t.poi.x; tz = t.poi.z; }
       const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
       if (d > .001) { hx = dx / d; hz = dz / d; }
@@ -1218,6 +1376,7 @@ export class NPCs {
       n.x = tx; n.z = tz;
       left -= d;
       if (n.pathI < n.path.length) n.pathI += 2;
+      else if (t.poi.up) { this.goUp(n, t.poi); return; }
       else {
         n.arrived = true;
         if (t.poi.yaw !== undefined) n.yaw = t.poi.yaw;
@@ -3609,26 +3768,59 @@ export class NPCs {
     n.fy = y < STREET_Y - .05 || y > STREET_Y + .05 ? y : undefined;
   }
 
+  // Whether anyone is close enough to be talked to: you, or another person a few steps off. Looked at again every second or so.
+  company(n, r = 4) {
+    const g = this.g;
+    if (n.companyAt > g.time) return n.companyHas;
+    n.companyAt = g.time + .8 + rand() * .5;
+    const P = g.player;
+    let has = (P.x - n.x) ** 2 + (P.z - n.z) ** 2 < r * r * 1.6;
+    if (!has) for (const m of this.list) if (m !== n && !m.dead && (m.x - n.x) ** 2 + (m.z - n.z) ** 2 < r * r && Math.abs(m.y - n.y) < 2) { has = true; break; }
+    return (n.companyHas = has);
+  }
+
+  beginChat(group, lines, urgent = false) {
+    const people = group.slice(0, Math.max(2, lines.length));
+    for (const n of people) n.inConvo = true;
+    this.convos.push({ people, lines, i: 0, t: rand() * .4, urgent });
+  }
+
+  endChat(i) {
+    for (const n of this.convos[i].people) {
+      n.inConvo = false;
+      n.turn = null;
+      n.speakT = 0;
+      n.chatAfter = this.g.time + 12 + rand() * 18;
+      if (n.kind === 'resident' && n.arrived && n.task?.poi.yaw != null) n.yaw = n.task.poi.yaw;
+    }
+    this.convos.splice(i, 1);
+  }
+
   updateChatter(dt) {
     const g = this.g, P = g.player;
     // Conversations already running: the next person speaks when the last has had time to be read.
     for (let i = this.convos.length - 1; i >= 0; i--) {
       const c = this.convos[i];
-      const broken = c.people.some((n) => n.dead || (!c.urgent && (n.alarmed || n.threat || (n.kind === 'resident' && !n.arrived))) || g.ui.dlgNpc === n || (g.coop && g.coop.talkerOf(n)));
+      const broken = c.people.some((n) => n.dead || n.rev || n.state === 7 || this.talkerOf(n) ||
+        (!c.urgent && (n.flee || n.task?.panicked || n.task?.hide || n.alarmed || n.threat ||
+          (n.kind === 'resident' && !n.arrived))) || Math.hypot(n.x - c.people[0].x, n.z - c.people[0].z) > (c.urgent ? 10 : 6.5));
       const far = Math.hypot(c.people[0].x - P.x, c.people[0].z - P.z) > 44;
-      if (broken || far) { for (const n of c.people) n.inConvo = false; this.convos.splice(i, 1); continue; }
-      for (const n of c.people) if (n.task && n.task.t < 4) n.task.t = 4;   // nobody walks off mid-sentence
+      if (broken || far) { this.endChat(i); continue; }
+      for (const n of c.people) if (!c.urgent && n.task && n.task.t > 0 && n.task.t < 4) n.task.t = 4;   // nobody walks off mid-sentence
       c.t -= dt;
       if (c.t > 0) continue;
-      if (c.i >= c.lines.length) { for (const n of c.people) n.inConvo = false; this.convos.splice(i, 1); continue; }
+      if (c.i >= c.lines.length) { this.endChat(i); continue; }
       const who = c.people[c.i % c.people.length], to = c.people[(c.i + 1) % c.people.length];
       // People use each other's names, some of the time.
       const line = c.lines[c.i++].replace('{name}', to.name.split(' ')[0]);
       g.ui.floatSay(who, line, 2.2 + line.length * .03);
       who.speakT = 1.4 + line.length * .03;
       for (const n of c.people) {
-        if (n === who || n.state === 5) continue;
-        if (n.kind === 'resident' || n.kind === 'named') n.yaw = Math.atan2(who.x - n.x, who.z - n.z);
+        const target = n === who ? to : who;
+        if (!c.urgent) n.turn = n === who
+          ? { pose: line.endsWith('?') ? 7 : rand() < .5 ? 2 : 3, start: g.time, duration: who.speakT }
+          : { pose: 1, start: g.time + .6 + rand() * .45, duration: 1.05 };
+        if (n.state !== 5 && (n.kind === 'resident' || n.kind === 'named')) n.yaw = Math.atan2(target.x - n.x, target.z - n.z);
       }
       c.t = 1.5 + line.length * .042 + rand() * .5;
     }
@@ -3637,18 +3829,43 @@ export class NPCs {
     this.chatT -= dt;
     if (this.chatT > 0 || this.convos.length >= 6 || g.ui.modal) return;
     this.chatT = .5 + rand() * .8;
+    const unavailable = n => n.dead || n.inConvo || n.state === 7 || n.rev || this.talkerOf(n);
+    const busy = n => n.chatAfter > g.time || n.alarmed || n.threat || n.flee || n.petT > 0 ||
+      (n.kind === 'resident' && (!n.arrived || n.task?.panicked || n.task?.hide || n.task?.kind === 'drill' || n.task?.kind === 'drillcmd'));
+    // Give nearby residents first refusal. A teacher could otherwise wait
+    // through an entire lesson for a random pick from the whole settlement.
+    let nearby, score = Infinity;
+    for (const n of this.list) {
+      if (n.kind !== 'resident' || n.kid || !n.task || busy(n) || unavailable(n)) continue;
+      const d2 = (n.x - P.x) ** 2 + (n.z - P.z) ** 2;
+      if (d2 > 18 * 18) continue;
+      const weight = (d2 + 16) * (.25 + rand()) * (n.task.kind === 'teach' ? .25 : 1);
+      if (weight < score) { nearby = n; score = weight; }
+    }
     for (let t = 0; t < 14; t++) {
-      const n = this.list[Math.floor(rand() * this.list.length)];
-      if (!n || n.dead || n.inConvo || n.kid || n.state === 7 || n.rev) continue;
+      const n = !t && nearby ? nearby : this.list[Math.floor(rand() * this.list.length)];
+      if (!n || n.kid || unavailable(n)) continue;
       const S = n.camp >= 0 ? g.campSim.state[n.camp] : null, urgent = !!(S && S.inside > 5);
-      if (Math.hypot(n.x - P.x, n.z - P.z) > 34 || (!urgent && (n.alarmed || (n.kind === 'resident' && !n.arrived)))) continue;
+      if (Math.hypot(n.x - P.x, n.z - P.z) > 34 || (!urgent && busy(n))) continue;
+      if (!urgent && this.convos.some(c => c.people.some(m => (m.x - n.x) ** 2 + (m.z - n.z) ** 2 < 100))) continue;
       const group = [n];
+      const teaching = !urgent && n.task?.kind === 'teach';
+      let partner, poolHere, best = Infinity;
       for (const m of this.list) {
-        if (m === n || m.dead || m.inConvo || m.kid || m.state === 7 || m.rev || (m.kind === 'guard') !== (n.kind === 'guard') || (!urgent && m.kind === 'resident' && !m.arrived)) continue;
-        if (m.kind === 'raider' !== (n.kind === 'raider') || Math.abs(m.y - n.y) > 2) continue;
-        if ((m.x - n.x) ** 2 + (m.z - n.z) ** 2 < 72) { group.push(m); if (group.length >= 4) break; }
+        const d2 = (m.x - n.x) ** 2 + (m.z - n.z) ** 2;
+        if (m === n || d2 >= 30 || Math.abs(m.y - n.y) > 2 || unavailable(m) || (!urgent && busy(m))) continue;
+        if (!!m.kid !== teaching || (m.kind === 'guard') !== (n.kind === 'guard') || (m.kind === 'raider') !== (n.kind === 'raider')) continue;
+        if (!urgent && !g.world.los(n.x, n.y + 2, n.z, m.x, m.y + (m.kid ? 1.35 : 2), m.z)) continue;
+        const local = !urgent && localExchange(n, m, g);
+        if (local && d2 < best) { partner = m; poolHere = local; best = d2; }
+        if (group.length < 4 && !teaching && (urgent || (m.task?.kind !== 'teach' && m.task?.kind !== 'mourn'))) group.push(m);
       }
-      if (group.length < 2) continue;
+      if (partner) {
+        const casual = !teaching && n.task.kind !== 'browse' && n.task.kind !== 'mourn';
+        const exchange = this.nextExchange(poolHere, casual ? [CAMP_TALK[n.campKey], CONVERSATIONS.general] : []);
+        if (exchange) { this.beginChat([n, partner], exchange); return; }
+      }
+      if (group.length < 2 || (!urgent && (n.task?.kind === 'mourn' || (partner && n.task?.kind === 'browse')))) continue;
       const job = n.task && n.task.kind;
       const late = g.tod > .8 || g.tod < .22;
       const kind = urgent ? 'alarm' : n.kind === 'raider' ? 'raider' : n.kind === 'wanderer' ? 'road' : n.kind === 'guard' ? 'guard' : n.kind === 'roamer' || n.kind === 'follower' ? 'patrol'
@@ -3659,16 +3876,20 @@ export class NPCs {
         if (n.camp >= 0 && g.director.strength(g.layout.camps[n.camp]) < .62 && rand() < .4) pool = DECLINE_TALK;
         else if (g.weather.rain > .25 && rand() < .3) pool = CONVERSATIONS.rain;
         else if ((g.tod > .8 || g.tod < .22) && rand() < .35) pool = CONVERSATIONS.night;
-        else if (n.campKey && rand() < .2) pool = CAMP_TALK[n.campKey] || pool;
+        else if (n.campKey && rand() < .32) pool = CAMP_TALK[n.campKey] || pool;
       }
-      const lines = this.freshLine(pool);
+      // Keep the alarm audible even if the same emergency lasts a long time.
+      const alternatives = n.kind === 'resident'
+        ? [CONVERSATIONS[kind], CAMP_TALK[n.campKey], CONVERSATIONS.general]
+        : [CONVERSATIONS[kind]];
+      const lines = urgent ? this.freshLine(pool) : this.nextExchange(pool, alternatives);
+      if (!lines) continue;
       if (kind === 'market' || kind === 'nightmarket') {
         // A price is argued between the customer and whoever is behind the counter.
         const seller = group.find((m) => m.kind === 'vendor');
         if (seller) { group.splice(group.indexOf(seller), 1); group.splice(1, 0, seller); }
       }
-      for (const m of group) m.inConvo = true;
-      this.convos.push({ people: group.slice(0, Math.max(2, Math.min(group.length, lines.length))), lines, i: 0, t: rand() * .4, urgent });
+      this.beginChat(!urgent && n.kind === 'resident' ? group.slice(0, 2) : group, lines, urgent);
       return;
     }
   }
@@ -3688,13 +3909,37 @@ export class NPCs {
     if (group.length >= 2) {
       const late = g.tod > .8 || g.tod < .22;
       const pool = g.weather.rain > .25 && rand() < .2 ? CONVERSATIONS.rain : late && rand() < .2 ? CONVERSATIONS.night : rand() < .7 ? COMPANION_TALK : CONVERSATIONS.general;
-      const lines = this.freshLine(pool, true);
+      const lines = this.nextExchange(pool);
       if (!lines) return;
-      for (const m of group) m.inConvo = true;
-      this.convos.push({ people: group.slice(0, Math.max(2, Math.min(group.length, lines.length))), lines, i: 0, t: rand() * .4, urgent: false });
+      this.beginChat(group, lines);
       return;
     }
     if (rand() < CREW_SOLO) { const line = this.freshLine(COMPANION_BARKS, true); if (line) this.bark(a, line, 24); }
+  }
+
+  // Each authored exchange gets a turn before any in the same pool comes
+  // round again. Keep the history across camp unloads and companion chats.
+  nextExchange(pool, alternatives = []) {
+    const heard = this.heard ??= new Map();
+    let fewest = Infinity, choice;
+    // Prefer the current subject on ties, but take an unheard story over
+    // a second trip through a short topic like a camp's local gossip.
+    for (const topic of [pool, ...alternatives]) {
+      if (!topic?.length) continue;
+      let count = 0, best = Infinity, candidate;
+      for (const lines of topic) {
+        const entry = heard.get(lines), plays = entry?.plays ?? 0;
+        if (plays >= fewest || plays > best) continue;
+        if (plays < best) { best = plays; count = 0; candidate = null; }
+        if (entry && this.g.time - entry.at < 1500) continue;
+        if (rand() * ++count < 1) candidate = lines;
+      }
+      if (candidate) { choice = candidate; fewest = best; }
+      if (fewest === 0) break;
+    }
+    if (!choice) return null;
+    heard.set(choice, { plays: fewest + 1, at: this.g.time });
+    return choice;
   }
 
   // Each line rests a while once said: an ordinary one for six minutes, one that belongs to a particular camp or person for twenty-five.
@@ -5356,7 +5601,8 @@ export class NPCs {
     } else {
       n.swingAt = g.time;
       g.particles.tracer(mx, my, mz, x, y, z, 110);
-      if (audio !== false && dist < 30) g.audio.simple('swing', n.x, n.y, n.z);
+      // A crossbow: no bang, only the string and the bolt going, heard close by.
+      if (audio !== false && dist < 40) g.audio.simple(n.gun && n.gun.label === 'crossbow' ? 'crossbow' : 'swing', n.x, n.y, n.z);
     }
   }
 
@@ -5426,7 +5672,7 @@ export class NPCs {
       if (n.grenades > 0 && rand() < .7) g.addPickup(n.x - .5, n.y + .4, n.z + .5, { id: 'grenade', count: n.grenades });
       if (boss) g.addPickup(n.x + .5, n.y + .4, n.z + .5, { id: pickOf(['riot', 'jacket', 'medkit', 'stim']), count: 1 });
     }
-    g.horde.addBody(n.x, n.y, n.z, n.yaw, n.variant, !!n.headless, 0, n.kid);
+    g.horde.addBody(n.x, n.y, n.z, n.yaw, n.variant, !!n.headless, 0, n.kid, lookOf(n));
     if (n.task && n.task.poi && n.task.poi.by === n) n.task.poi.by = null;
     const fi = this.followers.indexOf(n);
     if (fi >= 0) {
@@ -5442,7 +5688,7 @@ export class NPCs {
       if (i >= 0) { g.horde.variant[i] = Math.floor(rand() * 192); if (n.camp >= 0) g.horde.siege[i] = n.camp + 1; }
     }
     if (n.kind !== 'raider' && (n.camp < 0 || rand() < .2)) g.addPickup(n.x, n.y + .4, n.z, { scrip: 6 + Math.floor(rand() * 30) });
-    if (n.kind !== 'raider' && n.armed && rand() < .25) g.addPickup(n.x + .5, n.y + .4, n.z, { id: n.gun && n.gun.sound === 'rifle' ? 'ammo_rifle' : 'ammo_pistol', count: 8 + Math.floor(rand() * 18) });
+    if (n.kind !== 'raider' && n.armed && rand() < .25) g.addPickup(n.x + .5, n.y + .4, n.z, { id: n.gun && (n.gun.sound === 'rifle' || n.gun.sound === 'lmg') ? 'ammo_rifle' : 'ammo_pistol', count: 8 + Math.floor(rand() * 18) });
     if (n.camp >= 0) {
       const s = this.camps[n.camp];
       const S = g.campSim.state[n.camp];
@@ -5944,7 +6190,8 @@ export class NPCs {
     else if (act && rand() < .6) pool = act;
     else if (n.kind === 'guard') pool = lore && rand() < .25 ? lore.barks.guard : COMMON_BARKS.guard;
     else pool = lore && rand() < .25 ? lore.barks.folk : COMMON_BARKS.folk;
-    this.bark(n, this.freshLine(pool), 30);
+    const line = this.freshLine(pool, true);
+    if (line) this.bark(n, line, 30);
   }
 
   // How frightened a camp is, 0 to 1: the siren, holes in the wall, the dead inside, the gates locked, a huge attack.
@@ -6072,20 +6319,29 @@ export class NPCs {
       const job = (n.arrived && n.task && STOW_TASKS[n.task.kind]) || cranking;
       const calm = !n.alarmed && !n.threat && !n.flee && !n.fighting && !(n.busyT > 0) && !ready && !lit && n.state !== 3;
       const stowed = abed || cranking || (calm && n.camp >= 0 && (n.kind === 'resident' ? !!job : n.kind === 'vendor' || n.kind === 'clerk'));
-      const wid = stowed ? 0 : n.weaponId;
+      // On the way to a job with something in their arms (and the gun slung to have them free).
+      const carry = calm && !n.kid && !n.onBike && n.kind === 'resident' && n.camp >= 0 && !n.arrived && n.task && (n.state === .7 || n.state === 0) ? carryOf(n) : 0;
+      const wid = stowed || carry ? 0 : n.weaponId;
       const extra = wid * 2 + (n.kid ? 32 : 0) + faction * 64 + lit + Math.min(7, Math.round(n.wet * 8)) * 4096 + q * 32768 + (ready ? 2097152 : 0);
       // A blade or a bat is swung, not pointed: from the moment of the blow, the shader is told how far through the swing they are.
       let st = cranking && n.aim <= 0 ? 6 : n.state || 0;
+      // Sat with their guitar and nothing else going on: playing it (ACTOR_VS, state 5.25).
+      if (st === 5 && !wid && calm && n.arrived && n.task && n.task.strum && !n.inConvo && !(n.speakT > 0)) st = 5.25;
       if (wid >= 8 && (st === 3 || n.swingAt !== undefined) && st !== 7 && st !== 5 && st !== 5.5) {
         const s = n.swingAt !== undefined ? .22 + (now - n.swingAt) / .5 : 1;   // the blow lands as the swing comes down
         if (s >= 0 && s < 1) st = 9 + s * .99;
         else if (st === 3) st = 0;
       }
-      A.push(d2 < 50 * 50 ? 0 : 1, n.x, n.y, n.z, n.ys, n.onBike ? n.onBike.lean || 0 : n.phase, st, n.variant, extra);
+      const phase = calm && !wid && !cranking && !n.onBike && d2 < 50 * 50 &&
+        (st === 0 || st === 4 || st === 5 || st === 6 || st === 6.5) &&
+        (n.kind === 'resident' || n.kind === 'vendor') && !this.talkerOf(n)
+        ? civilianPhase(n, now, w.rain) : n.phase;
+      A.push(d2 < 50 * 50 ? 0 : 1, n.x, n.y, n.z, n.ys, n.onBike ? n.onBike.lean || 0 : phase, st, n.variant, extra, lookOf(n) + carry * 4194304);
     }
   }
 
-  rumor() { return pickOf(RUMORS); }
+  // Something heard: half the time word of the places nearest, as it really stands; otherwise one of the things everybody says.
+  rumor(n) { return (rand() < .5 && wordFrom(this.g, n)) || pickOf(RUMORS); }
 }
 
 // What a courier run carries, and why it cannot go any other way.
@@ -6849,6 +7105,7 @@ export class Jobs {
     this.active.splice(this.active.indexOf(j), 1);
     const paid = this.crewCut(j, j.reward);
     P.scrip += paid;
+    g.dialogue.deed(j.campId, 'help');
     P.rep = Math.min(100, P.rep + 3);
     g.npcs.crewRepAdd(5);
     const out = [`${paid} spades`];
@@ -6863,6 +7120,7 @@ export class Jobs {
     if (job.intro) P.dlg.flags.introDone = true;
     job.reward = this.crewCut(job, job.reward);
     P.scrip += job.reward;
+    g.dialogue.deed(job.campId, stood ? 'wall' : 'help');
     g.npcs.crewRepAdd(stood ? 8 : 5);
     // People remember how much you did.
     P.rep = Math.min(100, P.rep + (stood ? (job.kills >= 25 ? 3 : 1) : 2));
@@ -7115,6 +7373,7 @@ export class Jobs {
       const i = this.active.indexOf(j);
       if (i >= 0) this.active.splice(i, 1);
       P.scrip += j.reward;
+      g.dialogue.deed(j.toId, 'help');
       P.discovered[j.toId] = true;
       g.stats.jobs++;
       g.ui.banner(`Delivered to ${to.name}`, `The couriers paid you ${j.reward.toLocaleString('en-US')} spades at the gate.`);

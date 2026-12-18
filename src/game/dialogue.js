@@ -53,6 +53,52 @@ export class Dialogue {
 
   loreOf(npc) { return npc.campKey ? LORE[npc.campKey] : null; }
 
+  // What you have done for a place, and when. Word of it goes round inside the wall, and people bring it up.
+  deed(campId, kind) {
+    if (campId == null || campId < 0) return;
+    const g = this.g, d = g.player.dlg, all = d.deeds || (d.deeds = {});
+    (all[campId] || (all[campId] = {}))[kind] = g.day + (g.tod || 0);
+  }
+
+  // Something said to you by someone who knows of you: what you did here lately, or who this place has lost. Not every time, and
+  // never to a stranger.
+  wordOfYou(npc) {
+    if (!(npc.camp >= 0) || npc.kid || Math.random() > .45) return null;
+    const g = this.g, now = g.day + (g.tod || 0), d = (g.player.dlg.deeds || {})[npc.camp] || {};
+    const recent = (k, days) => d[k] !== undefined && now - d[k] < days;
+    const guard = npc.kind === 'guard' || npc.kind === 'sentry';
+    if (recent('saved', 6)) return pick([
+      'You are the one who cleared this place. I would not be standing here without you.',
+      'People still talk about the day you cleared the streets. They will for a long time.',
+      'There were nights I thought nobody would ever come back here. Then you did.',
+    ]);
+    if (recent('wall', 1.5)) return pick(guard ? [
+      'You held a lane with me last night. I will not forget it.',
+      'Saw you out there when they came. You can shoot. Come back tonight.',
+      'Last night, that was you on the wall? Good. Do it again.',
+    ] : [
+      'You were out there when they came. People saw. Thank you.',
+      'I heard you on the wall last night. I could not sleep anyway. Thank you.',
+      'My kid watched you from the window last night. She will not stop talking about it.',
+    ]);
+    if (recent('help', 2)) return pick([
+      'You have been doing the board\'s work. Word gets around.',
+      'You are the one who has been running errands for us. It has not gone unnoticed.',
+      'People are saying your name around here. Good things, mostly.',
+    ]);
+    // The people this place has lost, missed by name.
+    const c = g.layout.camps[npc.camp], lost = ((LORE[c.key] && LORE[c.key].cast) || []).filter((m) => g.campSim.dead[m.id] && m.name);
+    if (lost.length && Math.random() < .6) {
+      const m = pick(lost).name;
+      return pick([
+        `It is not the same here without ${m}. People still go and stand where they used to.`,
+        `We buried ${m} by the wall. Somebody leaves something there every morning.`,
+        `Nobody says it, but we are all still waiting for ${m} to come back through the gate.`,
+      ]);
+    }
+    return null;
+  }
+
   // Opening line.
   // What one of your group says when you walk up to them. They know who you are.
   companionGreeting(npc) {
@@ -115,6 +161,7 @@ export class Dialogue {
       if (posted) return `Operation ${posted.name} just went up on the board. It is not too early to sign.`;
       return first ? pick([`${npc.name}, Town Clerk. Commissions and contracts all go through me, and I write everything down.`, 'Looking for work? You found the right desk.', 'New face. I will need a name for the book, sooner or later.', 'The board is up behind me. Commissions, contracts, the lot. It all goes through me.', 'If you are here to complain about the rations, that is not my desk.']) : pick(['Back again. Here is the board.', 'Everything is in the book. What do you need?', 'Yes?']);
     }
+    if (!first && !G && standing >= 0 && !(npc.doctor && (P.health < 60 || P.infection > 15))) { const w = this.wordOfYou(npc); if (w) return w; }
     if (npc.kind === 'vendor' && !G) return first ? pick(['Have a look. Everything works, or it did when I got it.', 'What are you after?', `${npc.name}. Prices are fair and I do not do credit.`, 'Do not touch what you are not buying.', 'You look like someone who needs ammunition.', 'First time at my stall? Then you have not been robbed yet. Kidding.']) : pick(['What do you need?', 'Back again. Have a look.', 'You buying or just looking?']);
     if (G) {
       if (first) return G.first;
@@ -124,7 +171,7 @@ export class Dialogue {
       return pick(G.again);
     }
     if (P.health < 40) return 'You are hurt. There is a medic near the plaza, go on, I am not going anywhere.';
-    if (!first && P.kills > 400 && Math.random() < .3) return `I have heard about you. ${P.kills.toLocaleString('en-US')}, they say, and you are still walking around.`;
+    if (!first && P.kills > 400 && Math.random() < .3) return pick(['I have heard about you. You are still walking around, which is more than most.', 'People talk about you. Mostly about how you are not dead yet.']);
     if (npc.kind === 'guard' || npc.kind === 'sentry') return first ? pick([`${npc.name}. I have the watch. If you are coming up on the wall, stay out of my lane.`, 'Keep your weapon down inside the wall and we will get along.', 'New face. Do not come up on the walkway without asking.', 'You armed? Good. We might need you before the night is out.', 'Quiet so far. Do not say it.', 'Eyes out, not on me. What do you want?']) : pick(['Still quiet on this side. Mostly.', 'Back again.', 'Watch your step up here.']);
     if (npc.kind === 'roamer') return first ? pick([`${npc.name}. We are out of ${npc.campName || 'nowhere in particular'}. Keep your voice down, and we will be gone in a minute.`, 'Hold up. You are not one of them, at least.', 'Easy with that. We are friendly.', 'Out here on your own? Brave, or the other thing.', `${npc.campName || 'Camp'} patrol. Keep it quiet out here.`, 'Watch the side streets. That is where they come from.']) : 'Still alive, then. Good for you.';
     return first ? pick([`${npc.name}. You are new. Everybody here was new once, some of them not too long ago.`, 'Have not seen you before. Just in?', 'Mind the mud. It gets into everything.', 'You look like you have been walking a long time.', 'Another new face. Good. We need the hands.', 'Do not mind me, I am trying to get this done before dark.', 'Welcome to the wall. It is not much, but it holds.', 'If you are looking for the Town Hall, ask anyone. Everyone ends up there.']) : pick(['Hey. It is you.', 'You again. How is it out there?', 'Hey, you made it back.']);
@@ -184,7 +231,16 @@ export class Dialogue {
       list.push({ id: 'road', ask: 'Where are you headed?', say: c ? (from ? `${c.name}, if they will have us. I keep telling everyone it will be better there. Somebody has to.` : `${c.name}. I heard they are still taking people. I have heard a lot of things.`) : pick(['Nowhere. That is the point. The dead go where the people are, and I have stopped being where the people are.', 'Wherever is quiet this week. I had a good roof on 96th until a crowd moved in.', 'Walls just give them something to lean on. I have seen what is left of the ones that fell.']) });
       list.push({ id: 'news', ask: 'What is still standing out there?', say: this.news(npc), reveal: true });
     }
-    if (kind && ACTIVITY_TALK[kind]) list.push({ id: 'doing', ask: kind === 'sit' ? 'Mind if I join you?' : kind === 'class' || npc.kid ? 'What are you up to?' : 'What are you working on?', say: pick(ACTIVITY_TALK[kind]), rest: kind === 'sit' });
+    if (kind && ACTIVITY_TALK[kind]) {
+      const topic = npc.task.slot != null ? 'queue' : npc.task.poi?.bar ? 'bar' : kind;
+      const prompts = {
+        sit: 'Mind if I join you?', mourn: 'Did you know someone here?', warm: 'Warming up?',
+        queue: 'What are you in line for?', bar: 'Come here often?', teach: 'What are you teaching today?',
+        shop: 'Looking for anything?', browse: 'Looking for anything?', patrol: 'What are you watching for?',
+      };
+      const ask = prompts[topic] || (topic === 'work' || topic === 'farm' ? 'What are you working on?' : 'What are you up to?');
+      list.push({ id: 'doing', ask, say: pick(ACTIVITY_TALK[topic]), rest: kind === 'sit' });
+    }
     list.push({ id: 'before', ask: npc.kid ? 'Where did you live before?' : 'What did you do before all this?', say: npc.persona.before });
     if (npc.weaponName) list.push({ id: 'weapon', ask: `Where did you get the ${npc.weaponLabel}?`, say: WEAPON_TALK[npc.weaponName] });
     list.push({ id: 'status', ask: 'How are you holding up?', say: npc.persona.status });

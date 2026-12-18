@@ -18,7 +18,7 @@ export const MORE_TALK = {
     ["I miss music. Real music, loud.", "There's the radio.", "The radio plays the same six songs.", "Seven. They found another one.", "Is it any good?", "No. I love it anyway."],
     ["I found a bicycle pump today.", "Do we have a bicycle?", "No.", "So what's it for?", "I don't know yet. But it's mine."],
     ["Do you ever think about the people on the other side of the mountains?", "Sometimes.", "What do you think they're doing?", "Same as us. Complaining about the food."],
-    ["My sister's in Dayton. Was in Dayton.", "You heard anything?", "A trader said the harbour's still lit at night.", "That's something.", "That's what I keep telling myself."],
+    ["My sister's at {near}.", "You heard anything?", "A trader said they still light the gate at night.", "That's something.", "That's what I keep telling myself."],
     ["Want to hear something stupid?", "Always.", "I still check my pockets for my keys.", "Every time I go out.", "Every single time.", "That's not stupid. That's just habit.", "Habit's a stupid thing to keep."],
     ["Who's on cooking tonight?", "Marcus.", "Oh no.", "Be nice. He's trying.", "He tried yesterday. I'm still feeling it."],
     ["You got any of that soap left?", "A sliver.", "Can I borrow it?", "You can't borrow soap.", "You know what I mean."],
@@ -38,7 +38,7 @@ export const MORE_TALK = {
     ["My grandma used to say you could tell the weather by your knees.", "And?", "My knees say we're in trouble.", "Your knees say that every day.", "And they've been right every day."],
   ],
   fire: [
-    ["Tell the one about the bus driver.", "Again?", "The new kid hasn't heard it.", "Fine. So, week one, there's this bus driver in Albion...", "Here we go.", "...who keeps doing his route. Every stop. Doors open, doors close.", "With them on it?", "With them on it. Full bus. Never late once."],
+    ["Tell the one about the bus driver.", "Again?", "The new kid hasn't heard it.", "Fine. So, week one, there's this bus driver...", "Here we go.", "...who keeps doing his route. Every stop. Doors open, doors close.", "With them on it?", "With them on it. Full bus. Never late once."],
     ["What was the best meal you ever had?", "My mother's stew. Every Sunday.", "What was in it?", "Whatever was left. That was the trick.", "Sounds like what we eat now.", "Yeah, but she knew what she was doing."],
     ["You think we'll still be here in a year?", "Here, here?", "Here.", "If the wall holds. If the food holds.", "That's a lot of ifs.", "Fire's warm right now. That one's not an if."],
     ["I was supposed to get married in June.", "What happened?", "This happened.", "Where's he now?", "Somewhere south. I hope.", "You'll find him.", "I don't know if I want to. Isn't that awful?", "No. It's honest."],

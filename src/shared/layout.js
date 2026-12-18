@@ -385,11 +385,18 @@ export function buildLayout(seed = 1609) {
     wash: around(2178, 2215, 122, 84),         // Concord, in the corner of the north Weston roads, under the ridge, with its own fields to the north
     union: around(108, 2050, 94, 140),        // Fort Vigil, off the west road just above the truck stop, well clear of Albion
     sheep: around(3200, 3720, 150, 104),       // Providence, out among the fields
-    tompkins: around(4300, 1400, 70, 128),      // Dayton Exchange: the old cannery lots in south Dayton, one block back from the shore, against the avenue
     morning: around(2870, 945, 138, 92),      // Mercy, on the north side at the head of the valley
     garvey: around(1855, 3360, 128, 96),      // Carver Yard: the old mill village in the valley below Esperance, where a new life starts (out east of the woods)
-    tryon: around(560, 1150, 90, 124),         // St. Brigid's: the stone parish in the Westmoor tenements, on Albion's west side
   };
+  // Where two settlements stood until map 5 (Dayton Exchange in the cannery lots, St. Brigid's in the Westmoor tenements). Nobody
+  // holds them now, but the streets round them were laid out round their walls, and the town's whole street plan follows from that:
+  // the sites stay in the plan so every street stays where it is, and what is left there is the old buildings, standing empty.
+  const GHOST_DEFS = [{ key: 'tompkins', gates: 'SW', rect: around(4300, 1400, 70, 128) }, { key: 'tryon', gates: 'SW', rect: around(560, 1150, 90, 124) }];
+  for (const d of GHOST_DEFS) campRects[d.key] = d.rect;
+  // Every pass that lays the ground takes the sites in the order they had up to map 4, ghosts included, so all of it comes out as
+  // it always has. Only the camps themselves are planned from CAMP_DEFS alone.
+  const SITE_ORDER = ['bryant', 'battery', 'wash', 'union', 'sheep', 'tompkins', 'morning', 'garvey', 'tryon'];
+  const SITE_DEFS = [...SITE_ORDER.map((k) => CAMP_DEFS.find((d) => d.key === k) || GHOST_DEFS.find((d) => d.key === k)).filter(Boolean), ...CAMP_DEFS.filter((d) => !SITE_ORDER.includes(d.key))];
   // The walls stand a block further out than the plots above: the yard inside and the walkway get the room.
   for (const k in campRects) { const r = campRects[k]; r.x0--; r.z0--; r.x1++; r.z1++; }
   const campDist = (x, z) => {
@@ -825,7 +832,7 @@ export function buildLayout(seed = 1609) {
     if (d < .75 && (along % 11) < 6) lineMarks.push(i);
   });
   // A short way from each gate to the road it faces, where there is one close by.
-  for (const def of CAMP_DEFS) {
+  for (const def of SITE_DEFS) {
     const r = campRects[def.key], px0 = r.plazaX ?? ((r.x0 + r.x1) >> 1), pz0 = r.plazaZ ?? ((r.z0 + r.z1) >> 1);
     for (const side of def.gates) {
       const dx = side === 'E' ? 1 : side === 'W' ? -1 : 0, dz = side === 'S' ? 1 : side === 'N' ? -1 : 0;
@@ -966,8 +973,8 @@ export function buildLayout(seed = 1609) {
   // Each camp is a walled compound. Everything inside the wall is cleared except the roads, which survive as the settlement's streets.
   const campMask = new Uint8Array(N);
   const filled = {};
-  const GREEN = { sheep: 1, wash: 1, tryon: 1, union: 1, morning: 1, battery: 1, tompkins: 1, garvey: 1 };
-  for (const def of CAMP_DEFS) {
+  const GREEN = { sheep: 1, wash: 1, union: 1, morning: 1, battery: 1, garvey: 1 };
+  for (const def of SITE_DEFS) {
     const r = campRects[def.key];
     for (let z = r.z0 - 8; z <= r.z1 + 8; z++) for (let x = r.x0 - 8; x <= r.x1 + 8; x++) {
       const i = z * WX + x;
@@ -984,7 +991,7 @@ export function buildLayout(seed = 1609) {
   // The fill slumps away into the water on its outer edge instead of ending in a clean cut.
   const SLOPE = 7;
   const rubble = [];
-  for (const def of CAMP_DEFS) {
+  for (const def of SITE_DEFS) {
     const r = campRects[def.key], m = 8;
     if (!filled[def.key]) continue;
     for (let z = r.z0 - m - SLOPE; z <= r.z1 + m + SLOPE; z++) for (let x = r.x0 - m - SLOPE; x <= r.x1 + m + SLOPE; x++) {
@@ -1185,8 +1192,9 @@ export function buildLayout(seed = 1609) {
   const lotsOut = [];
   let blockCount = 0;
   // (In a function of its own, so it is optimised: buildLayout is too big for that.)
-  (() => {
-  for (let start = 0; start < N; start++) {
+  const fillBlocks = (rng, bx0, bz0, bx1, bz1) => {
+  for (let sz = bz0; sz <= bz1; sz++) for (let sx = bx0; sx <= bx1; sx++) {
+    const start = sz * WX + sx;
     if (ground[start] !== G.LOT || lot[start] || label[start]) continue;
     const lbl = ++blockCount;
     let sp = 0, x0 = WX, x1 = 0, z0 = WZ, z1 = 0, cells = 0;
@@ -1229,7 +1237,61 @@ export function buildLayout(seed = 1609) {
     };
     split(x0, z0, x1, z1);
   }
-  })();
+  };
+  fillBlocks(rng, 0, 0, WX - 1, WZ - 1);
+  // Where Dayton Exchange and St. Brigid's stood until map 5. The walls are gone and the ground is built over again: the way in at
+  // each old gate goes on through as a street and they meet in the middle, and the rest is blocks of whatever the district has. It
+  // all comes after everything else, with its own dice, so not one building anywhere else changes, or its number.
+  const ghostSites = [];
+  GHOST_DEFS.forEach((def, gi) => {
+    const r = campRects[def.key], A = { x0: r.x0 - 8, z0: r.z0 - 8, x1: r.x1 + 8, z1: r.z1 + 8 };
+    ghostSites.push({ key: def.key, ...A, cx: r.plazaX ?? ((r.x0 + r.x1) >> 1), cz: r.plazaZ ?? ((r.z0 + r.z1) >> 1) });
+    const inA = (x, z) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1;
+    for (let z = A.z0; z <= A.z1; z++) for (let x = A.x0, i = z * WX + x; x <= A.x1; x++, i++) {
+      campMask[i] = 0;
+      // (A road that ran about inside the walls goes too: it led nowhere but round the camp.)
+      if (ground[i] === G.WATER || lot[i]) continue;
+      ground[i] = G.LOT; mark[i] = 0;
+    }
+    // The pavement is whatever the streets round about have: concrete in the tenements, beaten earth down by the cannery.
+    const walkG = (() => {
+      const n = {};
+      for (let z = A.z0 - 20; z <= A.z1 + 20; z++) for (let x = A.x0 - 20; x <= A.x1 + 20; x++) {
+        if (!inside(x, z) || inA(x, z)) continue;
+        const g = ground[z * WX + x];
+        if (g === G.WALK || g === G.DIRT) n[g] = (n[g] || 0) + 1;
+      }
+      return (n[G.DIRT] || 0) > (n[G.WALK] || 0) ? G.DIRT : G.WALK;
+    })();
+    const px = r.plazaX ?? ((r.x0 + r.x1) >> 1), pz = r.plazaZ ?? ((r.z0 + r.z1) >> 1), HW = 5, PAVE = 4, laid = [];
+    const road = (x, z) => { const i = z * WX + x; if (!inside(x, z) || ground[i] === G.WATER || lot[i] || label[i]) return false; if (ground[i] !== G.ROAD) { ground[i] = G.ROAD; mark[i] = 0; laid.push(i); } return true; };
+    for (const side of def.gates) {
+      const dx = side === 'E' ? 1 : side === 'W' ? -1 : 0, dz = side === 'S' ? 1 : side === 'N' ? -1 : 0, v = dx === 0;
+      // From the middle out to the edge of the old ground, then on until it meets the street the gate used to face.
+      let x = v ? px : px - dx * HW, z = v ? pz - dz * HW : pz;
+      for (let k = 0; k < 400; k++, x += dx, z += dz) {
+        const out = !inA(x, z);
+        if (out && k > 0) {
+          let met = false, blocked = false;
+          for (let c = -HW; c <= HW; c++) { const cx = v ? x + c : x, cz = v ? z : z + c, i = cz * WX + cx; if (!inside(cx, cz)) { blocked = true; continue; } if (ground[i] === G.ROAD && !laid.includes(i)) met = true; if (lot[i] || label[i]) blocked = true; }
+          if (met || blocked || Math.abs(v ? z - (dz > 0 ? A.z1 : A.z0) : x - (dx > 0 ? A.x1 : A.x0)) > 40) break;
+        }
+        for (let c = -HW; c <= HW; c++) road(v ? x + c : x, v ? z : z + c);
+      }
+    }
+    // Pavement round every new stretch of road, round the corners as well.
+    for (const i of laid) {
+      const x = i % WX, z = (i / WX) | 0;
+      for (let ez = -PAVE; ez <= PAVE; ez++) for (let ex = -PAVE; ex <= PAVE; ex++) {
+        const j = (z + ez) * WX + x + ex;
+        if (!inside(x + ex, z + ez) || lot[j] || label[j]) continue;
+        const g = ground[j];
+        if (g === G.ROAD || g === G.WATER || g === G.WALK) continue;
+        if (inA(x + ex, z + ez) || g === G.PARK || g === G.ALLEY || g === G.PLAZA || g === G.DIRT || g === G.CAMP) { ground[j] = walkG; mark[j] = 0; }
+      }
+    }
+    fillBlocks(makeRng(seed + 7919 * (gi + 1)), A.x0, A.z0, A.x1, A.z1);
+  });
   for (const L of lotsOut) {
     const zone = zoneOf((L.ax + L.bx) >> 1, (L.az + L.bz) >> 1, L.lbl);
     let count = 0;
@@ -1331,6 +1393,27 @@ export function buildLayout(seed = 1609) {
       for (let bz = b.z0; bz <= b.z1; bz++) for (let bx = b.x0, k = bz * WX + bx; bx <= b.x1; bx++, k++) if (lot[k] === id) { lot[k] = 0; ground[k] = G.PLAZA; mark[k] = 0; }
     }
   }
+  // What was cleared across from the gates of the two settlements that are gone has stayed clear: nobody rebuilt it.
+  for (const def of GHOST_DEFS) {
+    const r = campRects[def.key], g = ghostSites.find((s) => s.key === def.key);
+    const px = r.plazaX ?? ((r.x0 + r.x1) >> 1), pz = r.plazaZ ?? ((r.z0 + r.z1) >> 1);
+    for (const side of def.gates) {
+      const horiz = side === 'N' || side === 'S', ox = side === 'W' ? -1 : side === 'E' ? 1 : 0, oz = side === 'N' ? -1 : side === 'S' ? 1 : 0;
+      const face = side === 'N' ? r.z0 : side === 'S' ? r.z1 : side === 'W' ? r.x0 : r.x1, tc = horiz ? px : pz;
+      for (let d = 1; d <= 34; d++) for (let a = -14; a <= 14; a++) {
+        const x = horiz ? tc + a : face + ox * d, z = horiz ? face + oz * d : tc + a;
+        if (!inside(x, z) || (x >= g.x0 && x <= g.x1 && z >= g.z0 && z <= g.z1)) continue;
+        const i = z * WX + x;
+        if (ground[i] === G.WATER) continue;
+        clearMask[i] = 1;
+        const id = lot[i];
+        if (!id || buildings[id - 1].name) continue;
+        const b = buildings[id - 1];
+        b.gone = true;
+        for (let bz = b.z0; bz <= b.z1; bz++) for (let bx = b.x0, k = bz * WX + bx; bx <= b.x1; bx++, k++) if (lot[k] === id) { lot[k] = 0; ground[k] = G.PLAZA; mark[k] = 0; }
+      }
+    }
+  }
 
   // No sliver of a building: wherever a lot is less than three blocks across, one way or the other, that part of it is left as open
   // ground (an alley in town, grass by a house), so nothing stands a block or two wide off the side of something bigger.
@@ -1349,6 +1432,71 @@ export function buildLayout(seed = 1609) {
         return a + c + 1;
       };
       if (span(1) < 3 || span(WX) < 3) { lot[i] = 0; ground[i] = b.house ? G.PARK : G.ALLEY; mark[i] = 0; }
+    }
+  }
+  })();
+
+  // No arm of a building too thin to hold a room either: any part of a lot that no SLIM x SLIM square inside the lot covers (a
+  // strip left between a landmark and the street, the tail of an odd-shaped block) is left open the same way. Where that cuts a lot
+  // in two, the bigger piece keeps the building and the other is a building of its own, the same kind, if it is wide enough to be
+  // one. Every footprint this changes is listed in trimmed, for saves made before it (main.js, MAP_V 6).
+  const SLIM = 7, trimmed = [];
+  // For a w x d grid of flags: which cells some k x k square of flagged cells covers.
+  const covered = (on, w, d, k) => {
+    const sq = new Int16Array(w * d), W1 = w + 1, cov = new Int32Array(W1 * (d + 1));
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) { const j = z * w + x; if (on[j]) sq[j] = 1 + Math.min(x ? sq[j - 1] : 0, z ? sq[j - w] : 0, x && z ? sq[j - w - 1] : 0); }
+    for (let z = k - 1; z < d; z++) for (let x = k - 1; x < w; x++) {
+      if (sq[z * w + x] < k) continue;
+      const ax = x - k + 1, az = z - k + 1;
+      cov[az * W1 + ax]++; cov[az * W1 + x + 1]--; cov[(z + 1) * W1 + ax]--; cov[(z + 1) * W1 + x + 1]++;
+    }
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) { const j = z * W1 + x; cov[j] += (x ? cov[j - 1] : 0) + (z ? cov[j - W1] : 0) - (x && z ? cov[j - W1 - 1] : 0); }
+    const out = new Uint8Array(w * d);
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) out[z * w + x] = on[z * w + x] && cov[z * W1 + x] > 0 ? 1 : 0;
+    return { out, sq };
+  };
+  (() => {
+  const n0 = buildings.length;
+  for (let id = 1; id <= n0; id++) {
+    const b = buildings[id - 1];
+    if (b.name || b.gone || b.blank || b.open) continue;
+    const w = b.x1 - b.x0 + 1, d = b.z1 - b.z0 + 1, on = new Uint8Array(w * d);
+    for (let z = 0; z < d; z++) for (let x = 0, i = (b.z0 + z) * WX + b.x0; x < w; x++, i++) on[z * w + x] = lot[i] === id ? 1 : 0;
+    const { out, sq } = covered(on, w, d, SLIM);
+    let thin = 0;
+    for (let j = 0; j < w * d; j++) if (on[j] && !out[j]) thin++;
+    if (!thin) continue;
+    trimmed.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 });
+    const open = (x, z) => { const i = (b.z0 + z) * WX + b.x0 + x; lot[i] = 0; ground[i] = b.house ? G.PARK : G.ALLEY; mark[i] = 0; };
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) if (on[z * w + x] && !out[z * w + x]) open(x, z);
+    // What is left, piece by piece.
+    const piece = new Int32Array(w * d), pieces = [];
+    for (let j0 = 0; j0 < w * d; j0++) {
+      if (!out[j0] || piece[j0]) continue;
+      const P = { n: 0, x0: w, z0: d, x1: -1, z1: -1, room: false, cells: [] }, stack = [j0];
+      pieces.push(P); piece[j0] = pieces.length;
+      while (stack.length) {
+        const j = stack.pop(), x = j % w, z = (j / w) | 0;
+        P.n++; P.cells.push(j); P.room ||= sq[j] >= 9;
+        P.x0 = Math.min(P.x0, x); P.x1 = Math.max(P.x1, x); P.z0 = Math.min(P.z0, z); P.z1 = Math.max(P.z1, z);
+        if (x > 0 && out[j - 1] && !piece[j - 1]) { piece[j - 1] = piece[j0]; stack.push(j - 1); }
+        if (x < w - 1 && out[j + 1] && !piece[j + 1]) { piece[j + 1] = piece[j0]; stack.push(j + 1); }
+        if (z > 0 && out[j - w] && !piece[j - w]) { piece[j - w] = piece[j0]; stack.push(j - w); }
+        if (z < d - 1 && out[j + w] && !piece[j + w]) { piece[j + w] = piece[j0]; stack.push(j + w); }
+      }
+    }
+    if (pieces.length > 1) {
+      pieces.sort((p, q) => q.n - p.n);
+      const bx0 = b.x0, bz0 = b.z0;
+      b.liftAt = [(b.x0 + b.x1) >> 1, (b.z0 + b.z1) >> 1];
+      for (let k = 1; k < pieces.length; k++) {
+        const P = pieces[k];
+        if (!P.room) { for (const j of P.cells) open(j % w, (j / w) | 0); continue; }
+        const nb = buildings[addBuilding({ ...b, tiers: b.tiers.slice(), x0: bx0 + P.x0, x1: bx0 + P.x1, z0: bz0 + P.z0, z1: bz0 + P.z1, seed: (b.seed * 31 + k) >>> 0 }) - 1];
+        for (const j of P.cells) lot[(bz0 + ((j / w) | 0)) * WX + bx0 + j % w] = nb.id;
+      }
+      const K = pieces[0];
+      b.x0 = bx0 + K.x0; b.x1 = bx0 + K.x1; b.z0 = bz0 + K.z0; b.z1 = bz0 + K.z1;
     }
   }
   })();
@@ -1390,7 +1538,9 @@ export function buildLayout(seed = 1609) {
   }
   // Every building stands on the ground where it is: its floors are lifted with the street, and nothing reaches past the top of the world.
   for (const b of buildings) {
-    b.lift = Math.max(0, Math.round(baseAt((b.x0 + b.x1) >> 1, (b.z0 + b.z1) >> 1)));
+    // (The pieces of a building split in two stand where the whole of it stood: liftAt is the middle of the whole.)
+    const [lx, lz] = b.liftAt || [(b.x0 + b.x1) >> 1, (b.z0 + b.z1) >> 1];
+    b.lift = Math.max(0, Math.round(baseAt(lx, lz)));
     const over = b.tiers[b.tiers.length - 1] + b.lift - 250;
     if (over > 0) { const k = Math.ceil(over / FLOOR_H); for (let t = 1; t < b.tiers.length; t += 2) b.tiers[t] = Math.max(top(1), b.tiers[t] - k * FLOOR_H); }
     for (let t = 1; t < b.tiers.length; t += 2) b.tiers[t] += b.lift;
@@ -1404,6 +1554,90 @@ export function buildLayout(seed = 1609) {
     // A house roof climbs a step for every step in from the eaves.
     height[i] = Math.min(254, b.house ? h + Math.min(e, b.rise || 4) : h);
   }
+  // No storey on a sliver: the part of a setback that comes out too thin for a room (an arm of the upper floors, a strip along the
+  // top) stays at the height of the tier below it. And a top tier with no room anywhere for the stairs up to it is not built when
+  // the tier below has room for them: nobody could get up there.
+  (() => {
+  for (const b of buildings) {
+    if (b.gone || b.blank || b.open || b.house || b.name || b.tiers.length < 4) continue;
+    const w = b.x1 - b.x0 + 1, d = b.z1 - b.z0 + 1, T = b.tiers.length >> 1, tj = new Int8Array(w * d).fill(-1), was = new Int8Array(w * d).fill(-1);
+    for (let z = 0; z < d; z++) for (let x = 0, i = (b.z0 + z) * WX + b.x0; x < w; x++, i++) {
+      if (lot[i] !== b.id) continue;
+      let t = 0;
+      for (let k = 1; k < T; k++) if (edge[i] >= b.tiers[2 * k]) t = k;
+      tj[z * w + x] = was[z * w + x] = t;
+    }
+    for (let k = 1; k < T; k++) {
+      const on = new Uint8Array(w * d);
+      for (let j = 0; j < w * d; j++) on[j] = tj[j] >= k ? 1 : 0;
+      const { out } = covered(on, w, d, SLIM);
+      for (let j = 0; j < w * d; j++) if (on[j] && !out[j]) tj[j] = k - 1;
+    }
+    // Is there room for the stairwell (seven by eight, with the walls round it, as the Stairwells loop below wants it) in tier k?
+    const room = (k) => {
+      const W1 = w + 1, S = new Int32Array(W1 * (d + 1));
+      for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+        const i = (b.z0 + z) * WX + b.x0 + x, v = tj[z * w + x] >= k && edge[i] >= 1 ? 1 : 0;
+        S[(z + 1) * W1 + x + 1] = v + S[z * W1 + x + 1] + S[(z + 1) * W1 + x] - S[z * W1 + x];
+      }
+      for (let z = 8; z <= d; z++) for (let x = 7; x <= w; x++) if (S[z * W1 + x] - S[(z - 8) * W1 + x] - S[z * W1 + x - 7] + S[(z - 8) * W1 + x - 7] === 56) return true;
+      return false;
+    };
+    let hi = 0;
+    for (let j = 0; j < w * d; j++) hi = Math.max(hi, tj[j]);
+    while (hi > 0 && !room(hi) && room(hi - 1)) { for (let j = 0; j < w * d; j++) if (tj[j] === hi) tj[j] = hi - 1; hi--; }
+    let any = false;
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+      const j = z * w + x;
+      if (tj[j] === was[j]) continue;
+      height[(b.z0 + z) * WX + b.x0 + x] = Math.min(254, b.tiers[2 * tj[j] + 1]);
+      any = true;
+    }
+    if (!any) continue;
+    b.tiers = b.tiers.slice(0, 2 * hi + 2);
+    trimmed.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 });
+  }
+  })();
+  // A stairwell's cells in its own terms: l across the flights (0-4, the spine at 2) and r along them from the foot (0-5). sdir is the
+  // way the flights climb (0: +z, the usual way; 1: +x; 2: -z; 3: -x) and (sx, sz) the well's lowest corner. gen.js has the same.
+  const stairCell = (dir, sx, sz, l, r) => dir === 1 ? [sx + r, sz + l] : dir === 2 ? [sx + l, sz + 5 - r] : dir === 3 ? [sx + 5 - r, sz + l] : [sx + l, sz + r];
+  // Where the usual place near the core has no room, the stairs go wherever they fit, turned whichever way they fit (across a narrow
+  // building, with their back to its end wall), in the place that leaves the least of any floor cut off from the foot of them.
+  const placeStairs = (b) => {
+    const W0 = b.x1 - b.x0 + 1, D0 = b.z1 - b.z0 + 1, cut = new Uint8Array(W0 * D0), seen = new Uint8Array(W0 * D0), stack = [];
+    const tops = [...new Set(b.tiers.filter((_, k) => k % 2))];
+    let best = null;
+    for (let dir = 0; dir < 4; dir++) for (let sz = b.z0; sz <= b.z1; sz++) for (let sx = b.x0; sx <= b.x1; sx++) {
+      let ok = true;
+      for (let l = -1; l <= 5 && ok; l++) for (let r = -1; r <= 6; r++) {
+        const [x, z] = stairCell(dir, sx, sz, l, r), i = z * WX + x;
+        if (lot[i] !== b.id || edge[i] < 1 || (!b.house && height[i] !== b.top)) { ok = false; break; }
+      }
+      if (!ok) continue;
+      cut.fill(0);
+      for (let l = -1; l <= 5; l++) for (let r = 1; r <= 6; r++) { const [x, z] = stairCell(dir, sx, sz, l, r); cut[(z - b.z0) * W0 + x - b.x0] = 1; }
+      const [fx, fz] = stairCell(dir, sx, sz, 2, -1);
+      let lost = 0;
+      for (const hh of tops) {
+        const on = (x, z) => { const i = z * WX + x; return x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && lot[i] === b.id && edge[i] >= 1 && height[i] >= hh && !cut[(z - b.z0) * W0 + x - b.x0]; };
+        let all = 0, got = 0;
+        for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) if (on(x, z)) all++;
+        seen.fill(0); stack.length = 0; stack.push(fx, fz); seen[(fz - b.z0) * W0 + fx - b.x0] = 1;
+        while (stack.length) {
+          const z = stack.pop(), x = stack.pop();
+          got++;
+          for (const [nx, nz] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) {
+            if (!on(nx, nz) || seen[(nz - b.z0) * W0 + nx - b.x0]) continue;
+            seen[(nz - b.z0) * W0 + nx - b.x0] = 1; stack.push(nx, nz);
+          }
+        }
+        lost += all - got;
+      }
+      const far = Math.abs(sx - b.cx) + Math.abs(sz - b.cz);
+      if (!best || lost < best.lost || (lost === best.lost && far < best.far)) best = { lost, far, dir, sx, sz };
+    }
+    if (best) { b.sx = best.sx; b.sz = best.sz; b.sdir = best.dir; b.stairLost = best.lost; trimmed.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 }); }
+  };
   // Stairwells: two flights round a spine, five wide and six deep, near the core wherever one fits with a wall's width to spare.
   for (const b of buildings) {
     b.top = b.tiers[b.tiers.length - 1];
@@ -1422,6 +1656,14 @@ export function buildLayout(seed = 1609) {
     for (const [dx, dz] of search) {
       const sx = b.cx - 2 + dx, sz = b.cz - 3 + dz;
       if (sx > 1 && sz > 1 && fits(sx, sz)) { b.sx = sx; b.sz = sz; break; }
+    }
+    if (b.sx < 0 && floors >= 2) placeStairs(b);
+    // No room for stairs anywhere in it, turned any way (a footprint seven or eight wide): one storey, since nobody could get to any
+    // floor above that.
+    if (b.sx < 0 && floors >= 2 && !b.name) {
+      b.tiers = [0, top(1) + b.lift]; b.top = b.tiers[1];
+      for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0, i = z * WX + x; x <= b.x1; x++, i++) if (lot[i] === b.id) height[i] = Math.min(254, b.house ? b.top + Math.min(edge[i], b.rise || 4) : b.top);
+      trimmed.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1 });
     }
     b.tank = !b.house && b.top - b.lift > (b.harlem ? 36 : 48) && STYLES[b.style].cast !== 2 && (b.seed % 100) < (b.harlem ? 60 : 45);
   }
@@ -1446,6 +1688,20 @@ export function buildLayout(seed = 1609) {
     const t0 = (alongX ? b.x0 : b.z0) + ((room - wide) >> 1);
     b.ad = { alongX, t0, t1: t0 + wide - 1, y0: top(floor) + b.lift, y1: top(floor) + b.lift + high - 1, word, scale, bg: pair[0], fg: pair[1] };
   }
+  // Where each building's windows start along its walls: one row of them centred on the front, the same margin at both corners, and
+  // the same again round the side. phX is for the walls that run along x (north and south), phZ for the ones along z. A window is
+  // wherever (t + ph) % p < w, t being x or z: gen.js builds them there and the far city paints them there.
+  const centred = (a0, a1, p, w) => {
+    const F = a1 - a0 + 1, g = p - w, n = Math.floor((F - 2 + g) / p);
+    if (n < 1) return 0;
+    const s0 = a0 + Math.floor((F - (n * p - g)) / 2);
+    return ((-s0 % p) + p) % p;
+  };
+  for (const b of buildings) {
+    const st = STYLES[b.style];
+    if (!st || !st.p) { b.phX = b.phZ = 0; continue; }
+    b.phX = centred(b.x0, b.x1, st.p, st.w); b.phZ = centred(b.z0, b.z1, st.p, st.w);
+  }
   const fireSpots = [];
   const campNear = (x, z, m) => CAMP_DEFS.some((d) => { const r = campRects[d.key]; return x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m; });
 
@@ -1463,7 +1719,7 @@ export function buildLayout(seed = 1609) {
     flat[i] = (g === G.WATER || townId[i] || (mask[i] && !tun[i]) || g === G.FIELD || g === G.LOT || g === G.DIRT || g === G.SAND || g === G.PLAZA || g === G.PROM || land[i] >= 2) ? 1 : 0;
   }
   })();
-  for (const def of CAMP_DEFS) {
+  for (const def of SITE_DEFS) {
     const r = campRects[def.key];
     for (let z = Math.max(0, r.z0 - 34); z <= Math.min(WZ - 1, r.z1 + 34); z++) flat.fill(1, z * WX + Math.max(0, r.x0 - 34), z * WX + Math.min(WX - 1, r.x1 + 34) + 1);
   }
@@ -1854,7 +2110,7 @@ export function buildLayout(seed = 1609) {
     ground, lot, edge, height, mark, terr, buildings, camps, rows, aves, structs, chunkTop, piers, places, fireSpots,
     props: propArr, binStart, binData, broadway: [], describe, areaOf, densityAt, forestAt, gx, townAt: (x, z) => townId[cellOf(x, z)] > 0, elevAt: elev0, trinityAt: trinityK, cropAt: (x, z) => { const c = fieldCell(x, z); return c === 7 ? 0 : c; }, coastAt: (z) => coastX[Math.max(0, Math.min(WZ - 1, z | 0))], mountain: MT,
     towns: TOWNS.map((t) => ({ key: t.key, name: t.name, x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1 })),
-    pleasurePier: PLEASURE, timings: TM,
+    pleasurePier: PLEASURE, timings: TM, gone: ghostSites, trimmed,
     spawn: { x: camps[0].cx, z: camps[0].cz, y: STREET_Y + 1 },
   };
 }

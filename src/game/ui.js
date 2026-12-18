@@ -9,6 +9,9 @@ import { WEAPON_TALK } from './camplore.js';
 import { OUTBREAK_DAYS } from './campsim.js';
 import { opBanner } from './opbanner.js';
 import { MODELS as VM_MODELS, LMG_COVER, LMG_BOX } from './viewmodel.js';
+import { itemIcon } from './itemicons.js';
+import { fillPlaces } from './places.js';
+import { lookOf } from './people.js';
 
 // Co-op: a guest's conversation is worked out here in the host's game, drawn into a copy of the dialogue and trade screens kept off the
 // page, and sent to them. While it is, $ finds things in that copy; anything the copy does not have gets a spare element nobody sees.
@@ -16,8 +19,10 @@ let uiRoot = null;
 export const setUiRoot = (el) => { uiRoot = el; };
 const $ = (id) => (uiRoot ? uiRoot.querySelector(`#${id}`) || uiRoot.spare || (uiRoot.spare = document.createElement('div')) : document.getElementById(id));
 // The water as the map canvas paints it, so nothing shows where the map runs out.
-const OCEAN = '#152c37';
+const OCEAN = '#0a273d';
+const MAP_REGIONS = new Set(['Westpoint', 'Gibson Valley', 'Mt. Page', 'Albion River', 'Trinity Forest', 'Arnhem Fields', 'Weston Tunnel']);
 const SHOW_INFECTED_ON_MAP = false;   // the red wash and the dots for the dead, on the big map
+const PLAYER_LETTER_MS = 24, PLAYER_PAUSE_MS = 105;
 const RADIO_OPS_RANGE = 1400;   // blocks from a settlement's wall its operations channel still reaches
 const RADIO_CIV_RANGE = 380;    // and its civilian station
 const SHOW_WORLD_MARKERS = false;    // quest markers floating in the 3D view (the compass and the map carry them instead)
@@ -150,7 +155,7 @@ const figureSvg = (hp, armour) => {
   const parts = [[14, 2, 12, 12], [11, 16, 18, 24], [3, 16, 6, 24], [31, 16, 6, 24], [11, 42, 8, 30], [21, 42, 8, 30]];
   return `<svg viewBox="1 0 38 74" aria-hidden="true">${parts.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${armour ? '#c8453a' : 'none'}" stroke-width="${armour ? 1.5 : 0}"/>`).join('')}</svg>`;
 };
-const iconFor = (id) => {
+const glyphFor = (id) => {
   const it = ITEMS[id] || {};
   const path = (rects) => rects.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).join('');
   if (it.type === 'block') {
@@ -163,6 +168,11 @@ const iconFor = (id) => {
   }
   if (iconCache[id] === undefined) iconCache[id] = silhouette(id) || artPath(id);
   return `<svg viewBox="0 0 32 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${iconCache[id]}"/></svg>`;
+};
+// In the bag and on a trader's counter: the thing itself, drawn from its model. (The hotbar keeps the white glyphs: it is part of the HUD.)
+const iconFor = (id) => {
+  const src = itemIcon(id);
+  return src ? `<img class="ico${(ITEMS[id] || {}).type === 'block' ? ' sq' : ''}" src="${src}" alt="" draggable="false">` : glyphFor(id);
 };
 
 // Real time spent on a character, the way a person would say it.
@@ -183,7 +193,7 @@ function playedAgo(at) {
 
 // The two styles of play the settings offer, each a set of display and interface values. Casual is how the game used to start.
 export const LOOKS = {
-  cinematic: { fov: 95, shake: 1.5, grain: .4, uiScale: .9, uiAlpha: .75, brightness: .85 },
+  cinematic: { fov: 95, shake: 1.5, grain: .48, uiScale: .9, uiAlpha: .75, brightness: .85 },
   casual: { fov: 105, shake: 1, grain: .3, uiScale: 1, uiAlpha: 1, brightness: 1 },
 };
 
@@ -431,7 +441,7 @@ export class UI {
 
     const pct = (v) => `${Math.round(v * 100)}%`;
     const shows = {
-      view: (v) => `${v}`, scale: pct, cap: (v) => fmt(v), fov: (v) => `${v}`, sens: (v) => v.toFixed(2), volume: pct, music: pct,
+      view: (v) => `${v}`, scale: pct, cap: (v) => fmt(v), fov: (v) => `${v}`, vmFov: (v) => `${v}`, sens: (v) => v.toFixed(2), volume: pct, music: pct,
       grain: (v) => (v > 0 ? pct(v) : 'Off'), uiScale: pct, uiAlpha: pct, brightness: pct, vibrance: pct, gradeAmt: pct, sway: (v) => (v > 0 ? pct(v) : 'Off'), bob: (v) => (v > 0 ? pct(v) : 'Off'), shake: (v) => (v > 0 ? pct(v) : 'Off'),
       adsSens: (v) => `×${v.toFixed(2)}`,
     };
@@ -671,8 +681,8 @@ export class UI {
     let text = '';
     if (c && sim.state[c.id].status === 'holding') {
       const s = sim.state[c.id], n = s.breaches.length, parts = [];
-      if (n) parts.push(`${n} active ${n === 1 ? 'breach' : 'breaches'}`);
-      if (s.inside > 0) parts.push(`${s.inside.toLocaleString('en-US')} inside`);
+      if (n) parts.push(n === 1 ? 'The wall is open' : `The wall is open in ${n} places`);
+      if (s.inside > 0) parts.push(s.inside < 8 ? 'Some are inside' : 'They are inside the wall');
       // Just the numbers now: the order to get out goes on the magnitude notice above.
       text = parts.join(', ');
     }
@@ -788,13 +798,12 @@ export class UI {
     const lit = Math.max(.42, 1 - night * .6 - rain * .18 - low * .1);
     r *= lit; gg *= lit; b *= lit;
     mix([1, .95, .86], noonish * .8 * (1 - low));
-    const col = `rgb(${Math.round(r * 255)},${Math.round(gg * 255)},${Math.round(b * 255)})`;
+    const grade = v => Math.round(255 - (255 - v * 255) * .62);
+    const col = `rgb(${grade(r)},${grade(gg)},${grade(b)})`;
     if (col !== this.gradeCol) {
       this.gradeCol = col;
       $('mm-grade').style.background = col;
-      // The full map, which you sit and read, only takes half of it.
-      const half = (v) => Math.round(255 - (255 - v * 255) * .62);
-      $('bm-grade').style.background = `rgb(${half(r)},${half(gg)},${half(b)})`;
+      $('bm-grade').style.background = col;
     }
   }
 
@@ -812,7 +821,7 @@ export class UI {
     $('scope').style.display = scoped ? 'block' : 'none';
     // Third person always has one, aiming or not: without the gun's sights to look down, it is the only way to know where a shot goes.
     $('crosshair').style.display = (g.tpDist || 0) > .3 ? 'block' : (g.settings.crosshair === false || (P.ads > .6 && it?.type === 'gun')) ? 'none' : 'block';
-    $('weapon-box').style.opacity = scoped ? 0 : 1;
+    $('weapon-box').style.opacity = scoped ? 0 : '';
 
     const pr = $('prompt');
     if (!this.g.locked && !this.modal && P.alive) { pr.style.display = 'block'; pr.textContent = 'Click to play'; }
@@ -853,7 +862,7 @@ export class UI {
     const riding = g.bikes && g.bikes.ride;
     if (riding) {
       const pc = Math.round(riding.fuel * 100), low = riding.fuel <= .1;
-      $('wname').textContent = riding.fuel <= 0 ? 'Out of petrol' : low ? 'Petrol low: a mechanic will fill it' : 'Petrol';
+      $('wname').textContent = riding.fuel <= 0 ? 'Out of petrol' : low ? 'Petrol low' : 'Petrol';
       $('ammo').innerHTML = `<span style="color:${low ? 'var(--red)' : 'inherit'}">${pc}<small>%</small></span>`;
     } else if (it) {
       $('wname').textContent = it.name;
@@ -875,7 +884,7 @@ export class UI {
     const key = list.join() + P.weapon;
     if (hb.dataset.key !== key) {
       hb.dataset.key = key;
-      hb.innerHTML = list.map((id, k) => `<div class="${id === P.weapon ? 'on' : ''}" title="${ITEMS[id].type === 'block' ? 'Building' : ITEMS[id].name}"><i>${k < 9 ? k + 1 : ''}</i>${ITEMS[id].type === 'block' ? WHITE_BLOCK : iconFor(id)}</div>`).join('');
+      hb.innerHTML = list.map((id, k) => `<div class="${id === P.weapon ? 'on' : ''}" title="${ITEMS[id].type === 'block' ? 'Building' : ITEMS[id].name}"><i>${k < 9 ? k + 1 : ''}</i>${ITEMS[id].type === 'block' ? WHITE_BLOCK : glyphFor(id)}</div>`).join('');
     }
     const loc = g.layout.describe(P.x, P.z);
     // Under the compass is always where you are: the district out in the city, and inside a wall the settlement's name, set apart from it.
@@ -898,16 +907,40 @@ export class UI {
     }
     // Starving or out on your feet: up here in the corner where it cannot be missed, with what it is doing to you, until it is dealt with.
     const need = P.needs();
-    if (need.starving) status += `<div class="need"><b>Starving</b><span>Stamina recovers slowly and runs out early. You are losing health. Eat something.</span></div>`;
-    else if (need.hungry) status += `<div class="need"><b>Hungry</b><span>Health and stamina recover a little slower. Eat something.</span></div>`;
-    if (need.exhausted) status += `<div class="need"><b>Exhausted</b><span>Slower, shakier aim, and you tire fast. You are losing health. Find a bed.</span></div>`;
-    else if (need.tired) status += `<div class="need"><b>Tired</b><span>A little slower, and your aim wanders. Find somewhere to sleep.</span></div>`;
-    const ride = g.bikes && g.bikes.ride;
+    if (need.starving) status += `<div class="need"><b>Starving</b></div>`;
+    else if (need.hungry) status += `<div class="need"><b>Hungry</b></div>`;
+    if (need.exhausted) status += `<div class="need"><b>Exhausted</b></div>`;
+    else if (need.tired) status += `<div class="need"><b>Tired</b></div>`;
     // (Petrol shows where the ammunition count goes while riding, not up here.)
-    if (P.carryWeight() > P.carryCap()) status += `<div class="need"><b>Overweight</b><span>${P.carryWeight().toFixed(1)} / ${P.carryCap()} kg. You are slowed down. Drop or stash something.</span></div>`;
+    if (P.carryWeight() > P.carryCap()) status += `<div class="need"><b>Overweight</b><span>${P.carryWeight().toFixed(1)} / ${P.carryCap()} kg</span></div>`;
     this.hudCamp = faction;
-    $('status').innerHTML = status;
+    if ($('status').dataset.v !== status) { $('status').dataset.v = status; $('status').innerHTML = status; }
     this.renderTracker();
+    this.hudFade(P, it, riding, need, status);
+  }
+
+  // The HUD keeps out of the way. Each part of it comes up when what it shows changes, and sinks back a few seconds later; anything you
+  // need to act on (hurt, out of breath, hungry, low on rounds, low on petrol) keeps it up until it is dealt with.
+  wakeHud(part, secs = 4) { const w = this.hudWakeT || (this.hudWakeT = {}); w[part] = Math.max(w[part] || 0, secs); }
+
+  hudFade(P, it, riding, need, status) {
+    const w = this.hudWakeT || (this.hudWakeT = {}), sig = this.hudSig || (this.hudSig = {});
+    const mag = it && it.type === 'gun' ? P.mags[P.weapon] ?? 0 : -1;
+    const parts = {
+      vitals: { sig: `${Math.ceil(P.health)}|${P.infection > 0 ? Math.round(P.infection) : 0}|${this.crewKey || ''}`, secs: 4,
+        hold: P.health < 55 || P.stamina < 97 || P.infection > 0 || (P.loadout === 'survival' && P.hunger <= 25) },
+      'weapon-box': { sig: `${P.weapon}|${$('ammo').innerHTML}|${$('wname').textContent}`, secs: 3,
+        hold: P.reloadT > 0 || (riding && riding.fuel <= .1) || (mag >= 0 && mag <= Math.max(1, Math.ceil((it.mag || 1) * .25))) },
+      status: { sig: status.replace(/<div><b>[^<]*(AM|PM)<\/b><\/div>/, ''), secs: 5, hold: !!(need.starving || need.hungry || need.exhausted || need.tired) || P.carryWeight() > P.carryCap() },
+      tracker: { sig: $('tracker').innerHTML, secs: 9, hold: false },
+    };
+    for (const id in parts) {
+      const p = parts[id];
+      if (sig[id] !== p.sig) { w[id] = Math.max(w[id] || 0, p.secs); sig[id] = p.sig; }
+      w[id] = Math.max(0, (w[id] || 0) - .1);
+      const idle = !p.hold && w[id] <= 0, el = $(id);
+      if (el.classList.contains('idle') !== idle) el.classList.toggle('idle', idle);
+    }
   }
 
   // An operation at your camp is on the list whether you signed for anything or not. It is the news of it, the bonus for helping, and the word that
@@ -1446,7 +1479,7 @@ export class UI {
     const facDot = c && c.faction ? `<i style="background:rgb(${c.faction.map((v) => Math.round(v * 255)).join(',')})"></i>` : '';
     const tag = p.tag || (p.self ? 'You' : '');
     let html = `<div class="cd-head"><div><div class="dt">${esc(p.name)}</div><div class="fac">${tag ? `<span class="bond">${esc(tag)}</span>` : ''}${facDot}${c ? c.name : p.crew ? 'Crew' : 'No settlement'}</div></div></div>`;
-    html += `<div class="cd-stats"><span><b>${Math.ceil(Math.max(0, p.health))}</b>Health</span><span><b>${fmt(p.kills)}</b>Kills</span><span><b>${SP} ${fmt(p.scrip)}</b>Spades</span><span><b>${p.days}</b>Days</span></div>`;
+    html += `<div class="cd-stats"><span><b>${Math.ceil(Math.max(0, p.health))}</b>Health</span><span><b>${SP} ${fmt(p.scrip)}</b>Spades</span><span><b>${p.days}</b>Days</span></div>`;
     const note = p.self ? (g.coop ? 'You and the other players share this group and its reputation.' : 'You lead the group. Everyone else in it goes where you send them.')
       : p.crew ? `In ${p.owner ? `${esc(p.owner)}'s` : 'the'} crew. ${p.where}. Their orders and kit go through ${p.owner ? esc(p.owner) : 'them'}.` : `Playing alongside you. ${p.where}.`;
     html += `<div class="shop-why">${note}</div>`;
@@ -1505,7 +1538,7 @@ export class UI {
     const facDot = fac.col ? `<i style="background:rgb(${fac.col.map((v) => Math.round(v * 255)).join(',')})"></i>` : '';
     let html = `<div class="cd-head"><div><div class="dt">${n.name}</div><div class="fac"><span class="bond">${n.bond || 'Member'}</span>${facDot}${fac.name}</div></div>`;
     html += `<button class="cd-switch${withMe ? ' on' : ''}" data-order="${withMe ? 'camp' : 'follow'}"><span>Stay with me</span><i></i></button></div>`;
-    html += `<div class="cd-stats"><span><b>${Math.ceil(Math.max(0, n.hp))}</b>Health</span><span><b>${fmt(n.kills || 0)}</b>Kills</span><span><b>${SP} ${fmt(n.purse || 0)}</b>Their spades</span><span><b>${days < 1 ? 0 : days}</b>Days</span></div>`;
+    html += `<div class="cd-stats"><span><b>${Math.ceil(Math.max(0, n.hp))}</b>Health</span><span><b>${SP} ${fmt(n.purse || 0)}</b>Their spades</span><span><b>${days < 1 ? 0 : days}</b>Days</span></div>`;
     // Their kit, two short lists side by side: what it is, and what it costs, or that they have it.
     const why = N.crewShop(n).why;
     const row = (what, id, name, cost, owned) => {
@@ -2051,6 +2084,7 @@ export class UI {
   // Spoken, a letter at a time, each letter a little blip in the speaker's own voice: higher or lower, the same every time you talk
   // to them. Only in conversation; what people say over their heads as you pass is silent.
   say(text) {
+    text = fillPlaces(this.g, text, this.dlgNpc);
     const el = $('dlg-text');
     clearInterval(this.typeTimer);
     this.typeFull = text;
@@ -2062,7 +2096,7 @@ export class UI {
       i += 1;
       el.textContent = text.slice(0, i);
       const ch = text[i - 1];
-      if (n && /[A-Za-z0-9]/.test(ch || '') && i % 2 === 0) g.audio.voice(n.voice);
+      if (n && this.sylStart(text, i, .13, (performance.now() - (this.sylAt || 0)) / 1000)) { this.sylAt = performance.now(); g.audio.voice(n.voice, ch); }
       // A beat at the end of a sentence.
       if (ch === '.' || ch === '?' || ch === '!') { clearInterval(this.typeTimer); this.typeTimer = setTimeout(() => this.resumeType(text, i, el), 140); return; }
       if (i >= text.length) { clearInterval(this.typeTimer); this.typeTimer = null; }
@@ -2077,7 +2111,7 @@ export class UI {
       i += 1;
       el.textContent = text.slice(0, i);
       const ch = text[i - 1];
-      if (n && /[A-Za-z0-9]/.test(ch || '') && i % 2 === 0) g.audio.voice(n.voice);
+      if (n && this.sylStart(text, i, .13, (performance.now() - (this.sylAt || 0)) / 1000)) { this.sylAt = performance.now(); g.audio.voice(this.voiceOf(n), ch); }
       if ((ch === '.' || ch === '?' || ch === '!') && i < text.length) { clearInterval(this.typeTimer); this.typeTimer = setTimeout(() => this.resumeType(text, i, el), 140); return; }
       if (i >= text.length) { clearInterval(this.typeTimer); this.typeTimer = null; }
     }, 22);
@@ -2322,7 +2356,7 @@ export class UI {
         list.push({ label: 'What is an operation?', cls: 'seen', fn: () => { this.say(`When a big attack is coming we give it a name, because it will not be over by morning. It can run for days. Anyone who fights gets a little for each kill if we hold. If you want more, sign a contract at the Town Hall. The board goes up before it starts, and you can sign on partway through too. An operation contract pays well, but there is a quota to meet every day: miss it and they dock you, miss it three times and you are off the job with nothing. Patrol means walking the outside of the wall once a day for three days, and a night shift means three nights in a row with a quota. Miss one of those and the contract is over. If we fall, nobody collects what they are still owed.`); this.talkMenu(); } });
         list.push({ label: 'How is the wall holding?', cls: 'seen', fn: () => { this.say(g.campSim.report(n.camp)); this.talkMenu(); } });
       }
-      if (!n.kid) list.push({ label: 'Heard anything?', cls: 'seen', fn: () => { this.say(g.npcs.rumor()); this.talkMenu(); } });
+      if (!n.kid) list.push({ label: 'Heard anything?', cls: 'seen', fn: () => { this.say(g.npcs.rumor(n)); this.talkMenu(); } });
     }
     this.setChoices(list, thread
       ? { label: 'Something else', fn: () => { this.say(this.smallTalk()); this.talkMenu(); } }
@@ -2403,24 +2437,21 @@ export class UI {
       b.className = cls;
       b.innerHTML = html;
       if (off) b.disabled = true;
-      else if (fn) b.addEventListener('click', () => { this.finishLine(); g.audio.simple('ui'); fn(); });
+      else if (fn) b.addEventListener('click', () => { this.finishLine(); if (cls === 'jb-act') g.audio.simple('uiConfirm'); fn(); });
       return b;
     };
     // A title like the bag's or a trader's: the settlement, and whose board it is.
     const title = document.createElement('div');
     title.className = 'jb-title';
-    title.innerHTML = `<h2>${c.name}</h2><small>The board, kept by ${n.name}</small>`;
-    root.appendChild(title);
-    // Then the two tabs, and what you have in hand.
-    const head = document.createElement('div');
-    head.className = 'jb-head';
-    head.appendChild(btn(`jb-tab${tab === 'work' ? ' on' : ''}`, 'Commissions', () => this.jobBoard(n, 'work')));
-    head.appendChild(btn(`jb-tab${tab === 'contracts' ? ' on' : ''}`, 'Contracts', () => this.jobBoard(n, 'contracts')));
+    title.innerHTML = `<h2>${c.name}</h2><small>${n.name}</small>`;
+    // The two sides of the board, and what you have in hand: your money always, your load only once it is nearly full.
+    title.appendChild(btn(`jb-tab${tab === 'work' ? ' on' : ''}`, 'Work', () => this.jobBoard(n, 'work')));
+    title.appendChild(btn(`jb-tab${tab === 'contracts' ? ' on' : ''}`, 'Contracts', () => this.jobBoard(n, 'contracts')));
     const sum = document.createElement('span');
     sum.className = 'jb-sum';
-    sum.innerHTML = `<i>${SP} ${fmt(P.scrip)}</i><i>${busy} of 5 jobs taken</i>`;
-    head.appendChild(sum);
-    root.appendChild(head);
+    sum.innerHTML = `${busy >= 4 ? `<i>${busy} of 5 taken</i>` : ''}<i>${SP} ${fmt(P.scrip)}</i>`;
+    title.appendChild(sum);
+    root.appendChild(title);
     const body = document.createElement('div');
     body.className = 'jb-body';
     const list = document.createElement('div');
@@ -2428,10 +2459,10 @@ export class UI {
     for (const r of rows) {
       if (r.head) { const h = document.createElement('div'); h.className = 'list-title'; h.textContent = r.head; list.appendChild(h); continue; }
       list.appendChild(btn(`jb-row${r === cur ? ' on' : ''}${r.off ? ' dim' : ''}`,
-        `<span class="jb-kind ${r.kind || ''}">${r.tag || ''}</span><b>${r.title}</b><span class="jb-pay">${r.pay || ''}</span><span class="jb-sub">${r.sub || ''}</span><span class="jb-state">${r.state || ''}</span>`,
+        `<b>${r.title}</b><span class="jb-pay">${r.pay || ''}</span><span class="jb-sub">${r.sub || ''}</span><span class="jb-state">${r.state || ''}</span>`,
         () => this.jobBoard(n, tab, r.key)));
     }
-    if (!items.length) { const e = document.createElement('p'); e.className = 'jb-empty'; e.textContent = 'Nothing on the board today. Come back tomorrow.'; list.appendChild(e); }
+    if (!items.length) { const e = document.createElement('p'); e.className = 'jb-empty'; e.textContent = 'Nothing pinned up today.'; list.appendChild(e); }
     body.appendChild(list);
     const det = document.createElement('div');
     det.className = 'jb-detail';
@@ -2460,18 +2491,18 @@ export class UI {
     const task = (job) => job.type === 'kill' ? `Put down ${job.need} infected` : job.type === 'bounty' ? (job.gang > 1 ? `${job.gang} raiders` : 'One raider') : job.type === 'hold' ? `${job.time} seconds on the relay` : `Bring back ${job.cache || 'the cache'}`;
     const row = (job) => {
       const need = job.crewNeed || 0, pay = `${SP} ${fmt(job.reward)}`, bonus = job.bonus ? ITEMS[job.bonus].name : '';
-      const facts = [['Where', job.where], ['Out from the wall', `${out(job)} m${job.dir ? ` ${job.dir}` : ''}`], ['The job', task(job)]];
-      if (need) facts.push(['Crew', `<em class="${have >= need ? 'ok' : 'bad'}">${need} ${need === 1 ? 'companion' : 'companions'} (you have ${have})</em>`]);
-      const why = full ? 'You have five jobs on. Finish one first.' : have < need ? `Come back with ${need === 1 ? 'someone' : `${need} people`} to watch your back.` : '';
+      const why = full ? 'You have five jobs on. Finish one first.' : have < need ? `Not on your own. Come back with ${need === 1 ? 'someone' : `${need} people`}.` : '';
+      const street = (job.where || '').split(/,| · /)[0];
+      const how = [`${out(job)} m ${job.dir || 'out'}`, street, task(job)].filter(Boolean).join(' · ');
       return {
-        key: job.id, kind: job.type, tag: TAG[job.type], title: job.title, pay, sub: `${out(job)} m ${job.dir || ''}${need ? ` · crew of ${need}` : ''}`, off: full,
-        detail: `<div class="jb-kicker"><span class="jb-kind ${job.type}">${TAG[job.type]}</span>${job.poster ? `Posted by ${job.poster}` : ''}</div><h3>${job.title}</h3><p class="jb-brief">${job.desc.replace(/ Not alone:.*$/, '')}</p><div class="jb-facts">${facts.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div><div class="jb-money"><b>${pay}</b>${bonus ? `<span>+ ${bonus}</span>` : ''}<p>Paid here when it is done.</p></div>`,
-        act: { label: 'Take the job', off: !!why, why, fn: () => { g.jobs.accept(job); this.jobBoard(n, 'work'); { const L = ['It is yours. It is on your map.', 'Good. I will tell them someone is on it.', 'Noted. Come back here when it is done.']; this.say(L[Math.floor(Math.random() * L.length)]); } } },
+        key: job.id, kind: job.type, tag: TAG[job.type], title: job.title, pay, sub: `${out(job)} m ${job.dir || ''}${need ? ` · ${need} with you` : ''}`, off: full,
+        detail: `<h3>${job.title}</h3><p class="jb-note">${job.desc.replace(/ Not alone:.*$/, '')}</p>${job.poster ? `<p class="jb-sign">${job.poster}</p>` : ''}<p class="jb-line">${how}</p>${need ? `<p class="jb-line${have >= need ? '' : ' bad'}">Not alone: ${need} with you${have >= need ? '' : `, and you have ${have}`}.</p>` : ''}<div class="jb-money"><b>${pay}</b>${bonus ? `<span>and ${bonus}</span>` : ''}</div>`,
+        act: { label: 'Take it', off: !!why, why, fn: () => { g.jobs.accept(job); this.jobBoard(n, 'work'); { const L = ['It is yours. It is on your map.', 'Good. I will tell them someone is on it.', 'Noted. Come back here when it is done.']; this.say(L[Math.floor(Math.random() * L.length)]); } } },
       };
     };
     const easy = offers.filter((j) => !j.hard), hard = offers.filter((j) => j.hard), rows = [];
-    if (easy.length) rows.push({ head: 'On the board today' }, ...easy.map(row));
-    if (hard.length) rows.push({ head: 'Further out, for more' }, ...hard.map(row));
+    if (easy.length) rows.push({ head: 'Close by' }, ...easy.map(row));
+    if (hard.length) rows.push({ head: 'Further out' }, ...hard.map(row));
     return rows;
   }
 
@@ -2490,8 +2521,8 @@ export class UI {
       this.say(plan === 'patrol' ? 'Signed. The corners are marked on your map.' : 'Signed. I will be counting.');
     };
     const row = (plan, title, pay, sub, state, off, why) => ({ key: plan, kind: plan, tag: plan === 'vanguard' ? 'Operation' : 'Contract', title, pay, sub, state, off: false,
-      detail: plan === 'vanguard' && !target ? `<h3>No operation posted</h3><p class="jb-brief">When a big attack is coming the board names it and posts a contract here. You will hear it on the radio.</p>` : this.contractHtml(page(plan)),
-      act: target || plan !== 'vanguard' ? { label: 'Sign it', off: off, why: off ? why : 'Read it through before you sign.', fn: sign(plan) } : null });
+      detail: plan === 'vanguard' && !target ? `<h3>No operation posted</h3><p class="jb-note">When something big is coming, it gets a name and a contract here. You will hear it on the radio first.</p>` : this.contractHtml(page(plan)),
+      act: target || plan !== 'vanguard' ? { label: 'Sign it', off: off, why: off ? why : '', fn: sign(plan) } : null });
     // A courier run, when one is going: a seat in the line for anyone with a bike.
     const run = g.jobs.courierFor(n.camp), cj = g.jobs.active.find((a) => a.type === 'courier' && a.fromId === n.camp);
     const courier = [{ head: 'Courier' }];
@@ -2505,17 +2536,17 @@ export class UI {
       const fact = (k, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><span>${k}</span><b>${v}</b></div>`;
       courier.push({ key: 'courier', kind: 'courier', tag: 'Courier', title: `Courier run to ${toName}`, pay: `${SP} ${fmt(r.reward || r.pay)}`,
         sub: gone ? 'Already gone' : `Leaves ${clockOf(leave % 1)}${sideW ? ` from the ${sideW} gate` : ''}`, state: cj ? (cj.riding ? 'On the road' : 'Signed') : gone ? 'Gone' : remote ? 'Host signs' : !bike ? 'Needs a bike' : '', off,
-        detail: `<div class="jb-kicker">${c.name} to ${toName} · by motorbike</div><h3>Courier run to ${toName}</h3>`
-          + `<p class="jb-brief">${run ? run.why : ''} ${run ? `It goes as ${run.riders} of our riders in a line, carrying ${run.what}. There is a seat for one more, if you have your own bike.` : 'You are signed on. Be at the gate on your bike when they go.'}</p>`
-          + `<div class="jb-money"><b>${SP} ${fmt(r.reward || r.pay)}</b><span>on arrival</span><p>Paid at the far gate, if you got there with them.</p></div>`
-          + `<div class="jb-facts">${fact('To', toName)}${fact('The road', `${Math.round((run ? run.dist : Math.hypot(to.cx - c.cx, to.cz - c.cz)) / 10) * 10} blocks`)}${fact('They leave', `${clockOf(leave % 1)}${sideW ? `, ${sideW} gate` : ''}`)}${fact('Riders', `${run ? run.riders : cj.riders}, and you`)}</div>`
-          + `<div class="jb-facts risk">${fact('Your own bike', bike ? (riding ? 'You are on it' : 'You have one') : 'You have none', bike ? 'ok' : 'bad')}${fact('Fall behind', 'They wait. Lose them and it is off.')}${fact('If you are late', 'They do not wait.')}</div>`,
+        detail: `<h3>Courier run to ${toName}</h3>`
+          + `<p class="jb-note">${run ? run.why : ''} ${run ? `${run.riders} of our riders in a line, carrying ${run.what}. Room for one more on their own bike.` : 'You are signed on. Be at the gate on your bike when they go.'}</p>`
+          + `<p class="jb-line">Leaves ${clockOf(leave % 1)}${sideW ? ` from the ${sideW} gate` : ''} · ${Math.round((run ? run.dist : Math.hypot(to.cx - c.cx, to.cz - c.cz)) / 10) * 10} blocks</p>`
+          + `${bike ? '' : '<p class="jb-line bad">You have no bike.</p>'}`
+          + `<div class="jb-money"><b>${SP} ${fmt(r.reward || r.pay)}</b><p>Paid at the far gate. They do not wait for the late.</p></div>`,
         act: { label: cj ? 'Signed' : 'Ride with them', off, why: cj ? 'Be at the gate on your bike when they leave.' : gone ? 'They have already gone.' : remote ? 'In a group, the host signs for a courier run, and everyone can ride along.' : !bike ? 'You need a motorbike of your own to ride with the couriers.' : 'They leave on time. Be at the gate, on your bike.',
           fn: () => { if (g.jobs.signCourier(c, run)) this.say(`Good. ${clockOf(leave % 1)}, at the ${sideW || 'main'} gate. Do not be late, they will not wait.`); this.jobBoard(n, 'contracts', 'courier'); } } });
     } else courier.push({ key: 'courier', kind: 'courier', tag: 'Courier', title: 'No run today', pay: '', sub: 'You will hear on the radio', state: '', off: true,
-      detail: `<h3>No courier run today</h3><p class="jb-brief">Now and then we send something to another settlement by bike, a few riders in a line. When we do it goes up here in the morning, and anyone with their own bike can ride with them for pay.</p>`, act: null });
+      detail: `<h3>No courier run today</h3><p class="jb-note">Now and then a few riders take something to another settlement. It goes up here in the morning, and anyone with a bike can ride along for pay.</p>`, act: null });
     return [
-      { head: 'Always open' },
+      { head: 'Standing' },
       row('patrol', 'Patrol contract', shift, 'The four corners, once a day', pat ? 'Signed' : patJob ? 'Pay waiting' : signed || clr ? 'Under contract' : '', pat || !!patJob || signed || clr,
         pat ? 'You are already on it.' : patJob ? 'Collect your pay first.' : 'You are under another contract.'),
       row('night', 'Night shift contract', shift, 'Hold the wall till morning', clr ? 'Signed' : nightJob ? 'Pay waiting' : signed || pat ? 'Under contract' : '', clr || !!nightJob || signed || pat,
@@ -2529,8 +2560,8 @@ export class UI {
   }
 
   contractHtml(p) {
-    const rows = (list) => list.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
-    return `${p.banner ? opBannerHtml(p.banner) : ''}<h3>${p.title}</h3><p class="jb-brief">${p.job}</p><div class="jb-money"><b>${p.pay.big}</b><span>${p.pay.unit}</span><p>${p.pay.sub}</p>${p.pay.full ? `<p>${p.pay.full}</p>` : ''}</div><div class="jb-facts">${rows(p.terms)}</div>${p.perks ? `<div class="jb-facts perks"><h4>While you are on it${p.perkNote ? ` <small>(${p.perkNote.toLowerCase()})</small>` : ''}</h4>${rows(p.perks)}</div>` : ''}<div class="jb-facts risk">${rows(p.risks)}</div>`;
+    const rows = (list, cls = '') => list.map(([k, v]) => `<li${cls ? ` class="${cls}"` : ''}><span>${k}</span>${v}</li>`).join('');
+    return `${p.banner ? opBannerHtml(p.banner) : ''}<h3>${p.title}</h3><p class="jb-note">${p.job}</p><div class="jb-money"><b>${p.pay.big}</b><span>${p.pay.unit}</span><p>${p.pay.sub}</p></div><ul class="jb-terms">${rows(p.terms)}${p.perks ? rows(p.perks, 'perk') : ''}${rows(p.risks, 'risk')}</ul>`;
   }
 
   // What you would be signing, in writing, before you sign it.
@@ -2558,9 +2589,9 @@ export class UI {
         job: 'Kill infected near the walls until the operation ends. Meet the quota every day.',
         banner: op.name, pay: { big: `${SP} ${OP_PAY.vanguard}`, unit: 'a kill', sub: 'Paid here when it succeeds', full: '' },
         terms: [['Daily quota', `${fmt(op.quota)} kills`], ['Expected length', `${op.predict || '?'} day${op.predict === 1 ? '' : 's'}`], ['Starts', s.op ? 'Now' : `In about ${g.campSim.opNoticeHours(s)} hours`]],
-        perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day'], ['Runs long?', 'Take an early payout, at a cut']],
+        perks: [['Each day', 'A free treatment and a supply package'], ['Runs long', 'Take an early payout, at a cut']],
         perkNote: s.op ? '' : 'From when the operation starts',
-        risks: [['Miss a quota', `Pay docked to about ${Math.round(g.jobs.dockRate(c) * 100)}%`], ['Miss three', 'Contract ends, nothing paid']],
+        risks: [['Miss a quota', `Docked to about ${Math.round(g.jobs.dockRate(c) * 100)}%. Miss three and it is over, unpaid.`]],
       };
     }
     if (plan === 'night') {
@@ -2569,8 +2600,8 @@ export class UI {
         job: `Kill infected near the walls every night for ${OP_PAY.nights} nights.`,
         pay: rate,
         terms: [['Nightly quota', `${g.jobs.nightQuota(c)} kills`], ['Hours', `${clockOf(OP_PAY.nightStart)} to ${clockOf((OP_PAY.nightStart + OP_PAY.nightLen + .0001) % 1)}`], ['Starts', 'The next night'], collect],
-        perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day']],
-        risks: [['Miss a quota', 'Contract ends, nothing paid']],
+        perks: [['Each day', 'A free treatment and a supply package']],
+        risks: [['Miss a quota', 'It is over, unpaid']],
       };
     }
     const start = g.jobs.patrolStartsToday(now);
@@ -2579,8 +2610,8 @@ export class UI {
       job: `Walk to the four marked corners outside the wall once a day, for ${OP_PAY.days} days.`,
       pay: rate,
       terms: [['A day runs', `${clockOf(OP_PAY.patrolStart + .0001)} to ${clockOf(OP_PAY.patrolStart + .0001)}`], ['Starts', start ? 'Today' : `Tomorrow, ${clockOf(OP_PAY.patrolStart + .0001)}`], collect],
-      perks: [['Doctor', 'One free treatment a day'], ['Traders', 'One free supply package a day']],
-      risks: [['Miss a day', 'Contract ends, nothing paid']],
+      perks: [['Each day', 'A free treatment and a supply package']],
+      risks: [['Miss a day', 'It is over, unpaid']],
     };
   }
 
@@ -2631,7 +2662,7 @@ export class UI {
     rest.style.visibility = 'hidden';
     rest.textContent = text;
     d.append(b, shown, rest);
-    const typing = text.length * .034 + 1.2;
+    const typing = text.length * PLAYER_LETTER_MS / 1000 + 1.2;
     d.style.animationDuration = `${typing + 6}s`;
     box.appendChild(d);
     while (box.children.length > 7) box.removeChild(box.firstChild);
@@ -2642,8 +2673,8 @@ export class UI {
       if (i + 1 >= text.length) setTimeout(() => d.classList.remove('typing'), 450);
       const ch = text[i++];
       shown.textContent = text.slice(0, i); rest.textContent = text.slice(i);
-      if (i % 2 === 0 && /[A-Za-z0-9]/.test(ch)) g.audio.voice(150);
-      if (i < text.length) setTimeout(step, ch === '.' || ch === ',' ? 160 : 34);
+      this.playerSyllable(text, i);
+      if (i < text.length) setTimeout(step, ch === '.' || ch === ',' ? PLAYER_PAUSE_MS : PLAYER_LETTER_MS);
       else setTimeout(() => go(true), 450);
     };
     setTimeout(step, 250);
@@ -2658,7 +2689,7 @@ export class UI {
     rest.style.visibility = 'hidden';
     rest.textContent = text;
     d.append(b, shown, rest);
-    const life = text.length * .034 + 7;
+    const life = text.length * PLAYER_LETTER_MS / 1000 + 7;
     d.style.animationDuration = `${life}s`;
     box.appendChild(d);
     while (box.children.length > 7) box.removeChild(box.firstChild);
@@ -2668,7 +2699,7 @@ export class UI {
 
   // The next thing waiting to be typed in the radio menu, at the foot of its channel's log.
   nextTyped() {
-    const g = this.g, t = this.typing = (this.typeQueue || []).shift() || null;
+    const t = this.typing = (this.typeQueue || []).shift() || null;
     if (!t) return;
     t.i = 0;
     const reading = () => this.modal === 'crewpanel' && this.radioChan === t.chan;
@@ -2679,8 +2710,8 @@ export class UI {
       const el = reading() && document.querySelector('#radio-log .typing p');
       if (el) { el.firstChild.textContent = t.text.slice(0, t.i); el.lastChild.textContent = t.text.slice(t.i); }
       if (toast) toast(t.i);
-      if ((toast || reading()) && t.i % 2 === 0 && /[A-Za-z0-9]/.test(ch)) g.audio.voice(150);
-      if (t.i < t.text.length) setTimeout(step, ch === '.' || ch === ',' ? 140 : 30);
+      if (toast || reading()) this.playerSyllable(t.text, t.i);
+      if (t.i < t.text.length) setTimeout(step, ch === '.' || ch === ',' ? PLAYER_PAUSE_MS : PLAYER_LETTER_MS);
       else setTimeout(() => { this.typing = null; t.go(true); if (reading()) this.renderRadio(); this.nextTyped(); }, 400);
     };
     setTimeout(step, 150);
@@ -2755,17 +2786,47 @@ export class UI {
   // Overheard speech hangs above whoever said it, and fades with distance. Only the people
   // you are actually talking to get the panel at the bottom of the screen.
   // Everyone's voice is their own pitch, the same every time, from their name.
+  // Their voice, the same every time: how high (a man's lowest, a woman's higher, a child's higher again), how big the mouth it comes
+  // through, and how much breath is in it.
   voiceOf(n) {
-    if (n.voice === undefined) {
+    if (n.self) return this.playerVoice();
+    if (n.voice === undefined || typeof n.voice === 'number') {
+      if (n.female === undefined && !n.self && n.kind) lookOf(n);
       let h = 0;
       for (const ch of n.name || `${n.kind || 'x'}${Math.round(n.x)}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      n.voice = 150 + (h % 210) + (n.kid ? 140 : 0);
+      const r = (h % 1000) / 1000, r2 = ((h >>> 10) % 1000) / 1000, fem = n.female ?? (h % 2 === 0);
+      n.voice = n.kid ? { f: 340 + r * 70, k: 1.3 + r2 * .08, b: .35 } : fem ? { f: 255 + r * 80, k: 1.14 + r2 * .07, b: .28 + r2 * .2 } : { f: 155 + r * 70, k: .98 + r2 * .07, b: .08 + r2 * .15 };
     }
     return n.voice;
   }
 
+  // Keep the same voice on the radio and above the player's head.
+  playerVoice() {
+    const me = this.g.player, fem = !!(me.look && me.look.female);
+    if (!this.myVoice || this.myVoiceFem !== fem) {
+      this.myVoiceFem = fem;
+      this.myVoice = { f: fem ? 338 : 268, k: fem ? 1.21 : 1.1, durationScale: .82 };
+    }
+    return this.myVoice;
+  }
+
+  playerSyllable(text, i) {
+    const now = performance.now();
+    if (!this.sylStart(text, i, .092, (now - (this.playerSylAt ?? -Infinity)) / 1000)) return;
+    this.playerSylAt = now;
+    this.g.audio.voice(this.playerVoice(), text[i - 1], true);
+  }
+
+  // Whether this letter gets a sound: a letter, not too soon after the last one, and sooner if it starts a vowel.
+  sylStart(text, i, last, gap) {
+    const ch = text[i - 1] || '', prev = text[i - 2] || ' ';
+    if (!/[A-Za-z0-9]/.test(ch) || gap < last * .62) return false;
+    return gap >= last * 1.25 || (/[aeiouy]/i.test(ch) && !/[aeiouy]/i.test(prev));
+  }
+
   floatSay(n, text, seconds = 3.6) {
     if (!n) return;
+    text = fillPlaces(this.g, text, n);
     const host = $('overhead');
     const old = this.floaters.find((f) => f.n === n);
     if (old) { old.el.remove(); this.floaters.splice(this.floaters.indexOf(old), 1); }
@@ -2796,9 +2857,10 @@ export class UI {
         const near = Math.hypot(n.x - P.x, n.z - P.z) < 24;
         while (f.said < f.text.length && f.sayT <= 0) {
           const ch = f.text[f.said++];
-          // Slower than someone talking to you: muttered, half to themselves, a beat at the end of each sentence.
-          f.sayT += ch === '.' || ch === '?' || ch === '!' ? .25 : .036;
-          if (near && f.said % 2 === 0 && /[A-Za-z0-9]/.test(ch)) g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z);
+          const pause = ch === '.' || ch === '?' || ch === '!';
+          f.sayT += n.self ? (pause ? PLAYER_PAUSE_MS : PLAYER_LETTER_MS) / 1000 : (pause ? .25 : .036);
+          f.sinceSyl = (f.sinceSyl || 0) + 1;
+          if (near && f.sinceSyl >= 3 && this.sylStart(f.text, f.said, 0, 1)) { f.sinceSyl = 0; g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z, ch); }
         }
         f.shown.textContent = f.text.slice(0, f.said); f.rest.textContent = f.text.slice(f.said);
       }
@@ -2988,7 +3050,7 @@ export class UI {
     const drawCity = () => {
     x.textBaseline = 'middle';
     x.font = '12px Quantico, Bahnschrift, Segoe UI, sans-serif';
-    for (const r of g.layout.rows) {
+    if (s >= .75) for (const r of g.layout.rows) {
       if (!r.major) continue;
       x.fillStyle = 'rgba(233,228,216,.45)';
       x.fillText(`${r.num}`, tx(g.layout.aves[6].x) + 3, tz(r.z));
@@ -2998,16 +3060,23 @@ export class UI {
     x.lineWidth = 3;
     x.strokeStyle = 'rgba(8,10,12,.7)';
     for (const p of g.layout.places) {
-      // Every name at every zoom, where there is room for it.
+      const town = p.kind === 'town', region = MAP_REGIONS.has(p.name);
+      if (!town && !region && s < (p.kind === 'area' ? .38 : .52)) continue;
       const px = tx(p.x), pz = tz(p.z);
       if (px < -60 || pz < -20 || px > c.width + 60 || pz > c.height + 20) continue;
-      // The five towns, big enough to read from across the map.
-      // The five towns, big enough to read from across the map, and written over everything else: kept for the very end.
-      if (p.kind === 'town') {
-        x.font = `700 ${Math.round(Math.max(18, Math.min(30, 20 * Math.sqrt(s * 2.2))))}px Quantico, Bahnschrift, Segoe UI, sans-serif`;
-        const name = p.name.toUpperCase(), w = x.measureText(name).width;
-        labels.boxes.push({ x: px - w / 2 - 4, y: pz - 14, w: w + 8, h: 28 });
-        towns.push([name, px, pz, x.font]);
+      // Major names stay readable at island scale. Move them clear of jobs,
+      // camp labels and the player before admitting any smaller names.
+      if (town || region) {
+        const size = Math.round(town ? Math.max(18, Math.min(30, 20 * Math.sqrt(s * 2.2))) : Math.min(15, 11 + s * 6));
+        x.font = '700 ' + size + 'px Quantico, Bahnschrift, Segoe UI, sans-serif';
+        const name = p.name.toUpperCase();
+        const w = x.measureText(name).width + 10, h = size + 8;
+        const cx = Math.max(w / 2, Math.min(c.width - w / 2, px));
+        const at = [0, -1, 1, -2, 2].map(n => pz + n * (h * .75 + 4))
+          .find(y => y >= h / 2 && y <= c.height - h / 2 && !taken(cx - w / 2, y - h / 2, w, h));
+        if (at === undefined) continue;
+        labels.boxes.push({ x: cx - w / 2, y: at - h / 2, w, h });
+        towns.push({ name, cx, at, font: x.font, town });
         continue;
       }
       if (p.kind === 'area') {
@@ -3150,12 +3219,13 @@ export class UI {
     this.drawMapLabels(x, labels);
     // And the towns over even those.
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-    for (const [name, px, pz, font] of towns) {
+    for (const { name, cx, at, font, town } of towns) {
       x.font = font;
-      x.lineWidth = 5; x.strokeStyle = 'rgba(8,10,12,.82)';
-      x.strokeText(name, px, pz);
-      x.fillStyle = '#f3ecd9';
-      x.fillText(name, px, pz);
+      x.lineWidth = town ? 5 : 3;
+      x.strokeStyle = 'rgba(8,10,12,.82)';
+      x.fillStyle = town ? '#f3ecd9' : 'rgba(233,228,216,.82)';
+      x.strokeText(name, cx, at);
+      x.fillText(name, cx, at);
     }
     x.textAlign = 'left';
   }
@@ -3208,7 +3278,7 @@ export class UI {
       const trouble = known && line !== 'Holding', shut = known && !trouble && !g.npcs.admitted(c2.id);
       const color = line === 'Overrun' && known ? '#d8493b' : trouble && recovering(line) ? '#6aa6c8' : trouble ? '#f08a3c' : known ? '#e8b04a' : 'rgba(232,176,74,.7)';
       const lines = [{ text: c2.name, font: NAME, color: known ? '#f0dfb4' : 'rgba(240,223,180,.8)' }];
-      if (!known) lines.push({ text: '(Unknown)', font: STATUS, color: 'rgba(233,228,216,.68)' });
+      if (!known && this.mapScale() >= .38) lines.push({ text: '(Unknown)', font: STATUS, color: 'rgba(233,228,216,.68)' });
       else if (trouble) lines.push({ text: `(${line})`, font: STATUS, color: line === 'Overrun' ? '#ff8a7a' : recovering(line) ? '#9cc8e0' : '#ffb26b' });
       else if (shut) lines.push({ text: '(Citizens only)', font: STATUS, color: 'rgba(233,228,216,.68)' });
       if (known && g.campSim.state[c2.id].op) lines.push({ text: `Operation ${g.campSim.state[c2.id].op.name}`, font: STATUS, color: '#ffd089' });
@@ -3231,6 +3301,7 @@ export class UI {
     }
     const seen = items.filter((it) => it.x > -40 && it.y > -40 && it.x < c.width + 40 && it.y < c.height + 40);
     const boxes = seen.map((it) => ({ x: it.x - it.r - 1, y: it.y - it.r - 1, w: it.r * 2 + 2, h: it.r * 2 + 2 }));
+    if (!this.mapPhoto) boxes.push({ x: tx(P.x) - 12, y: tz(P.z) - 13, w: 24, h: 26 });
     const hits = (b) => boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
     for (const it of seen) {
       let w = 0, h = 0;
@@ -3287,9 +3358,8 @@ export class UI {
   renderMapSide() {
     const g = this.g, P = g.player;
     const box = $('map-side');
-    const total = g.horde.totalPopulation();
     const home = P.home >= 0 ? g.layout.camps[P.home].name : 'Nowhere';
-    let html = `<div class="list-title">City</div><div class="stats"><b>${fmt(total)}</b> infected<br><b>${fmt(g.horde.n)}</b> around you<br><b>${OUTBREAK_DAYS + g.day}</b> days since the outbreak<br>${clockOf(g.tod)}<br>Home: <b>${home}</b></div>`;
+    let html = `<div class="list-title">City</div><div class="stats">Week ${Math.ceil((OUTBREAK_DAYS + g.day) / 7)}, ${clockOf(g.tod)}<br>Home: <b>${home}</b></div>`;
     const ops = g.layout.camps.filter((c) => P.discovered[c.id] && g.campSim.state[c.id].op);
     if (ops.length) {
       html += '<div class="list-title">Events</div>';

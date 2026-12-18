@@ -2,7 +2,7 @@
 // bubble around the player becomes real entities. Entities update in tiers: full physics up
 // close, staggered flow-field steering further out, so tens of thousands stay affordable.
 import { WX, WZ, STREET_Y, G, FLOOR_H } from '../shared/constants.js';
-import { HUMAN_VARIANT_START } from '../engine/actors.js';
+import { HUMAN_VARIANT_START, personLook } from '../engine/actors.js';
 import { isGlass, HP } from '../shared/materials.js';
 
 const MAX = 60000;
@@ -58,7 +58,7 @@ export class Horde {
     this.mig = new Uint8Array(MAX);     // on the way to somewhere the crowd has thinned out
     this.stamp = new Int32Array(MAX);
     this.nextInCell = new Int32Array(MAX);
-    this.head = new Int32Array(GRID * GRID);
+    this.head = new Int32Array(GRID * GRID).fill(-1);
     this.gridX = 0; this.gridZ = 0;
     this.rayId = 0;
     this.frame = 0;
@@ -122,6 +122,8 @@ export class Horde {
     // Corpses (ring buffer)
     this.corpseCap = 3200;
     this.corpses = new Float32Array(this.corpseCap * 8);
+    // Who each body was (personLook), so the dead keep their faces.
+    this.corpseLook = new Float32Array(this.corpseCap);
     this.corpseHead = 0;
     this.corpseCount = 0;
 
@@ -2082,6 +2084,13 @@ export class Horde {
     return { i: j, t: tin, head: false, x: ox + dx * tin, y: oy + dy * tin, z: oz + dz * tin };
   }
 
+  forInfected(x, z, radius, visit) {
+    if (!this.n) return;
+    this.forRadius(x, z, radius, i => {
+      if (i < this.n) visit(i, this.px[i], this.py[i] + 2, this.pz[i], this.state[i] > 0);
+    });
+  }
+
   forRadius(x, z, r, fn) {
     const { head, nextInCell: next, hp } = this;
     const c0x = Math.floor((x - r) / HC) - this.gridX, c1x = Math.floor((x + r) / HC) - this.gridX;
@@ -2148,7 +2157,7 @@ export class Horde {
         f.y = Math.floor(f.y) + 1;
         if (this.fx && Math.abs(f.vy) > 6) this.fx.blood(f.x, f.y + .3, f.z, 0, .5, 0, 5, 3);
         if (this.onThud) this.onThud(f.x, f.y, f.z, Math.abs(f.vy));
-        this.addBody(f.x, f.y, f.z, f.yaw + f.spin, f.variant, f.headless, f.phase);
+        this.addBody(f.x, f.y, f.z, f.yaw + f.spin, f.variant, f.headless, f.phase, false, f.look || 0);
         F.splice(k, 1);
       }
     }
@@ -2164,14 +2173,18 @@ export class Horde {
     const t = this.pendingThrow;
     if (t && this.flying.length < 120) {
       this.pendingThrow = null;
-      this.flying.push({ x: this.px[i], y: this.py[i] + .3, z: this.pz[i], vx: t.vx, vy: t.vy, vz: t.vz, yaw, spin: 0, spinV: (Math.random() - .5) * 9, variant: this.variant[i], headless, phase: this.phase[i], t: 0 });
+      this.flying.push({ x: this.px[i], y: this.py[i] + .3, z: this.pz[i], vx: t.vx, vy: t.vy, vz: t.vz, yaw, spin: 0, spinV: (Math.random() - .5) * 9, variant: this.variant[i], look: this.lookOf(i), headless, phase: this.phase[i], t: 0 });
       return;
     }
     this.pendingThrow = null;
-    this.addBody(this.px[i], this.py[i], this.pz[i], yaw, this.variant[i], headless, this.phase[i]);
+    this.addBody(this.px[i], this.py[i], this.pz[i], yaw, this.variant[i], headless, this.phase[i], false, this.lookOf(i));
   }
 
-  addBody(x, y, z, yaw, variant, headless = false, phase = 0, kid = false) {
+  // Each of the infected was somebody: a man or a woman, their own hair and skin. Drawn from where they are in the list and the row
+  // they are dressed from, so it holds as long as they do.
+  lookOf(i) { return personLook(Math.imul(i + 1, 2654435761) ^ Math.imul(this.variant[i] + 7, 40503), { zombie: true }); }
+
+  addBody(x, y, z, yaw, variant, headless = false, phase = 0, kid = false, look = 0) {
     // Lay the body on open ground, falling the way there is room, so it cannot end up inside a wall or a car.
     const w = this.world, fy = Math.floor(y + .02);
     if (w.solid(Math.floor(x), fy, Math.floor(z)) || w.solid(Math.floor(x), fy + 1, Math.floor(z))) {
@@ -2190,6 +2203,7 @@ export class Horde {
     const c = this.corpses;
     c[k] = x; c[k + 1] = y; c[k + 2] = z; c[k + 3] = yaw;
     c[k + 4] = 0; c[k + 5] = variant; c[k + 6] = (headless ? 1 : 0) + (kid ? 32 : 0); c[k + 7] = phase;
+    this.corpseLook[this.corpseHead] = look;
     this.corpseHead = (this.corpseHead + 1) % this.corpseCap;
     this.corpseCount = Math.min(this.corpseCap, this.corpseCount + 1);
   }
@@ -2279,7 +2293,7 @@ export class Horde {
         ox = this.flx[i] * .32 * s; oz = this.flz[i] * .32 * s;
         oy += (i & 1 ? .75 : -.75) * s;
       }
-      A.push(lod, px[i] + ox, py[i], pz[i] + oz, oy, phase[i], this.vy[i] < -5 ? FALLING : state[i], variant[i], wet);
+      A.push(lod, px[i] + ox, py[i], pz[i] + oz, oy, phase[i], this.vy[i] < -5 ? FALLING : state[i], variant[i], wet, lod < 2 ? this.lookOf(i) : 0);
       vis++;
     }
     const c = this.corpses;
@@ -2295,13 +2309,13 @@ export class Horde {
       // Out in the rain, the dead get as wet as the living (lying under a roof, they stay dry).
       let cw = wetBits;
       if (cw && map) { const top = map.at(c[o], c[o + 2]); if (top >= 0 && top >= c[o + 1] + 1) cw = 0; }
-      A.push(d2 < 28 * 28 ? 0 : 1, c[o], c[o + 1], c[o + 2], c[o + 3], c[o + 7], 10 + t, c[o + 5], c[o + 6] + cw);
+      A.push(d2 < 28 * 28 ? 0 : 1, c[o], c[o + 1], c[o + 2], c[o + 3], c[o + 7], 10 + t, c[o + 5], c[o + 6] + cw, this.corpseLook[k]);
     }
     for (const f of this.flying) {
       const dx = f.x - cx, dz = f.z - cz;
       if (dx * dx + dz * dz > 150 * 150) continue;
       // Tumbling: part way to lying down, turning as it goes.
-      A.push(dx * dx + dz * dz < 28 * 28 ? 0 : 1, f.x, f.y, f.z, f.yaw + f.spin, f.phase, 10.25 + .2 * Math.abs(Math.sin(f.spin)), f.variant, f.headless ? 1 : 0);
+      A.push(dx * dx + dz * dz < 28 * 28 ? 0 : 1, f.x, f.y, f.z, f.yaw + f.spin, f.phase, 10.25 + .2 * Math.abs(Math.sin(f.spin)), f.variant, f.headless ? 1 : 0, f.look || 0);
     }
     this.visibleCount = vis;
   }

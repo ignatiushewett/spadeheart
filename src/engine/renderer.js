@@ -66,7 +66,8 @@ export class Renderer {
     const P = (v, f, n) => new Program(gl, v, f, n);
     this.pChunk = P(SH.CHUNK_VS, SH.CHUNK_FS, 'chunk');
     this.pShadow = P(SH.SHADOW_VS, SH.SHADOW_FS, 'shadow');
-    this.pFarShadow = P(SH.FAR_SHADOW_VS, SH.SHADOW_FS, 'farShadow');
+    this.pEditShadow = P(SH.EDIT_SHADOW_VS, SH.EDIT_SHADOW_FS, 'editShadow');
+    this.pFarShadow = P(SH.FAR_SHADOW_VS, SH.FAR_SHADOW_FS, 'farShadow');
     this.pFar = P(SH.FAR_VS, SH.FAR_FS, 'far');
     this.pTree = P(SH.TREE_VS, SH.TREE_FS, 'tree');
     this.pHorde = P(SH.HORDE_VS, SH.HORDE_FS, 'farhorde');
@@ -126,6 +127,10 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.texMask);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CW, CD, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(CW * CD));
+    this.nearest();
+    this.shadowCells = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowCells);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, CS, CS * CS);
     this.nearest();
 
     // Water / ground proxy quads
@@ -637,7 +642,7 @@ export class Renderer {
     this.shadowFlat.set(this.shadowMats[i], i * 16);
   }
 
-  // cubes: draws the bikes (and anything else built of little cubes) into the shadow map with the program it is given.
+  // The prepared cube batch shares its transforms with the colour pass.
   renderShadows(world, far, actors, force, cubes) {
     const gl = this.gl;
     if (this.sky.night > .97) return;   // no moonlight: nothing to cast from
@@ -664,18 +669,33 @@ export class Renderer {
       this.tmpPlanes[16] = 0; this.tmpPlanes[17] = 0; this.tmpPlanes[18] = 0; this.tmpPlanes[19] = 1;
       this.pShadow.use();
       gl.uniformMatrix4fv(this.pShadow.u.uMat, false, this.shadowMats[i]);
-      const uo = this.pShadow.u.uOrigin;
+      let shadow = this.pShadow;
       world.forEachMesh((c) => {
         if (!c.oq) return;
         const x = c.cx * CS, y = c.cy * CS, z = c.cz * CS;
         if (!aabbInFrustum(this.tmpPlanes, x, y, z, x + CS, y + CS, z + CS)) return;
-        gl.uniform3f(uo, x, y, z);
+        const program = c.shadowAfter && c.data ? this.pEditShadow : this.pShadow;
+        if (shadow !== program) {
+          shadow = program.use();
+          gl.uniformMatrix4fv(shadow.u.uMat, false, this.shadowMats[i]);
+        }
+        if (shadow === this.pEditShadow) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, this.shadowCells);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CS, CS * CS, gl.RED, gl.UNSIGNED_BYTE, c.data);
+        }
+        gl.uniform3f(shadow.u.uOrigin, x, y, z);
         gl.bindVertexArray(c.vao);
         gl.drawElements(gl.TRIANGLES, c.oq * 6, gl.UNSIGNED_INT, 0);
         this.stats.draws++;
       });
       if (i >= 1 && far) {
         this.pFarShadow.use();
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.texMask);
+        gl.uniform1i(this.pFarShadow.u.uLoadMask, 2);
+        gl.uniform2f(this.pFarShadow.u.uWorldSize, WX, WZ);
+        gl.activeTexture(gl.TEXTURE0);
         gl.uniformMatrix4fv(this.pFarShadow.u.uMat, false, this.shadowMats[i]);
         far.drawShadow(gl, this.tmpPlanes);
       }
@@ -687,12 +707,13 @@ export class Renderer {
         if (pa.u.uVariants && actors.variantTex) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, actors.variantTex); gl.uniform1i(pa.u.uVariants, 5); gl.activeTexture(gl.TEXTURE0); }
         actors.drawShadow(gl);
       }
-      if (i === 0 && cubes) {
+      // Keep moving debris out of the distant map, which can hold a pose for 40 frames.
+      const n = cubes && i < 2 && cubes.shadowCount(i, this.tmpPlanes);
+      if (n) {
         const pc = this.pCubeShadow.use();
-        this.frameUniforms(pc, false);
         gl.uniform1i(pc.u.uDepthOnly, 1);
-        gl.uniformMatrix4fv(pc.u.uShadowOverride, false, this.shadowMats[0]);
-        cubes(gl, pc);
+        gl.uniformMatrix4fv(pc.u.uShadowOverride, false, this.shadowMats[i]);
+        cubes.drawShadow(gl, this, i, n);
       }
     }
     this.shadowInitFrames--;

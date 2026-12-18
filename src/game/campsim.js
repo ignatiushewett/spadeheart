@@ -454,6 +454,18 @@ export class CampSim {
     return Math.max(1, Math.round(left / 2) * 2);
   }
 
+  // Counted the way people on a wall count: the dead they burn in the morning, roughly; their own, exactly; the ammunition by feel.
+  static rough(n) {
+    n = Math.round(n);
+    if (n <= 0) return 'None';
+    if (n < 12) return 'A handful';
+    if (n < 100) return `About ${Math.round(n / 10) * 10}`;
+    if (n < 1000) return `About ${Math.round(n / 50) * 50}`;
+    return `Over ${Math.floor(n / 1000).toLocaleString('en-US')},000`;
+  }
+
+  static ammoWord(a) { return a > 75 ? 'Plenty' : a > 45 ? 'Enough for now' : a > 20 ? 'Running low' : 'Nearly gone'; }
+
   // What the command post could tell you about the operation at any moment: where it is coming from, the state of the wall, and who is left on it.
   opBrief(c) {
     const s = this.state[c.id], m = this.g.director.plans[c.id], rows = [];
@@ -461,7 +473,7 @@ export class CampSim {
     const fighting = s.drawing && (s.pool > 0 || s.atWall > 20 || s.inside > 3);
     rows.push(['Attack', fighting ? `From the ${sideOf(s.dir)}` : m.stage > 0 ? `Expected, ${sideOf(m.dir)}` : 'None right now']);
     if (s.breaches.length) rows.push(['Breaches', s.breaches.length]);
-    rows.push(['Guards', `${Math.round(s.guards)} / ${c.guards.length}`], ['Civilians', Math.round(s.folk)]);
+    rows.push(['Guards on the wall', Math.round(s.guards)]);
     return rows;
   }
 
@@ -488,16 +500,15 @@ export class CampSim {
     const P = g.player, yours = this.lastCamp >= 0 ? this.lastCamp : P.home;
     const killed = Math.round(count.kills - was.kills), breaches = count.breaches - was.breaches, mine = count.yours - was.yours;
     const guardsLost = Math.max(0, Math.round(was.guards - s.guards)), folkLost = Math.max(0, Math.round(was.folk - s.folk));
-    const rows = [['Infected killed', killed.toLocaleString('en-US')]];
+    const rows = [['Dead burned', CampSim.rough(killed)]];
     if (breaches > 0) rows.push(['Breaches', breaches]);
-    rows.push(['Guards lost', guardsLost], ['Civilians lost', folkLost], ['Guards left', `${Math.round(s.guards)} / ${c.guards.length}`], ['Civilians left', Math.round(s.folk)], ['Ammunition', `${Math.round(s.ammo)}%`]);
-    if (mine > 0) rows.push(['Your kills', mine.toLocaleString('en-US')]);
+    rows.push(['Guards lost', guardsLost], ['Civilians lost', folkLost], ['Ammunition', CampSim.ammoWord(s.ammo)]);
     const left = g.director.strength(c), quiet = !op && killed < 30 && !breaches && !guardsLost && !folkLost;
     const note = quiet ? (left > .5 ? 'A quiet day on the wall.' : 'A quiet day on the wall, and they needed one.')
       : left > .8 ? 'The wall held yesterday. There is plenty of fight left in this place.' : left > .5 ? 'The wall held yesterday, and it hurt. They are already rebuilding.' : left > .25 ? 'The wall held yesterday, but they cannot take many more days like it.' : 'The wall held yesterday. One more like it and it is over.';
     const report = { clock: morning + .25, title: `Day ${OUTBREAK_DAYS + morning} Report`, camp: c.name, sub: op ? `${this.opDayOf(op, morning + .25).text} of Operation ${op.name}` : '', rows, note, day: g.day, fell: false, campId: c.id, op: op ? op.name : null, daily: true, kills: killed };
     if (op) {
-      const opRows = [['Magnitude', Math.round(op.mag || 1)], ['Peak magnitude', Math.round(op.peak || 1)], ['Infected killed', killed.toLocaleString('en-US')]];
+      const opRows = [['Dead burned', CampSim.rough(killed)]];
       if (breaches > 0) opRows.push(['Breaches', breaches]);
       opRows.push(['Guards lost', guardsLost], ['Civilians lost', folkLost]);
       if (mine > 0) opRows.push(['Your kills', mine.toLocaleString('en-US')]);
@@ -608,7 +619,7 @@ export class CampSim {
     s.opGapUntil = now + OP_GAP;
     g.director.opEnded(c, now);
     const days = Math.max(1, Math.ceil(now - op.start));
-    const rows = [['Lasted', `${days === 1 ? '1 day' : `${days} days`}${op.predict ? ` of ${op.predict} expected` : ''}`], ['Peak magnitude', Math.round(op.peak || 1)], ['Infected killed', Math.round(op.kills).toLocaleString('en-US')]];
+    const rows = [['Lasted', `${days === 1 ? '1 day' : `${days} days`}${op.predict ? ` of ${op.predict} expected` : ''}`], ['Dead burned', CampSim.rough(op.kills)]];
     if (op.raiders) rows.push(['Raiders killed', op.raiders]);
     rows.push(['Guards lost', op.guardsLost], ['Civilians lost', op.folkLost]);
     if (op.yours) rows.push(['Your kills', op.yours.toLocaleString('en-US')]);
@@ -1080,6 +1091,8 @@ export class CampSim {
     const c = H.inCamp(x, z, 100);
     if (!c) return;
     const s = this.state[c.id], r = s.rec, count = this.ledger(s);
+    // Seen from the wall: you out there when they came.
+    if (byPlayer && s.status === 'holding' && (siege || s.drawing || s.inside > 0 || s.raid || this.g.isNight)) this.g.dialogue.deed(c.id, 'wall');
     count.kills++;
     if (byPlayer) count.yours++;
     if (r) r.kills++;
@@ -1117,17 +1130,16 @@ export class CampSim {
     const yours = r.yours || 0;
     const title = outcome === 'fell' ? (op ? `Operation ${op.name}` : 'The settlement has fallen') : r.raid && !r.major ? 'Raid driven off' : r.breaches ? 'Horde beaten, breaches sealed' : 'Attack defended';
     const rows = [];
-    if (op) rows.push(['Day of operation', this.opDayOf(op).text.replace('Day ', '')], ['Peak magnitude', Math.round(op.peak || 1)]);
-    rows.push(['Infected killed', Math.round(r.kills).toLocaleString('en-US')]);
+    if (op) rows.push(['Day of operation', this.opDayOf(op).text.replace('Day ', '')]);
+    rows.push(['Dead burned', CampSim.rough(r.kills)]);
     if (r.raiders) rows.push(['Raiders killed', r.raiders]);
     rows.push(['Guards lost', guardsLost], ['Civilians lost', folkLost]);
     if (outcome === 'fell') rows.push(['Got out', Math.round(r.gotOut || 0)]);
     else {
-      rows.push(['Guards left', `${Math.round(s.guards)} / ${c.guards.length}`], ['Civilians left', `${Math.round(s.folk)}`]);
       if (r.breaches) rows.push(['Breaches', r.breaches]);
-      rows.push(['Ammunition', `${Math.round(s.ammo)}%`]);
+      rows.push(['Ammunition', CampSim.ammoWord(s.ammo)]);
     }
-    if (yours) rows.push(['Your kills', yours.toLocaleString('en-US')]);
+    if (yours && op) rows.push(['Your kills', yours.toLocaleString('en-US')]);
     const left = g.director.strength(c);
     // Nothing got through, so that is what the line at the bottom gets to say.
     const wallHeld = outcome !== 'fell' && !(r.raid && !r.major) && !r.breaches;
@@ -2140,6 +2152,7 @@ export class CampSim {
     s.resettle = 150;
     g.director.resettled(c);
     g.dialogue.addStanding(c.id, 25);
+    g.dialogue.deed(c.id, 'saved');
     g.player.rep = Math.min(100, g.player.rep + 10);
     g.player.discovered[c.id] = true;
     g.ui.banner(`${c.name} is clear`, 'You did it. Word is going out. People will start coming back.');

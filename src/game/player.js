@@ -9,6 +9,11 @@ const R = .34;
 const HEIGHT = 2.72, CROUCH_H = 1.8;
 const EYE = 2.45, CROUCH_EYE = 1.5;
 const rand = Math.random;
+const STEP_SURFACES = new Map();
+for (const id of [M.WOOD_FLOOR, M.PLANK, M.WOOD, M.WOOD_D, M.BLOCK_WOOD, M.LOG, M.TRUNK, M.CRATE, M.CRATE_OPEN]) STEP_SURFACES.set(id, 'step_wood');
+for (const id of [M.GRASS, M.GRASS2, M.GRASS_DRY, M.LEAF, M.LEAF2, M.LEAF3, M.HAY, M.REED]) STEP_SURFACES.set(id, 'step_leaves');
+for (const id of [M.PATH, M.GRAVEL, M.ROOF_GRAVEL, M.RUBBLE, M.SAND]) STEP_SURFACES.set(id, 'step_gravel');
+for (const id of [M.SOIL, M.DIRT]) STEP_SURFACES.set(id, 'step_mud');
 // Full to empty in about three in-game days.
 const HUNGER_RATE = 100 / 4000;
 // Rest runs down while you are awake: a full night's sleep lasts about a day and a half before you are running on nothing.
@@ -477,7 +482,7 @@ export class Player {
       if (this.stepDist > (sprint ? 3 : 2.3)) {
         this.stepDist = 0;
         // In a real downpour, out under the sky, every step lands in water.
-        if (!this.crouch) g.audio.simple(g.weather.rain > .45 && this.skyVis > .5 ? 'splash' : 'step');
+        if (!this.crouch) this.footstep();
         if (sprint) g.horde.noise(this.x, this.z, 18, .35);
       }
     }
@@ -548,6 +553,13 @@ export class Player {
     return out;
   }
 
+  footstep() {
+    const { audio, weather, world } = this.g;
+    if (weather.rain > .45 && this.skyVis > .5) return audio.simple('splash');
+    const floor = world.get(Math.floor(this.x), Math.floor(this.y - .05), Math.floor(this.z));
+    audio.simple(STEP_SURFACES.get(floor) || 'step_stone');
+  }
+
   moveAxis(axis, d) {
     if (d === 0) return;
     const nx = axis === 0 ? this.x + d : this.x;
@@ -568,11 +580,12 @@ export class Player {
           this.damage(dmg, null, null, 'fall');
           this.g.audio.simple('land');
           this.shake = Math.min(1, this.shake + .35);
-        } else if (speed > 6) this.g.audio.simple('step');
+        }
         this.y = Math.ceil(ny);
         // Settle exactly on the voxel surface.
         if (this.collides(this.x, this.y, this.z, this.height)) this.y = Math.floor(this.y) + 1;
         this.onGround = true;
+        if (speed > 6 && speed <= 15) this.footstep();
       } else {
         this.y = Math.floor(ny + this.height) - this.height - .002;
       }
@@ -684,7 +697,10 @@ export class Player {
     if (this.recoilBack > 0 && this.fireCd <= 0.02) {
       const back = Math.min(this.recoilBack, dt * (.4 + this.recoilBack * 9));
       this.recoilBack -= back;
+      const was = this.pitch;
       this.pitch = clamp(this.pitch - back, -1.54, 1.54);
+      // What recoil does to the view, kept apart so the gun in your hands does not take it for a turn of your head (game/vmfeel.js).
+      this.vmJerkP = (this.vmJerkP || 0) + this.pitch - was;
     }
     this.vmKick = damp(this.vmKick, 0, 13, dt);
     this.kickY = damp(this.kickY, 0, 6, dt);
@@ -749,14 +765,15 @@ export class Player {
     }
     if (this.reloadT > 0) return;
     this.reloadT = it.reload;
-    this.g.audio.simple('reload');
+    const cue = it.sound === 'pistol' || it.sound === 'smg' ? 'reload_pistol' : it.sound === 'lmg' ? 'reload_lmg' : 'reload_rifle';
+    this.g.audio.simple(cue, undefined, undefined, undefined, it.reload);
   }
 
   // Loading by hand begins: a revolver is swung open and the empties shaken out first; a bolt gun has its bolt drawn back.
   beginHandLoad(it) {
     this.reloadStop = false;
-    if (it.cylinder) { this.reloadPhase = 'open'; this.reloadT = it.cylinder.open; this.g.audio.simple('reload'); return; }
-    if (it.bolt) { this.reloadPhase = 'open'; this.reloadT = BOLT_OPEN; this.g.audio.simple('click'); return; }
+    if (it.cylinder) { this.reloadPhase = 'open'; this.reloadT = it.cylinder.open; this.g.audio.simple('cylinder_open'); return; }
+    if (it.bolt) { this.reloadPhase = 'open'; this.reloadT = BOLT_OPEN; this.g.audio.simple('bolt_open'); return; }
     this.reloadPhase = 'load';
     this.reloadT = it.reload;
   }
@@ -773,7 +790,7 @@ export class Player {
     if (it.cylinder) {
       const C = it.cylinder;
       if (this.reloadPhase === 'open' || this.reloadPhase === 'load') {
-        if (this.reloadPhase === 'load' && m < it.mag && this.count(it.ammo)) { this.remove(it.ammo, 1); this.mags[id] = m + 1; this.reloadQ = Math.max(0, (this.reloadQ || 0) - 1); this.g.audio.simple('click'); }
+        if (this.reloadPhase === 'load' && m < it.mag && this.count(it.ammo)) { this.remove(it.ammo, 1); this.mags[id] = m + 1; this.reloadQ = Math.max(0, (this.reloadQ || 0) - 1); this.g.audio.simple('round'); }
         const room = (this.mags[id] || 0) < it.mag && this.count(it.ammo);
         // As many rounds as were asked for, then shut, the same whether it is full or not.
         if (room && this.reloadQ > 0 && !this.reloadStop) { this.reloadPhase = 'load'; this.reloadT = C.each; }
@@ -781,7 +798,7 @@ export class Player {
         return;
       }
       this.reloadPhase = null;
-      this.g.audio.simple('reload');
+      this.g.audio.simple('cylinder_close');
       this.again(it, id);
       return;
     }
@@ -792,12 +809,12 @@ export class Player {
         this.reloadQ = 0; this.reloadStop = false;
         if (it.bolt) { this.reloadPhase = 'close'; this.reloadT = BOLT_CLOSE; } else this.reloadPhase = null;
       };
-      if (ph === 'close') { this.reloadPhase = null; this.g.audio.simple('pump'); this.again(it, id); return; }
+      if (ph === 'close') { this.reloadPhase = null; this.g.audio.simple(it.bolt ? 'bolt' : 'pump'); this.again(it, id); return; }
       if (ph === 'load' && m < it.mag && this.count(it.ammo)) {
         this.remove(it.ammo, 1);
         this.mags[id] = m + 1;
         this.reloadQ = Math.max(0, (this.reloadQ || 0) - 1);
-        this.g.audio.simple('reload');
+        this.g.audio.simple('shell', undefined, undefined, undefined, it.reload);
       }
       const room = this.mags[id] < it.mag && this.count(it.ammo);
       // Only as many as were asked for, one a tap, and then it is done, the same whether it is full or not.
@@ -857,10 +874,12 @@ export class Player {
     // Recoil: the muzzle climbs and wanders, mostly up and a little to the right, and most of the climb comes back down on its own
     // once you stop. A big gun knocks your whole head about; a pistol barely moves it.
     const kick = it.kick * (this.aiming ? .55 : 1) * (this.crouch ? .75 : 1);
-    const climb = kick * .34 * (.85 + rand() * .3);
+    const climb = kick * .34 * (.85 + rand() * .3), was = this.pitch, wander = (rand() - .35) * kick * .5;
     this.pitch = clamp(this.pitch + climb, -1.54, 1.54);
     this.recoilBack = (this.recoilBack || 0) + climb * .6;
-    this.yaw += ((rand() - .35) * kick * .5);
+    this.yaw += wander;
+    this.vmJerkP = (this.vmJerkP || 0) + this.pitch - was;
+    this.vmJerkY = (this.vmJerkY || 0) + wander;
     this.kickY += kick * .7;
     this.shotN = (this.shotN || 0) + 1;
     this.shotKick = it.kick;
@@ -871,7 +890,7 @@ export class Player {
     g.horde.noise(this.x, this.z, it.noise * (this.sanctuary ? .2 : .55), .9);
     g.stats.shots++;
     if (this.sanctuary) g.npcs.firedInCamp();
-    if (id === 'shotgun' || id === 'hunting' || id === 'deer') setTimeout(() => g.audio.simple('pump'), it.rate * (id === 'shotgun' ? 450 : 380));
+    if (id === 'shotgun' || id === 'hunting' || id === 'deer') setTimeout(() => g.audio.simple(id === 'shotgun' ? 'pump' : 'bolt'), it.rate * (id === 'shotgun' ? 450 : 380));
   }
 
   traceBullet(o, dx, dy, dz, it, mx, my, mz, tracer) {

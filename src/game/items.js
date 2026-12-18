@@ -4,7 +4,7 @@ import { M } from '../shared/materials.js';
 export const ITEMS = {
   // Melee and tools
   crowbar: { name: 'Crowbar', type: 'melee', value: 45, weight: 3, dmg: 42, rate: .78, range: 4.1, cleave: 1, blockDmg: 3, desc: 'Opens barricades, skulls and most arguments.' },
-  axe: { name: 'Fire Axe', type: 'melee', value: 150, weight: 5, dmg: 85, rate: 1.1, range: 4.5, cleave: 3, blockDmg: 5, desc: 'Off the wall of Albion Fire, Engine 7.' },
+  axe: { name: 'Fire Axe', type: 'melee', value: 150, weight: 5, dmg: 85, rate: 1.1, range: 4.5, cleave: 3, blockDmg: 5, desc: 'Off the wall of Engine 7. Somebody signed the handle.' },
   sledge: { name: 'Sledgehammer', type: 'melee', value: 240, weight: 8, dmg: 110, rate: 1.55, range: 4.7, cleave: 5, blockDmg: 16, desc: 'The best tool in town for rearranging walls.' },
   // Guns
   pistol: { name: '9mm Pistol', type: 'gun', ammo: 'ammo_pistol', value: 160, weight: 2, dmg: 30, rate: .17, mag: 15, reload: 1.2, spread: .011, kick: .013, range: 170, pierce: 1, noise: 80, blockDmg: 1, sound: 'pistol', desc: 'Sidearm from a dead cop. Reliable.' },
@@ -12,9 +12,9 @@ export const ITEMS = {
   smg: { name: 'MP5 SMG', type: 'gun', ammo: 'ammo_pistol', auto: true, value: 520, weight: 4, dmg: 22, rate: .075, mag: 30, reload: 1.9, spread: .02, kick: .009, range: 150, pierce: 1, noise: 90, blockDmg: 1, sound: 'smg', desc: 'ESU issue. Burns ammo quickly.' },
   shotgun: { name: 'Pump Shotgun', type: 'gun', ammo: 'ammo_shell', value: 440, weight: 6, dmg: 19, pellets: 10, rate: .85, mag: 7, reload: .5, perShell: true, spread: .055, kick: .05, range: 70, pierce: 2, noise: 130, blockDmg: 1, sound: 'shotgun', desc: 'Clears a doorway. Wakes the block.' },
   rifle: { name: 'M4 Carbine', type: 'gun', ammo: 'ammo_rifle', auto: true, value: 980, weight: 6, dmg: 38, rate: .095, mag: 30, reload: 2.2, spread: .012, kick: .012, range: 320, pierce: 3, noise: 150, blockDmg: 2, sound: 'rifle', desc: 'National Guard surplus, as of this spring.' },
-  deer: { name: 'Hunting Rifle', type: 'gun', ammo: 'ammo_rifle', value: 480, weight: 6, dmg: 105, rate: .8, mag: 5, reload: .55, perShell: true, bolt: true, spread: .004, kick: .045, range: 380, pierce: 4, noise: 150, blockDmg: 3, sound: 'sniper', desc: 'A deer rifle with iron sights and a walnut stock. A bolt to work after every shot, and every shot counts.' },
+  deer: { name: 'Hunting Rifle', type: 'gun', ammo: 'ammo_rifle', value: 480, weight: 6, dmg: 105, rate: .8, mag: 5, reload: .55, perShell: true, bolt: true, spread: .004, kick: .045, range: 380, pierce: 4, noise: 150, blockDmg: 3, sound: 'deer', desc: 'A deer rifle with iron sights and a walnut stock. A bolt to work after every shot, and every shot counts.' },
   hunting: { name: 'Sniper Rifle', type: 'gun', ammo: 'ammo_rifle', value: 760, weight: 7, dmg: 170, rate: 1.05, mag: 5, reload: .6, perShell: true, bolt: true, spread: .001, kick: .06, range: 500, pierce: 7, noise: 170, blockDmg: 5, scope: true, sound: 'sniper', desc: 'One round through a whole conga line.' },
-  lmg: { name: 'M249 LMG', type: 'gun', ammo: 'ammo_rifle', auto: true, value: 2100, weight: 14, dmg: 34, rate: .08, mag: 100, reload: 4.2, spread: .026, kick: .013, range: 300, pierce: 3, noise: 180, blockDmg: 2, sound: 'rifle', desc: 'For when the street is the target.' },
+  lmg: { name: 'M249 LMG', type: 'gun', ammo: 'ammo_rifle', auto: true, value: 2100, weight: 14, dmg: 34, rate: .08, mag: 100, reload: 4.2, spread: .026, kick: .013, range: 300, pierce: 3, noise: 180, blockDmg: 2, sound: 'lmg', desc: 'For when the street is the target.' },
   rocket: { name: 'M72 Launcher', type: 'gun', ammo: 'ammo_rocket', value: 2800, weight: 12, dmg: 0, rate: 1.5, mag: 1, reload: 2.7, spread: .002, kick: .08, range: 400, pierce: 0, noise: 400, blockDmg: 0, projectile: 'rocket', sound: 'rocket', desc: 'Everything you always wanted to do to Midtown.' },
   // Throwables
   grenade: { name: 'Frag Grenade', type: 'throw', value: 70, weight: 1, fuse: 2.6, radius: 4.2, strength: 22, dmg: 340, desc: 'Cook it, throw it, cover your ears.' },
@@ -45,7 +45,7 @@ export const ITEMS = {
   whiskey: { name: 'Rye Whiskey', type: 'food', heal: 12, food: 5, value: 18, weight: .6, stack: true, desc: 'Cures nothing. +12 health.' },
   // Armour
   jacket: { name: 'Leather Jacket', type: 'armor', armor: .14, value: 90, weight: 3, desc: 'Bites have to work for it. 14% protection.' },
-  riot: { name: 'Riot Gear', type: 'armor', armor: .3, value: 420, weight: 7, desc: 'Albion police surplus. 30% protection.' },
+  riot: { name: 'Riot Gear', type: 'armor', armor: .3, value: 420, weight: 7, desc: 'Police surplus. 30% protection.' },
   tactical: { name: 'Plate Carrier', type: 'armor', armor: .45, value: 1200, weight: 10, desc: 'Guard issue with ceramic plates. 45% protection.' },
   // Worn for how you look, and nothing else: use one to put it on or take it off.
   colours: { name: 'Settlement Colours', type: 'wear', wear: 'gear', value: 0, weight: .5, desc: 'The clothes and armband your settlement\'s people wear. They mark you as one of them. Use to put them on or take them off. For looks only.' },
@@ -60,7 +60,7 @@ export const ITEMS = {
   parts: { name: 'Electronics', type: 'junk', value: 14, weight: .4, stack: true, desc: 'Radios, boards, batteries.' },
   cloth: { name: 'Clean Cloth', type: 'junk', value: 3, weight: .2, stack: true, desc: 'Good for bandages.' },
   smokes: { name: 'Cigarettes', type: 'junk', value: 11, weight: .05, stack: true, desc: 'Close enough to money.' },
-  jewelry: { name: 'Jewelry', type: 'junk', value: 34, weight: .05, stack: true, desc: 'From Exchange Avenue. Worth less every day.' },
+  jewelry: { name: 'Jewelry', type: 'junk', value: 34, weight: .05, stack: true, desc: 'Off somebody\'s dresser. Worth less every day.' },
   papers_bryant: { name: 'B.S.R.C. Papers', type: 'papers', value: 0, weight: .01, desc: 'Bought and stamped. The Refuge opens its gates to you. Good until you die, and no use to anyone else.' },
   papers_union: { name: 'Fort Vigil Papers', type: 'papers', value: 0, weight: .01, desc: 'Bought and stamped. Fort Vigil opens its gates to you. Good until you die, and no use to anyone else.' },
   papers_sheep: { name: 'Providence Papers', type: 'papers', value: 0, weight: .01, desc: 'Bought and stamped. Providence opens its gates to you. Good until you die, and no use to anyone else.' },
@@ -191,10 +191,8 @@ export const CAMP_START = {
   wash: { tier: 'Poor', scrip: 70, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 24], ['bandage', 4], ['beans', 3], ['block_wood', 20]] },
   union: { tier: 'Strong', scrip: 120, items: [['crowbar', 1], ['rifle', 1], ['ammo_rifle', 60], ['jacket', 1], ['helmet', 1], ['bandage', 3], ['beans', 2], ['block_conc', 20]] },
   sheep: { tier: 'Strong', scrip: 150, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 16], ['bandage', 3], ['beans', 6], ['water', 4], ['block_wood', 30]] },
-  tompkins: { tier: 'Poor', scrip: 40, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 12], ['bandage', 2], ['smokes', 4], ['block_wood', 20]] },
   morning: { tier: 'Middling', scrip: 110, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 30], ['medkit', 3], ['bandage', 8], ['antibiotic', 2]] },
   garvey: { tier: 'Middling', scrip: 90, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 24], ['bandage', 3], ['beans', 3], ['block_wood', 24]] },
-  tryon: { tier: 'Middling', scrip: 100, items: [['axe', 1], ['pistol', 1], ['ammo_pistol', 20], ['bandage', 3], ['water', 3], ['block_conc', 16]] },
 };
 export function startingGear(kit, campKey) {
   if (kit === 'survival') {
@@ -248,25 +246,25 @@ function randomGear() {
 export const TRUST_LOCK = { bike_keys: 10, smg: 5, shotgun: 5, revolver: 5, rifle: 10, deer: 5, hunting: 10, riot: 10, dynamite: 10, grenade: 5, lmg: 25, rocket: 25, ammo_rocket: 25, tactical: 25 };
 
 export const RUMORS = [
-  'Sound carries between the towers. Fire one shot on Kingsway and half of Midtown comes to see.',
+  'Sound carries between the towers. Fire one shot in the street and the whole block comes to see.',
   'Crates are worth checking on the lower floors. Pharmacies and offices got picked over last, up high.',
   'The Guard pulled out of the highway checkpoints in a hurry. Trucks still have rounds in them.',
   'Walk, don\'t run. They mostly track you by the racket you make. Crouching helps.',
   'Night is worse. They move faster and see further, and it is hard to say why.',
-  'A guy in Westmoor brought a whole walk-up down with four charges. Took about sixty of them with it.',
+  'Somebody out past {near} brought a whole walk-up down with four charges. Took about sixty of them with it.',
   'Take the columns and the rest follows. A wall with nothing holding it up does not stay a wall.',
   'Someone is still running the generator for the Meridian Square signs. Nobody knows who.',
   'Plank up a stairwell and you can sleep. For a while. They chew through wood eventually.',
-  'The piers at Dayton are quiet. Water keeps them off, but they will wait on the shore.',
-  'They say Providence, out at Arnhem Fields, has fresh tomatoes. Actual tomatoes.',
+  'The piers are quiet. Water keeps them off, but they will wait on the shore.',
+  'They say {near} has fresh tomatoes. Actual tomatoes.',
   'If you get bitten, get antibiotics. It does not cure it, but it buys you time.',
-  'I saw the Rock light from the Docks last night. Lamp was lit. Who is out there?',
-  'Nobody leaves by road. The Army blew the state line crossings the first week, and the Weston Tunnel is black from end to end.',
-  'Gibson still has doctors. St. Brigid\'s still has guns. Nobody has both.',
+  'Somebody saw the Rock lamp lit last night. Who is out there?',
+  'Nobody leaves by road. The Army blew the state line crossings the first week, and the tunnel under the ridge is black from end to end.',
+  '{near} has doctors. {near2} has guns. Nobody has both.',
   'It is quiet out in the farm country. Quiet is not the same as empty.',
   'You can see Mt. Page from anywhere in Ballarat. If you are lost, put it on your west and walk to the sea.',
-  'The Guard said they would hold the line at the Florida border. Nobody has heard from the Guard.',
-  'Stay out of the marsh behind Severn Bay after dark. The water is only knee deep, and that is the problem.',
+  'The Guard said they would hold the line at the river. Nobody has heard from the Guard.',
+  'Stay out of the marsh behind the bay after dark. The water is only knee deep, and that is the problem.',
 ];
 
 // Ballarat, as it was: everyone who had come here from everywhere else, and whoever is left of them.

@@ -24,7 +24,7 @@ export class FarCity {
     const H = new Uint8Array(W * D);
     // Which style a cell is, and how that building's windows sit on it: how far along (from its seed) and how far up (from the ground it
     // stands on), so its stand-in has its windows where the real one has them. Cells only merge with ones that match in all of it.
-    const C = new Uint16Array(W * D), BLD = [];
+    const C = new Uint32Array(W * D), BLD = [];
     if (STYLES.length > 62) throw new Error('FarCity: the style no longer fits in its six bits');
     const { height, lot, buildings, ground, terr } = L;
     for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
@@ -33,7 +33,8 @@ export class FarCity {
       if (h && lot[i]) {
         const b = buildings[lot[i] - 1];
         H[x + z * W] = h;
-        const key = (1 + b.style) | ((b.seed & 7) << 6) | ((((b.lift | 0) % 6 + 6) % 6) << 9) | (b.house ? 1 << 12 : 0) | (b.blank ? 1 << 13 : 0);
+        // (Its windows start where gen.js starts them: phX along x, phZ along z, each 0-15.)
+        const key = (1 + b.style) | (((b.phX | 0) & 15) << 6) | ((((b.lift | 0) % 6 + 6) % 6) << 10) | (b.house ? 1 << 13 : 0) | (b.blank ? 1 << 14 : 0) | (((b.phZ | 0) & 15) << 15);
         C[x + z * W] = key;
       }
     }
@@ -42,7 +43,7 @@ export class FarCity {
       const s = STYLES[(c & 63) - 1];
       // The facade the shader draws over the wall: the style's own glass and trim, its window spacing and width, and whether it is cast
       // iron (a pilaster between the windows), a curtain wall, a house, or a blank silo.
-      const face = { glass: srgb(s.glass, 1), trim: srgb(s.trim, 1), p: s.p, w: s.w, cast: s.cast, phase: (c >> 6) & 7, lift: (c >> 9) & 7, house: !!(c & (1 << 12)), blank: !!(c & (1 << 13)) };
+      const face = { glass: srgb(s.glass, 1), trim: srgb(s.trim, 1), p: s.p, w: s.w, cast: s.cast, phase: 0, phX: (c >> 6) & 15, phZ: (c >> 15) & 15, lift: (c >> 10) & 7, house: !!(c & (1 << 13)), blank: !!(c & (1 << 14)) };
       return { col: srgb(s.wall, 1), roof: srgb(s.roof, 1), glass: 1, face };
     };
     void BLD;
@@ -56,9 +57,12 @@ export class FarCity {
     // kind: 0 a plain box (no windows), .3 the ground, 1 a building. face: its facade, for the walls of a building.
     const NOFACE = { glass: [0, 0, 0], trim: [0, 0, 0], p: 0, w: 0, cast: 0, phase: 0, lift: 0, house: false, blank: false };
     const quad = (out, p, n, col, kind, face = NOFACE) => {
-      const f = face, bits = f.phase | (f.lift << 3) | (f.house ? 64 : 0) | (f.blank ? 128 : 0);
+      // Which way the wall faces says which of the building's two window starts it has (a wall facing x runs along z). Its low three
+      // bits go with the floor height; the fourth rides above the window spacing, which never needs more than four.
+      const f = face, ph = Math.abs(n[0]) > .5 ? (f.phZ ?? f.phase) : (f.phX ?? f.phase);
+      const bits = (ph & 7) | (f.lift << 3) | (f.house ? 64 : 0) | (f.blank ? 128 : 0), pb = f.p | ((ph >> 3) << 4);
       for (const v of p) {
-        out.push(v[0], v[1], v[2], n[0], n[1], n[2], col[0], col[1], col[2], kind, f.glass[0], f.glass[1], f.glass[2], f.p, f.trim[0], f.trim[1], f.trim[2], f.w | (f.cast << 4), bits);
+        out.push(v[0], v[1], v[2], n[0], n[1], n[2], col[0], col[1], col[2], kind, f.glass[0], f.glass[1], f.glass[2], pb, f.trim[0], f.trim[1], f.trim[2], f.w | (f.cast << 4), bits);
       }
     };
     const heightAt = (x, z) => (x < 0 || z < 0 || x >= W || z >= D) ? 0 : H[x + z * W];
