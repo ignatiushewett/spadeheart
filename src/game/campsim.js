@@ -42,7 +42,7 @@ const OP_WORDS = ['Lantern', 'Harbor', 'Anvil', 'Bridge', 'Sparrow', 'Hammer', '
   'Copper', 'Winter', 'Ashfall', 'Hollow', 'Bastion', 'Crowbar', 'Kettle', 'Rooftop', 'Sandbag', 'Tinderbox', 'Boxcar', 'Ironside', 'Gaslight', 'Stairwell', 'Lockstep', 'Blackout', 'Whistle', 'Halyard', 'Rivet', 'Girder', 'Trestle', 'Cinder', 'Marrow', 'Bulwark', 'Palisade', 'Hearth', 'Longshot', 'Backstop', 'Crosscut', 'Overpass',
   'Thimble', 'Sextant', 'Gantry', 'Fireline', 'Nightfall', 'Daybreak', 'Holdfast', 'Tollgate', 'Sentry', 'Barricade', 'Tarpaulin', 'Boilermaker', 'Foghorn', 'Lamplight', 'Keystone', 'Cornerstone', 'Grindstone', 'Flagstone', 'Headlong', 'Stonewall', 'Breakwater', 'Floodgate', 'Drawbridge', 'Pawnshop', 'Fishmonger', 'Tinsmith', 'Cobbler', 'Ragman', 'Chimney', 'Coalbin',
   'Dumbwaiter', 'Fuselage', 'Harrow', 'Pitchfork', 'Plumbline', 'Ratchet', 'Sawhorse', 'Scaffold', 'Shoebox', 'Slingshot', 'Spillway', 'Switchback', 'Tailgate', 'Thornbush', 'Tightrope', 'Trapdoor', 'Tripwire', 'Woodpile', 'Wrecker', 'Yardarm'];
-const COLLAPSE_TIME = 10;   // seconds of the crowd bringing the wall down before anyone calls it
+const COLLAPSE_TIME = 30;   // seconds of the crowd bringing the wall down before anyone calls it
 const REAL_RANGE = 190;
 // How well each wall type stands up to being leaned on.
 const WALL_MUL = { cabs: 1, containers: 1.5, palisade: .7, hesco: 1.3, sheet: 1, scrap: .6, white: 1, brick: 1.6, stone: 2.6 };
@@ -196,6 +196,9 @@ export class CampSim {
         else this.tearWall(c, s, dt, 10);
         if ((s.collapseT -= dt) <= 0) { s.collapseT = 0; this.evacuate(c, s); }
       } else if (s.evac && s.real) this.tearWall(c, s, dt, 2.5);
+      // From the moment the wall goes until the place is lost the crowd does not thin out: everything for streets around is on its way
+      // in, and it keeps coming for as long as there is anyone left inside to come for.
+      if ((s.collapseT > 0 || s.evac) && s.real && s.pool < 150) s.pool += 300;
       if (s.fatal || s.evac) this.lastStand(c, s, dt);
       this.wreck(c, s, dt);
       if (s.status !== 'holding') continue;
@@ -1310,7 +1313,7 @@ export class CampSim {
     const g = this.g, refuge = this.refugeFor(c);
     s.collapseT = 0;
     s.evac = true;
-    s.evacT = s.real ? 75 : 40;
+    s.evacT = s.real ? 120 : 40;
     s.fatal = false;
     s.refuge = refuge ? refuge.id : -1;
     if (g.ui.clearRadio) g.ui.clearRadio(c.name);

@@ -675,26 +675,6 @@ export class UI {
     }
   }
 
-  // While the siren is going: why, and how bad. It says so whether or not you have muted the sound.
-  updateSirenBar() {
-    const sim = this.g.campSim, c = sim.alarm, el = $('siren-bar');
-    let text = '';
-    if (c && sim.state[c.id].status === 'holding') {
-      const s = sim.state[c.id], n = s.breaches.length, parts = [];
-      if (n) parts.push(n === 1 ? 'The wall is open' : `The wall is open in ${n} places`);
-      if (s.inside > 0) parts.push(s.inside < 8 ? 'Some are inside' : 'They are inside the wall');
-      // Just the numbers now: the order to get out goes on the magnitude notice above.
-      text = parts.join(', ');
-    }
-    if (text !== this.sirenText) {
-      this.sirenText = text;
-      el.innerHTML = text;
-      el.style.display = text ? 'block' : 'none';
-      el.classList.toggle('evac', !!c && sim.alarmLevel === 2);
-      el.classList.toggle('slow', !!c && sim.alarmLevel === 0);
-    }
-  }
-
   // The count after a battle. Stays up long enough to read, and one at a time if several land together.
   battleReport(r) {
     if (!r.opEnd) this.g.campSim.logNews({ kind: 'report', campId: r.campId, at: r.clock, title: r.title, camp: r.camp, sub: r.sub, rows: r.rows, note: r.note, fell: r.fell, win: r.win });
@@ -829,7 +809,6 @@ export class UI {
     else pr.style.display = 'none';
 
     this.updateMagBar();
-    this.updateSirenBar();
     this.updateMarkers();
     this.updateFloaters(dt);
     this.updateNpcMarks(dt);

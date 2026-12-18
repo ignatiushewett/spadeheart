@@ -13,6 +13,7 @@ const FINE_CELL = 16;
 const GRID = 256;        // spatial hash: GRID x GRID cells of HC voxels around the player
 const HC = 2;
 const FIELD = 400;       // horde flow field: FIELD x FIELD cells of 2 voxels
+const HUM_CELL = 16, HUM_GRID = 64;   // the people the dead can go for, sorted into squares round the player
 const NF_X = 96, NF_Y = 48, NF_Z = 96;  // voxel-accurate near field
 const INF = 65535;
 
@@ -132,6 +133,13 @@ export class Horde {
     this.humans = [];
     this.swarm = new Int16Array(1024);      // how many are after each person
     this.swarmNow = new Int16Array(1024);
+    // The same people, sorted once a frame into 16-block squares round the player, so a body choosing who to go for only looks at
+    // the ones near it and not at every person in a camp. Anyone off the edge of the squares is on a list everyone looks at.
+    this.hHead = new Int32Array(HUM_GRID * HUM_GRID);
+    this.hNext = new Int32Array(1024);
+    this.hCand = new Int32Array(1024);
+    this.hOut = [];
+    this.hOX = 0; this.hOZ = 0;
     this.nightK = 0;
     this.blowX = 0;
     this.blowZ = 0;
@@ -1156,6 +1164,7 @@ export class Horde {
     const speedK = BASE_SPEED * s.speed * (1 + this.nightK * .15);
     let nearCount = 0, chasers = 0, hunters = 0;
     if (this.swarm.length < this.humans.length) { this.swarm = new Int16Array(this.humans.length * 2); this.swarmNow = new Int16Array(this.humans.length * 2); }
+    this.sortHumans(P);
     const counted = this.swarm;
     this.swarm = this.swarmNow;
     this.swarmNow = counted;
@@ -1245,6 +1254,20 @@ export class Horde {
     this.spawnStep(P);
     this.spawnStragglers(P, dt);
     this.updateCorpses(dt);
+  }
+
+  sortHumans(P) {
+    const hs = this.humans, n = hs.length;
+    if (this.hNext.length < n) { this.hNext = new Int32Array(n * 2); this.hCand = new Int32Array(n * 2); }
+    const head = this.hHead, next = this.hNext, out = this.hOut;
+    head.fill(-1);
+    out.length = 0;
+    const ox = this.hOX = Math.floor(P.x / HUM_CELL) - (HUM_GRID >> 1), oz = this.hOZ = Math.floor(P.z / HUM_CELL) - (HUM_GRID >> 1);
+    for (let h = 0; h < n; h++) {
+      const Q = hs[h], cx = Math.floor(Q.x / HUM_CELL) - ox, cz = Math.floor(Q.z / HUM_CELL) - oz;
+      if (cx >= 0 && cz >= 0 && cx < HUM_GRID && cz < HUM_GRID) { const k = cx + cz * HUM_GRID; next[h] = head[k]; head[k] = h; }
+      else out.push(h);
+    }
   }
 
   // Co-op: the other players keep the bodies round them in full detail too, so those can reach them, bite them and be fought.
@@ -1470,8 +1493,20 @@ export class Horde {
         // so a breach spreads through a camp instead of piling onto the first person it finds.
         const crowd = this.swarm, was = tgt[i];
         let best = !this.ignorePlayer && Math.abs(P.y - py[i]) < 6 ? d2 : 1e9;   // a player up on a roof does not outrank the people at street level
-        for (let h = 0; h < this.humans.length; h++) {
-          const H = this.humans[h];
+        // A crowd that has got inside a wall stays on the place it got into. Whoever makes it out through a gate is left to whatever is
+        // out on the street; the ones inside go on through the camp for whoever is still in it, and the ones still coming only stop for
+        // somebody they all but walk into.
+        const siege = this.siege[i], held = siege && this.campAt(px[i], pz[i]);
+        // Only the squares within reach (a little past the furthest anyone is gone for, 420 = 20.5 squared, in case someone has moved
+        // since they were sorted), and anyone off the edge of them. The nearest still wins, and a tie still goes to whoever comes first.
+        const cand = this.hCand, hHead = this.hHead, hNext = this.hNext, R = 24.5;
+        const cx0 = Math.max(0, Math.floor((px[i] - R) / HUM_CELL) - this.hOX), cx1 = Math.min(HUM_GRID - 1, Math.floor((px[i] + R) / HUM_CELL) - this.hOX);
+        const cz0 = Math.max(0, Math.floor((pz[i] - R) / HUM_CELL) - this.hOZ), cz1 = Math.min(HUM_GRID - 1, Math.floor((pz[i] + R) / HUM_CELL) - this.hOZ);
+        let nc = 0;
+        for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) for (let h = hHead[cx + cz * HUM_GRID]; h !== -1; h = hNext[h]) cand[nc++] = h;
+        for (let k = 0; k < this.hOut.length; k++) cand[nc++] = this.hOut[k];
+        for (let q = 0; q < nc; q++) {
+          const h = cand[q], H = this.humans[h];
           if (H.dead) continue;
           const dx = H.x - px[i], dz = H.z - pz[i];
           const dd = dx * dx + dz * dz;
@@ -1480,10 +1515,11 @@ export class Horde {
           // Raiders move fast and shoot back: the dead don't go out of their way for them, and only a few at a time get close.
           // Anyone running for their life gets some of that, but a crowd they run into is a crowd they run into.
           if (st === S_IDLE && dd >= (H.raider ? 16 : H.evacuee ? 49 : 1e9)) continue;
+          if (siege && H.evacuee && (held || dd >= 49) && !this.campAt(H.x, H.z, 6)) continue;
           const others = crowd[h] - (h === was ? 1 : 0);
           if (others >= (H.raider ? 3 : H.evacuee ? 6 : 9) && dd >= 3.2) continue;     // no room left around this one
           const score = dd < 3.2 ? dd : dd + Math.max(0, others - 2) * 18;
-          if (score < best) { best = score; dist2 = dd; tx = H.x; ty = H.y; tz = H.z; t = h; }
+          if (score < best || (score === best && h < t)) { best = score; dist2 = dd; tx = H.x; ty = H.y; tz = H.z; t = h; }
         }
         if (t !== was) {
           if (was >= 0) crowd[was]--;
