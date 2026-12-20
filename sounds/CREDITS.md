@@ -96,37 +96,6 @@ Freesound recordings under [CC0 1.0](https://creativecommons.org/publicdomain/ze
 | cicada.wav | [dethrok · 272168](https://freesound.org/people/dethrok/sounds/272168/) | 0.65–6.25 |
 | gate_whistle.wav | [OwlStorm · 320140](https://freesound.org/people/OwlStorm/sounds/320140/) | 0–0.72, raised two semitones and boosted 6 dB |
 
-## Settlement voices
-
-Freesound recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), trimmed and level matched in 48 kHz mono.
-
-| File in `sfx/voice/` | Source |
-|---|---|
-| counter.wav | [SpliceSound · 260124](https://freesound.org/people/SpliceSound/sounds/260124/) |
-| disagreement.wav | [SpliceSound · 260124](https://freesound.org/people/SpliceSound/sounds/260124/) |
-| pretty_great.wav | [jared18 · 508405](https://freesound.org/people/jared18/sounds/508405/) |
-| second_thoughts.wav | [buggly · 752370](https://freesound.org/people/buggly/sounds/752370/) |
-| what_can_i_do.wav | [theuncertainman · 458074](https://freesound.org/people/theuncertainman/sounds/458074/) |
-| hey_quick.wav | [Sadiquecat · 818146](https://freesound.org/people/Sadiquecat/sounds/818146/) |
-| hello_level.wav | [pyro13djt · 332130](https://freesound.org/people/pyro13djt/sounds/332130/) |
-| oh_hi.wav | [bectec · 351611](https://freesound.org/people/bectec/sounds/351611/) |
-| hello_laughing.wav | [pyro13djt · 332130](https://freesound.org/people/pyro13djt/sounds/332130/) |
-| good_morning.wav | [bectec · 351611](https://freesound.org/people/bectec/sounds/351611/) |
-| hello_soft.wav | [girlhurl · 339157](https://freesound.org/people/girlhurl/sounds/339157/) |
-| hey_low.wav | [JPBILLINGSLEYJR · 476542](https://freesound.org/people/JPBILLINGSLEYJR/sounds/476542/) |
-| yeah_okay_good.wav | [Sadiquecat · 801159](https://freesound.org/people/Sadiquecat/sounds/801159/) |
-| yeah_thats_good.wav | [Sadiquecat · 801163](https://freesound.org/people/Sadiquecat/sounds/801163/) |
-| maybe.wav | [NicolasLikesThisWebsite496 · 819278](https://freesound.org/people/NicolasLikesThisWebsite496/sounds/819278/) |
-| thanks_so_much.wav | [HorathDrak · 449166](https://freesound.org/people/HorathDrak/sounds/449166/) |
-| see_you_soon.wav | [girlhurl · 339159](https://freesound.org/people/girlhurl/sounds/339159/) |
-| mm_hm.wav | [MaryDSava · 516897](https://freesound.org/people/MaryDSava/sounds/516897/) |
-| huh.wav | [Sadiquecat · 812296](https://freesound.org/people/Sadiquecat/sounds/812296/) |
-| um.wav | [MaryDSava · 516898](https://freesound.org/people/MaryDSava/sounds/516898/) |
-| hmm.wav | [esperar · 170768](https://freesound.org/people/esperar/sounds/170768/) |
-| thinking.wav | [kanyonwyvern · 727359](https://freesound.org/people/kanyonwyvern/sounds/727359/) |
-| aha.wav | [Legnalegna55 · 536891](https://freesound.org/people/Legnalegna55/sounds/536891/) |
-| what.wav | [Sadiquecat · 802536](https://freesound.org/people/Sadiquecat/sounds/802536/) |
-
-### Conversation, `sfx/voice/talk/`
+## Settlement voices, `sfx/voice/talk/`
 
 173 short lines from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), by the AMI Consortium (University of Edinburgh and partners), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Taken from the headset recordings on [Hugging Face](https://huggingface.co/datasets/edinburghcstr/ami). Changed: cut to single lines, filtered, lightly denoised, level matched and encoded as 16 kHz mono mp3. Each file name starts with the speaker (m or f, and a number).

@@ -98,7 +98,7 @@ export class CampAudio {
     const voices = this.voices, talk = g.settings?.voices !== false;
     if (talk !== this.audio.recordedVoices) { this.audio.recordedVoices = talk; if (!talk) voices.clear(); }
     if (talk && !voices.loading) voices.load();
-    if (talk && P.alive) { voices.trade(g, t); voices.talk(g, t, calm); }
+    if (talk && P.alive) { voices.talk(g, t, calm); }
     for (const [slot, job] of this.sessions) {
       const { n, key, height } = job;
       const working = slot === 'tools' ? n.state === 6 && n.task === job.task && n.task?.kind === 'work'
