@@ -1,5 +1,5 @@
 // HTML overlay: HUD, menus, inventory, trading, dialogue, maps.
-import { WX, WZ, CS } from '../shared/constants.js';
+import { WX, WZ, CS, G } from '../shared/constants.js';
 import { ROLES } from '../shared/layout.js';
 import { ITEMS, WEAPON_ORDER, BLOCKS, KITS, CAMP_START, TRUST_LOCK, START_CAMP, startingGear } from './items.js';
 import { DIFFICULTY } from './horde.js';
@@ -11,15 +11,18 @@ import { opBanner } from './opbanner.js';
 import { MODELS as VM_MODELS, LMG_COVER, LMG_BOX } from './viewmodel.js';
 import { itemIcon } from './itemicons.js';
 import { fillPlaces } from './places.js';
+import { settlementLabel } from './maplettering.js';
 import { lookOf } from './people.js';
+import { TAC } from './tacmap.js';
 
 // Co-op: a guest's conversation is worked out here in the host's game, drawn into a copy of the dialogue and trade screens kept off the
 // page, and sent to them. While it is, $ finds things in that copy; anything the copy does not have gets a spare element nobody sees.
 let uiRoot = null;
 export const setUiRoot = (el) => { uiRoot = el; };
 const $ = (id) => (uiRoot ? uiRoot.querySelector(`#${id}`) || uiRoot.spare || (uiRoot.spare = document.createElement('div')) : document.getElementById(id));
-// The water as the map canvas paints it, so nothing shows where the map runs out.
-const OCEAN = '#0a273d';
+// Each settlement's name on the map is a pale tint of its own, by camp: B.S.R.C. steel, The Docks sea, Concord leaf, Fort Vigil khaki,
+// Providence lilac, Triage rose, Carver Yard clay.
+const NAME_TINT = ['#bfd6f1', '#b7e3e2', '#c1e3ba', '#dcddb1', '#d7c7f1', '#f3c1c7', '#f0cdb0'];
 const MAP_REGIONS = new Set(['Westpoint', 'Gibson Valley', 'Mt. Page', 'Albion River', 'Trinity Forest', 'Arnhem Fields', 'Weston Tunnel']);
 const SHOW_INFECTED_ON_MAP = false;   // the red wash and the dots for the dead, on the big map
 const PLAYER_LETTER_MS = 24, PLAYER_PAUSE_MS = 105;
@@ -220,6 +223,7 @@ export class UI {
     this.prevModal = [];
     this.bannerT = 0;
     this.mapView = { x: WX / 2, z: WZ / 2, zoom: 0 };
+    this.zoomTo = null;
     this.markerEls = [];
     this.bind();
     this.floaters = [];
@@ -295,12 +299,12 @@ export class UI {
       const s = this.mapScale();
       this.mapView.x = drag[2] - (e.clientX - drag[0]) / s;
       this.mapView.z = drag[3] - (e.clientY - drag[1]) / s;
-      this.drawBigMap();
+      this.mapSoon();
     });
     map.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.mapView.zoom = Math.max(0, Math.min(this.mapZoomMax(), this.mapView.zoom - Math.sign(e.deltaY) * .35));
-      this.drawBigMap();
+      this.zoomTo = Math.max(0, Math.min(this.mapZoomMax(), (this.zoomTo ?? this.mapView.zoom) - Math.sign(e.deltaY) * .35));
+      this.mapSoon();
     }, { passive: false });
     // The rail runs the length of the island, north at the top.
     const rail = $('map-rail');
@@ -318,7 +322,7 @@ export class UI {
 
   panMap(dir) {
     this.mapView.z += dir * $('bigmap').height * .22 / this.mapScale();
-    this.drawBigMap();
+    this.mapSoon();
   }
 
   // --- Screens ---------------------------------------------------------------------------
@@ -775,30 +779,16 @@ export class UI {
     setTimeout(() => i.remove(), 900);
   }
 
-  // The maps take the light of the hour and the weather: the colour each is multiplied by, worked out from how dark it is, how low the
-  // sun sits (warm at sunrise and sunset, a little warm through the afternoon), and the rain. Never so dark the map stops being useful.
+  isWater(p) { const L = this.g.layout; return L.ground[p.z * WX + p.x] === G.WATER || L.terr[p.z * WX + p.x] < -2; }
+
+  // The map keeps its own colours at every hour and in all weathers. After dark it comes down a little, the way a GPS screen does, so
+  // that it does not glare in the corner.
   mapGrade() {
-    const g = this.g, sky = g.renderer.sky, night = Math.min(1, sky.night || 0), elev = sky.sunDir ? sky.sunDir[1] : .5, rain = Math.min(1, g.weather.rain || 0);
-    const low = Math.max(0, 1 - Math.max(0, elev) / .32) * (1 - night), noonish = g.tod > .52 && g.tod < .72 ? Math.sin((g.tod - .52) / .2 * Math.PI) : 0;
-    let r = 1, gg = 1, b = 1;
-    const mix = (c, k) => { r *= 1 + (c[0] - 1) * k; gg *= 1 + (c[1] - 1) * k; b *= 1 + (c[2] - 1) * k; };
-    // The hue is the game's own: the colour the haze is right now (orange at sunset, blue-black at night, grey in rain), brought to full
-    // brightness and taken a good way back towards white, so the map has the same cast as the view without losing its colours.
-    const fog = sky.fog || [1, 1, 1], f = [Math.sqrt(Math.max(0, fog[0])), Math.sqrt(Math.max(0, fog[1])), Math.sqrt(Math.max(0, fog[2]))], top = Math.max(f[0], f[1], f[2], 1e-4);
-    mix([f[0] / top, f[1] / top, f[2] / top], .9);
-    // Rain lays a cold grey-blue over all of it, on top of whatever the hour is doing.
-    mix([.72, .8, .92], rain * .8);
-    // How light it is: much dimmer at night, darker under rain and with the sun low, but never so dark it stops being a map.
-    const lit = Math.max(.42, 1 - night * .6 - rain * .18 - low * .1);
-    r *= lit; gg *= lit; b *= lit;
-    mix([1, .95, .86], noonish * .8 * (1 - low));
-    const grade = v => Math.round(255 - (255 - v * 255) * .62);
-    const col = `rgb(${grade(r)},${grade(gg)},${grade(b)})`;
-    if (col !== this.gradeCol) {
-      this.gradeCol = col;
-      $('mm-grade').style.background = col;
-      $('bm-grade').style.background = col;
-    }
+    const night = Math.min(1, this.g.renderer.sky.night || 0), v = 255 * (1 - night * .26), col = `rgb(${Math.round(v * .96)},${Math.round(v * .98)},${Math.round(v)})`;
+    if (col === this.gradeCol) return;
+    this.gradeCol = col;
+    $('mm-grade').style.background = col;
+    $('bm-grade').style.background = col;
   }
 
   updateHUD(dt) {
@@ -1278,8 +1268,7 @@ export class UI {
     const W = c.width, cx = W / 2;
     this.mapLights('mm-lights', W, W, (q) => { q.translate(cx, cx); q.rotate(-P.yaw); q.scale(2.4, 2.4); q.translate(-P.x, -P.z); });
     x.save();
-    x.clearRect(0, 0, W, W);
-    x.fillStyle = OCEAN;
+    x.fillStyle = TAC.water;
     x.fillRect(0, 0, W, W);
     x.translate(cx, cx);
     x.rotate(-P.yaw);
@@ -1287,33 +1276,32 @@ export class UI {
     // the world, so they grow with the zoom; marks that are just marks (jobs, outlines) stay the same size on screen (px).
     const scale = 2.4, px = 1.25 / scale;
     x.scale(scale, scale);
-    // Map canvas is half resolution of the world. Filtered, or the streets shimmer as it turns.
-    x.imageSmoothingEnabled = true;
-    const sur = g.mapSurround;
-    // The surround is square, 16 to the pixel: drawn at its own size, so its country lines up with the map's.
-    if (sur) x.drawImage(sur, -P.x - sur.span, -P.z - sur.span, sur.width * 16, sur.height * 16);
-    const mg = g.mapMargin;
-    if (mg) x.drawImage(mg, mg.x0 - P.x, mg.z0 - P.z, mg.width * 2, mg.height * 2);
-    if (g.mapCanvas) x.drawImage(g.mapCanvas, -P.x, -P.z, WX, WZ);
     const H = g.horde;
     const rim = cx / scale, range = rim * 1.42;
+    if (g.tacmap) {
+      // The next tiles are got ready well before you reach them.
+      g.tacmap.pump(2);
+      x.save();
+      x.translate(-P.x, -P.z);
+      g.tacmap.draw(x, scale, P.x - range, P.z - range, P.x + range, P.z + range, 'mini', 60);
+      x.restore();
+    }
     // Every one of them in range: this close in there are few enough to draw, and thinning them out hid half a crowd.
     for (let i = 0; i < H.n; i++) {
       const dx = H.px[i] - P.x, dz = H.pz[i] - P.z;
       if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
-      x.fillStyle = H.state[i] ? 'rgba(235,70,50,.85)' : 'rgba(190,110,90,.5)';
-      x.fillRect(dx - .42, dz - .42, .85, .85);
+      x.fillStyle = H.state[i] ? 'rgba(208,40,24,.95)' : 'rgba(140,44,34,.72)';
+      x.fillRect(dx - .5, dz - .5, 1, 1);
     }
     for (const n of g.npcs.list) {
       const dx = n.x - P.x, dz = n.z - P.z;
       if (Math.abs(dx) > range || Math.abs(dz) > range || n.kind === 'follower') continue;
       if (n.kind === 'raider' && !n.aggro && Math.hypot(dx, dz) > 45) continue;
+      // A dark edge round each, so it shows on pale streets and sandy ground alike.
+      x.fillStyle = 'rgba(22,30,30,.8)';
+      x.fillRect(dx - 1, dz - 1, 2, 2);
       x.fillStyle = n.kind === 'raider' ? '#f0963c' : n.kind === 'wanderer' ? '#d8d2a0' : '#8fd27a';
       x.fillRect(dx - .65, dz - .65, 1.3, 1.3);
-    }
-    for (const c2 of g.layout.camps) {
-      const dx = c2.cx - P.x, dz = c2.cz - P.z;
-      if (Math.hypot(dx, dz) < range * 1.4 + Math.max(c2.x1 - c2.x0, c2.z1 - c2.z0)) { x.strokeStyle = '#e8b04a'; x.lineWidth = 1.5 * px; x.strokeRect(c2.x0 - P.x, c2.z0 - P.z, c2.x1 - c2.x0, c2.z1 - c2.z0); }
     }
     this.drawGates(x, (gx) => gx - P.x, (gz) => gz - P.z, px, range * 1.6, P);
     for (const j of g.jobs.active) {
@@ -1350,7 +1338,8 @@ export class UI {
       }
     }
     x.fillStyle = '#e8b04a';
-    x.beginPath(); x.moveTo(cx, cx - 11); x.lineTo(cx + 7, cx + 8); x.lineTo(cx, cx + 4); x.lineTo(cx - 7, cx + 8); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(cx, cx - 13); x.lineTo(cx + 9, cx + 10); x.lineTo(cx, cx + 5); x.lineTo(cx - 9, cx + 10); x.closePath();
+    x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = 'rgba(18,24,28,.9)'; x.stroke(); x.fill();
     const na = -P.yaw;
     x.fillStyle = '#e9e4d8';
     x.font = '600 24px Quantico, Bahnschrift, Segoe UI, sans-serif';
@@ -1360,8 +1349,8 @@ export class UI {
     // Named places nearby, always upright.
     const cosY = Math.cos(-P.yaw), sinY = Math.sin(-P.yaw);
     x.font = '500 17px Quantico, Bahnschrift, Segoe UI, sans-serif';
-    x.shadowColor = '#000';
-    x.shadowBlur = 4;
+    x.shadowColor = '#0c1216';
+    x.shadowBlur = 7;
     let shown = 0;
     for (const p of g.layout.places) {
       const dx = (p.x - P.x) * scale, dz = (p.z - P.z) * scale;
@@ -2972,6 +2961,8 @@ export class UI {
     // Opens with the island's full width across the screen, on wherever you are.
     this.mapView.zoom = Math.log2(this.mapFitWidth() / this.mapFitAll());
     this.mapView.x = P.x; this.mapView.z = P.z;
+    this.zoomTo = null;
+    this.g.tacmap.news = () => { if (this.modal === 'map') this.mapSoon(); };
     this.drawBigMap();
     this.renderMapSide();
   }
@@ -2981,7 +2972,7 @@ export class UI {
 
   mapFitWidth() { return $('bigmap').width / WX; }
 
-  mapZoomMax() { return Math.log2(this.mapFitWidth() * 6 / this.mapFitAll()); }
+  mapZoomMax() { return Math.log2(this.mapFitWidth() * 12 / this.mapFitAll()); }
 
   mapScale() { return this.mapFitAll() * Math.pow(2, this.mapView.zoom); }
 
@@ -3001,22 +2992,39 @@ export class UI {
     $('map-you').style.top = `${this.g.player.z / WZ * 100}%`;
   }
 
+  // Draws the map again on the next frame, once, however many times it is asked: dragging, zooming, a picture that has just arrived. A
+  // zoom glides to where the wheel has sent it.
+  mapSoon() {
+    if (this.mapDue) return;
+    this.mapDue = true;
+    const asked = performance.now();
+    requestAnimationFrame(() => {
+      this.mapDue = false;
+      if (this.modal !== 'map') return;
+      const v = this.mapView;
+      if (this.zoomTo !== null) {
+        v.zoom += (this.zoomTo - v.zoom) * (1 - Math.exp(-Math.min(50, Math.max(8, performance.now() - asked)) / 55));
+        if (Math.abs(this.zoomTo - v.zoom) < .004) { v.zoom = this.zoomTo; this.zoomTo = null; } else this.mapSoon();
+      }
+      this.g.tacmap.pump(12);
+      this.drawBigMap();
+    });
+  }
+
   drawBigMap() {
     this.clampMapView();
     this.drawMapRail();
     const g = this.g, c = $('bigmap'), v = this.mapView, s = this.mapScale();
     let x = c.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.fillStyle = OCEAN;
+    x.fillStyle = TAC.water;
     x.fillRect(0, 0, c.width, c.height);
-    x.setTransform(s, 0, 0, s, c.width / 2 - v.x * s, c.height / 2 - v.z * s);
-    x.imageSmoothingEnabled = s > 1 ? false : true;
-    const sur = g.mapSurround;
-    if (sur) { x.imageSmoothingEnabled = true; x.drawImage(sur, -sur.span, -sur.span, sur.width * 16, sur.height * 16); x.imageSmoothingEnabled = s > 1 ? false : true; }
-    const mg = g.mapMargin;
-    if (mg) x.drawImage(mg, mg.x0, mg.z0, mg.width * 2, mg.height * 2);
-    if (g.mapCanvas) x.drawImage(g.mapCanvas, 0, 0, WX, WZ);
-    x.setTransform(1, 0, 0, 1, 0, 0);
+    if (g.tacmap) {
+      x.setTransform(s, 0, 0, s, c.width / 2 - v.x * s, c.height / 2 - v.z * s);
+      const hw = c.width / 2 / s, hh = c.height / 2 / s;
+      if (!g.tacmap.draw(x, s, v.x - hw, v.z - hh, v.x + hw, v.z + hh, 'map', 150 / s, this.zoomTo === null ? s : this.mapFitAll() * Math.pow(2, this.zoomTo))) this.mapSoon();
+      x.setTransform(1, 0, 0, 1, 0, 0);
+    }
     const P = g.player;
     const tx = (px) => c.width / 2 + (px - v.x) * s, tz = (pz) => c.height / 2 + (pz - v.z) * s;
     this.mapLights('bm-lights', c.width, c.height, (q) => { q.translate(c.width / 2 - v.x * s, c.height / 2 - v.z * s); q.scale(s, s); });
@@ -3037,30 +3045,26 @@ export class UI {
     // Camps and jobs get first claim on the space. The city's own names only go where that leaves room.
     const labels = this.layoutMapLabels(x, c, tx, tz);
     const taken = (ax, ay, w, h) => labels.boxes.some((b) => ax < b.x + b.w && ax + w > b.x && ay < b.y + b.h && ay + h > b.y);
-    // Street numbers, neighbourhoods at any zoom, landmarks as you look closer. Drawn once the crowd is down, so no name ends up underneath it.
+    // Neighbourhoods at any zoom, landmarks as you look closer, then the streets by name. Drawn once the crowd is down, so no name ends up underneath it.
     const towns = [];
     const drawCity = () => {
     x.textBaseline = 'middle';
-    x.font = '12px Quantico, Bahnschrift, Segoe UI, sans-serif';
-    if (s >= .75) for (const r of g.layout.rows) {
-      if (!r.major) continue;
-      x.fillStyle = 'rgba(233,228,216,.45)';
-      x.fillText(`${r.num}`, tx(g.layout.aves[6].x) + 3, tz(r.z));
-    }
     x.textAlign = 'center';
     x.lineJoin = 'round';
     x.lineWidth = 3;
     x.strokeStyle = 'rgba(8,10,12,.7)';
-    for (const p of g.layout.places) {
+    // Towns and the big features first, then the neighbourhoods, then what stands in them: whoever comes first has the room.
+    const rank = (p) => (p.kind === 'town' || MAP_REGIONS.has(p.name) ? 0 : p.kind === 'area' ? 1 : 2);
+    for (const p of [...g.layout.places].sort((a, b) => rank(a) - rank(b))) {
       const town = p.kind === 'town', region = MAP_REGIONS.has(p.name);
-      if (!town && !region && s < (p.kind === 'area' ? .38 : .52)) continue;
+      if (rank(p) === 2 && s < .36) continue;
       const px = tx(p.x), pz = tz(p.z);
       if (px < -60 || pz < -20 || px > c.width + 60 || pz > c.height + 20) continue;
       // Major names stay readable at island scale. Move them clear of jobs,
       // camp labels and the player before admitting any smaller names.
       if (town || region) {
-        const size = Math.round(town ? Math.max(18, Math.min(30, 20 * Math.sqrt(s * 2.2))) : Math.min(15, 11 + s * 6));
-        x.font = '700 ' + size + 'px Quantico, Bahnschrift, Segoe UI, sans-serif';
+        const size = Math.round(town ? Math.max(18, Math.min(30, 20 * Math.sqrt(s * 2.2))) : Math.min(14, 9.8 + s * 7));
+        x.font = (town ? '700 ' : '600 ') + size + 'px Quantico, Bahnschrift, Segoe UI, sans-serif';
         const name = p.name.toUpperCase();
         const w = x.measureText(name).width + 10, h = size + 8;
         const cx = Math.max(w / 2, Math.min(c.width - w / 2, px));
@@ -3072,17 +3076,22 @@ export class UI {
         continue;
       }
       if (p.kind === 'area') {
-        x.font = '600 10px Quantico, Bahnschrift, Segoe UI, sans-serif';
+        // Small and faint from far out, where there are a lot of them, and up to full size as you come in.
+        const near = Math.max(0, Math.min(1, (s - .2) / .4));
+        x.font = `600 ${(8.8 + near * 1.6).toFixed(1)}px Quantico, Bahnschrift, Segoe UI, sans-serif`;
         const name = p.name.toUpperCase(), w = x.measureText(name).width;
         if (taken(px - w / 2, pz - 6, w, 12)) continue;
         labels.boxes.push({ x: px - w / 2 - 3, y: pz - 6, w: w + 6, h: 12 });
-        x.fillStyle = 'rgba(233,228,216,.58)';
+        x.save();
+        x.fillStyle = '#c3cdd0';
+        x.strokeStyle = `rgba(14,20,24,${(.66 + near * .1).toFixed(2)})`; x.lineWidth = 2.6 + near * .4;
         x.strokeText(name, px, pz);
         x.fillText(name, px, pz);
+        x.restore();
         continue;
       }
       if (taken(px - 5, pz - 5, 10, 10)) continue;
-      x.fillStyle = p.kind === 'park' ? '#9fd08a' : p.kind === 'bridge' ? '#b8c6d0' : '#e9e4d8';
+      x.fillStyle = p.kind === 'park' ? (this.isWater(p) ? '#93adbf' : '#93ae8b') : p.kind === 'bridge' ? '#a3afb6' : '#b4bab9';
       x.save();
       x.translate(px, pz);
       x.rotate(.785);
@@ -3094,6 +3103,30 @@ export class UI {
       labels.boxes.push({ x: px - w / 2 - 3, y: pz - 18, w: w + 6, h: 14 });
       x.strokeText(p.name, px, pz - 11);
       x.fillText(p.name, px, pz - 11);
+    }
+    // Street names lie along the street itself, dark on the pale road, wherever there is room for one and nothing else is there.
+    if (s >= .95 && g.tacmap) {
+      const size = Math.round(Math.min(12, 7 + s * 3));
+      x.font = `600 ${size}px Quantico, Bahnschrift, Segoe UI, sans-serif`;
+      x.fillStyle = 'rgba(30,40,48,.92)';
+      for (const r of g.tacmap.names) {
+        if (r.w * s < size + 1) continue;
+        const at = r.v ? tx(r.p) : tz(r.p), most = r.v ? c.height : c.width;
+        if (at < 8 || at > (r.v ? c.width : c.height) - 8) continue;
+        const a = Math.max(0, r.v ? tz(r.a) : tx(r.a)), b = Math.min(most, r.v ? tz(r.b) : tx(r.b)), w = x.measureText(r.name).width + 12;
+        if (b - a < w) continue;
+        const n = Math.max(1, Math.round((b - a) / 460));
+        for (let k = 0; k < n; k++) {
+          const m = a + (b - a) * (k + .5) / n, bx = r.v ? [at - 7, m - w / 2, 14, w] : [m - w / 2, at - 7, w, 14];
+          if (taken(...bx)) continue;
+          labels.boxes.push({ x: bx[0], y: bx[1], w: bx[2], h: bx[3] });
+          x.save();
+          x.translate(r.v ? at : m, r.v ? m : at);
+          if (r.v) x.rotate(-Math.PI / 2);
+          x.fillText(r.name, 0, .5);
+          x.restore();
+        }
+      }
     }
     x.textAlign = 'left';
     };
@@ -3122,10 +3155,11 @@ export class UI {
     for (const n of g.npcs.list) {
       if (n.dead || !seen(n.x, n.z) || n.kind === 'follower') continue;
       if (n.kind === 'raider' && !n.aggro && Math.hypot(n.x - P.x, n.z - P.z) > 45) continue;
-      x.fillStyle = n.kind === 'raider' ? '#f0963c' : n.kind === 'wanderer' ? '#d8d2a0' : '#8fd27a';
       // People shrink with the map: a speck each when the whole island is on screen, a proper marker close in. Raiders stay a little
       // bigger, so trouble still shows.
-      const d = n.kind === 'raider' ? Math.max(2.2, Math.min(6, s * 2.6)) : Math.max(1.1, Math.min(6, s * 2.4));
+      const d = n.kind === 'raider' ? Math.max(2.2, Math.min(5, s * 2.6)) : Math.max(1.1, Math.min(3.4, s * 2));
+      if (d > 2) { x.fillStyle = 'rgba(22,30,30,.75)'; x.fillRect(tx(n.x) - d / 2 - 1, tz(n.z) - d / 2 - 1, d + 2, d + 2); }
+      x.fillStyle = n.kind === 'raider' ? '#f0963c' : n.kind === 'wanderer' ? '#d8d2a0' : '#8fd27a';
       x.fillRect(tx(n.x) - d / 2, tz(n.z) - d / 2, d, d);
     }
     x.globalAlpha = 1;
@@ -3155,7 +3189,8 @@ export class UI {
       x.translate(ax, az);
       x.rotate(P.yaw);
       x.fillStyle = '#fff';
-      x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill();
+      x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath();
+      x.lineJoin = 'round'; x.lineWidth = 4; x.strokeStyle = 'rgba(18,24,28,.9)'; x.stroke(); x.fill();
       x.restore();
     }
     // The whole round, so you can see where it goes: done, and still to do.
@@ -3235,7 +3270,7 @@ export class UI {
         const live = st && st.gates[i], broken = live && live.broken;
         // Locked down for the whole camp, shut on the dead coming through this gate, or shut to you over bail.
         const shut = S.locked || (live && live.shutT > 0) || g.npcs.owesBail(c.id);
-        const col = lost || broken ? 'rgba(232,176,74,.45)' : shut ? '#e0503f' : '#f4c35a';
+        const col = lost || broken ? 'rgba(206,218,221,.45)' : shut ? '#e0503f' : '#f4f8f8';
         const ox = q.side === 'W' ? -1 : q.side === 'E' ? 1 : 0, oz = q.side === 'N' ? -1 : q.side === 'S' ? 1 : 0;
         // At least a few pixels thick, however far out the map is zoomed.
         const thick = Math.max(3, s * 2.2) / 2;
@@ -3268,8 +3303,9 @@ export class UI {
     for (const c2 of g.layout.camps) {
       const known = P.discovered[c2.id], line = g.campSim.statusLine(c2.id);
       const trouble = known && line !== 'Holding', shut = known && !trouble && !g.npcs.admitted(c2.id);
-      const color = line === 'Overrun' && known ? '#d8493b' : trouble && recovering(line) ? '#6aa6c8' : trouble ? '#f08a3c' : known ? '#e8b04a' : 'rgba(232,176,74,.7)';
-      const lines = [{ text: c2.name, font: NAME, color: known ? '#f0dfb4' : 'rgba(240,223,180,.8)' }];
+      const color = line === 'Overrun' && known ? '#d8493b' : trouble && recovering(line) ? '#6aa6c8' : trouble ? '#f08a3c' : known ? '#eef3f3' : 'rgba(206,218,221,.75)';
+      const tint = NAME_TINT[c2.id] + (known ? '' : 'd8');
+      const lines = [{ text: c2.name, font: NAME, color: tint, tile: settlementLabel(c2, tint) }];
       if (!known && this.mapScale() >= .38) lines.push({ text: '(Unknown)', font: STATUS, color: 'rgba(233,228,216,.68)' });
       else if (trouble) lines.push({ text: `(${line})`, font: STATUS, color: line === 'Overrun' ? '#ff8a7a' : recovering(line) ? '#9cc8e0' : '#ffb26b' });
       else if (shut) lines.push({ text: '(Citizens only)', font: STATUS, color: 'rgba(233,228,216,.68)' });
@@ -3297,7 +3333,11 @@ export class UI {
     const hits = (b) => boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
     for (const it of seen) {
       let w = 0, h = 0;
-      for (const l of it.lines) { x.font = l.font; w = Math.max(w, x.measureText(l.text).width); h += l.font === NAME ? 15 : 13; }
+      for (const l of it.lines) {
+        x.font = l.font;
+        w = Math.max(w, l.tile ? l.tile.width - 4 : x.measureText(l.text).width);
+        h += l.font === NAME ? 15 : 13;
+      }
       w += 4; h += 2;
       const cand = [[it.x + it.r + 5, it.y - h / 2], [it.x - it.r - 5 - w, it.y - h / 2], [it.x - w / 2, it.y - it.r - 4 - h], [it.x - w / 2, it.y + it.r + 4]];
       for (let k = 1; k <= 8; k++) for (const dir of [1, -1]) {
@@ -3335,6 +3375,11 @@ export class UI {
       x.fillRect(it.x - it.r, it.y - it.r, it.r * 2, it.r * 2);
       let y = it.by + 1;
       for (const l of it.lines) {
+        if (l.tile) {
+          x.drawImage(l.tile, Math.round(it.bx), Math.round(it.by));
+          y += 15;
+          continue;
+        }
         x.font = l.font;
         x.lineWidth = 3.5;
         x.strokeStyle = 'rgba(8,10,12,.92)';

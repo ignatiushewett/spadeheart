@@ -1200,15 +1200,27 @@ export class NPCs {
     };
     const start = nearest(x0, z0), goal = nearest(x1, z1);
     if (start < 0 || goal < 0) return null;
-    const id = ++this.pId, stamp = this.pStamp, from = this.pFrom, q = this.pQueue;
-    let head = 0, tail = 0;
-    q[tail++] = goal; stamp[goal] = id; from[goal] = -1;
-    let found = start === goal;
+    const stamp = this.pStamp, from = this.pFrom, q = this.pQueue;
+    // From one cell to the next only where there is a gap to go through: the quarters either side of the line between them both free.
+    const high = c.navHigh, gap = (a, b, dx, dz) => {
+      const A = high[a], B = high[b];
+      if (dx && dz) return !(A | B | high[a + dx] | high[a + dz * W]);
+      if (!(A | B)) return true;
+      const [p, r, s, u] = dx > 0 ? [2, 1, 8, 4] : dx ? [1, 2, 4, 8] : dz > 0 ? [4, 1, 8, 2] : [1, 4, 2, 8];
+      return !(A & p) && !(B & r) || !(A & s) && !(B & u);
+    };
     // Of all the equally short ways across, each search takes a different one: shuffle which way it looks first.
     const dirs = this.pDirs || (this.pDirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]);
     for (let i = 3; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [dirs[i], dirs[j]] = [dirs[j], dirs[i]]; }
     for (let i = 7; i > 4; i--) { const j = 4 + Math.floor(rand() * (i - 3)); [dirs[i], dirs[j]] = [dirs[j], dirs[i]]; }
-    while (head < tail && !found) {
+    // If there is no such way, any way the grid has: better to squeeze past something than to be shut in by it.
+    let found = start === goal;
+    if (found) from[goal] = -1;
+    for (let strict = high ? 1 : 0; strict >= 0 && !found; strict--) {
+     const id = ++this.pId;
+     let head = 0, tail = 0;
+     q[tail++] = goal; stamp[goal] = id; from[goal] = -1;
+     while (head < tail && !found) {
       const c0 = q[head++];
       const cx = c0 % W, cz = (c0 / W) | 0;
       for (let di = 0; di < 8 && !found; di++) {
@@ -1219,16 +1231,31 @@ export class NPCs {
         if (stamp[k] === id || nav[k]) continue;
         // No cutting corners through a wall.
         if (dx && dz && (nav[cx + dx + cz * W] || nav[cx + (cz + dz) * W])) continue;
+        if (strict && !gap(c0, k, dx, dz)) continue;
         stamp[k] = id; from[k] = c0; q[tail++] = k;
         if (k === start) { found = true; break; }
       }
+     }
     }
     if (!found) return null;
     // Nobody walks the exact middle of every cell: each walker keeps to their own side of the way, give or take, so a crowd spreads across the street.
-    const path = [], side = (rand() - .5) * 1.1;
+    const path = [], side = (rand() - .5) * 1.1, Wd = this.g.world;
     for (let k = start; k !== -1 && path.length < 400; k = from[k]) {
       const wob = side + (rand() - .5) * .45;
-      path.push(c.x0 + (k % W) * 2 + 1 + Math.max(-.7, Math.min(.7, wob)), c.z0 + ((k / W) | 0) * 2 + 1 + Math.max(-.7, Math.min(.7, wob * (rand() < .5 ? 1 : -1))));
+      const ox = c.x0 + (k % W) * 2, oz = c.z0 + ((k / W) | 0) * 2;
+      let px = ox + 1 + Math.max(-.7, Math.min(.7, wob)), pz = oz + 1 + Math.max(-.7, Math.min(.7, wob * (rand() < .5 ? 1 : -1)));
+      // A cell with something in part of it (a doorway that falls across two, a bed's corner): through the rest of it, the side they come from.
+      if (Wd.solid(Math.floor(px), STREET_Y, Math.floor(pz)) || Wd.solid(Math.floor(px), STREET_Y + 1, Math.floor(pz))) {
+        const n = path.length, hx = n ? path[n - 2] : x0, hz = n ? path[n - 1] : z0;
+        let best = 1e9;
+        for (let i = 0; i < 4; i++) {
+          const x = ox + (i & 1), z = oz + (i >> 1);
+          if (Wd.solid(x, STREET_Y + 1, z)) continue;
+          const d = Math.hypot(x + .5 - hx, z + .5 - hz) + (Wd.solid(x, STREET_Y, z) ? 1.5 : 0);
+          if (d < best) { best = d; px = x + .5; pz = z + .5; }
+        }
+      }
+      path.push(px, pz);
     }
     return path;
   }
@@ -1366,8 +1393,11 @@ export class NPCs {
       this.pathBudget--;
       const via = t.poi.up ? t.poi.up.st.inside : t.poi;
       n.path = this.findPath(c, n.x, n.z, via.x, via.z);
-      // The first point is the middle of the cell they already stand in: heading there means a step backwards.
-      n.pathI = n.path && n.path.length > 2 ? 2 : 0;
+      // Where the grid has no floor (behind a desk, in among the benches) the first point is the nearest there is, and they get out to it the
+      // way they got in, over whatever is low. Otherwise it is the middle of the cell they already stand in: heading there means a step backwards.
+      n.stepOut = !!c.nav[((Math.floor(n.x) - c.x0) >> 1) + ((Math.floor(n.z) - c.z0) >> 1) * c.navW];
+      n.getUp = true;
+      n.pathI = !n.stepOut && n.path && n.path.length > 2 ? 2 : 0;
       if (!n.path) { this.startTask(n, c); return; }
       n.stuckT = 0; n.lastX = n.x; n.lastZ = n.z;
     }
@@ -1396,11 +1426,17 @@ export class NPCs {
     let left = speed * dt, hx = 0, hz = 0;
     n.phase += left * 2.1;
     n.state = .7;
-    // Along the path, never into anything solid at their feet or their chest: they slide along it, or stop and find another way. The last
-    // step onto the seat or the bed itself is the only one allowed onto something.
-    const Wd = g.world, clear = (x, z) => !Wd.solid(Math.floor(x), STREET_Y, Math.floor(z)) && !Wd.solid(Math.floor(x), STREET_Y + 1, Math.floor(z));
+    // Along the path, never into anything solid at their chest, or at their feet unless the grid takes them over it (the low edge round a
+    // garden): they slide along it, or stop and find another way. The last step onto the seat or the bed itself is the only other one onto something.
+    const Wd = g.world, low = (x, z) => Wd.solid(Math.floor(x), STREET_Y, Math.floor(z)), tall = (x, z) => Wd.solid(Math.floor(x), STREET_Y + 1, Math.floor(z));
+    const over = (x, z) => !c.nav[((Math.floor(x) - c.x0) >> 1) + ((Math.floor(z) - c.z0) >> 1) * c.navW];
+    const clear = (x, z) => !tall(x, z) && (!low(x, z) || n.stepOut || over(x, z));
     // Getting up off a seat or out of a bed, they are already in the block: nothing stops them stepping out of it.
-    const leaving = !clear(n.x, n.z);
+    const leaving = low(n.x, n.z) || tall(n.x, n.z);
+    if (!leaving) n.getUp = false;
+    // Up onto the edge and down the other side.
+    const rise = STREET_Y + (leaving && !n.getUp && !tall(n.x, n.z) ? 1 : 0);
+    n.y = Math.abs(rise - n.y) < .03 || Math.abs(rise - n.y) > 1.2 ? rise : n.y + (rise - n.y) * Math.min(1, dt * 12);
     while (left > 0) {
       let tx, tz;
       const onPath = n.pathI < n.path.length && !leaving;
@@ -1420,7 +1456,7 @@ export class NPCs {
       if (onPath && !clear(tx, tz)) break;
       n.x = tx; n.z = tz;
       left -= d;
-      if (n.pathI < n.path.length) n.pathI += 2;
+      if (n.pathI < n.path.length) { n.pathI += 2; n.stepOut = false; }
       else if (t.poi.up) { this.goUp(n, t.poi); return; }
       else {
         n.arrived = true;

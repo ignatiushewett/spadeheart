@@ -2,7 +2,7 @@
 // planCamp turns a definition into plain data; stampCamp turns that data into voxels chunk by chunk.
 // Everything placed reserves its footprint first, so no two pieces of a camp can overlap.
 import { STREET_Y, WX, WZ, G } from './constants.js';
-import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, isBed } from './materials.js';
+import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, F_MOVER, isBed } from './materials.js';
 import { h2, makeRng } from './rng.js';
 import { drawPart, refit } from './settlements.js';
 
@@ -1374,7 +1374,7 @@ export function planCamp(def, id, r, ground, trial = false) {
   // The ground floor as it is actually built. The whole camp is stamped once, and every solid block at foot or body height blocks the
   // way; leaves and crops do not. Homes, tents and halls are no longer solid right through: their walls are, their doorways are not,
   // and the floor inside is as walkable as the street, so people go in at the door instead of through the wall.
-  const walls = trial ? new Uint8Array(W * D) : null;
+  const walls = trial ? new Uint8Array(W * D) : null, high = trial ? new Uint8Array(W * D) : null, sills = [];
   {
     const HOUSES = new Set(['shack', 'hall', 'rowhouse', 'tent', 'bunk', 'shelter', ...HOME_KINDS]);
     for (const p of c.parts) if (HOUSES.has(p.t)) {
@@ -1391,6 +1391,8 @@ export function planCamp(def, id, r, ground, trial = false) {
     });
     // Crops are walked through: that is where the farm hands work.
     const blocks = (id) => id && !(FLAGS[id] & F_LEAF) && id !== M.CORN && id !== M.TOMATO;
+    // What is in the way at the height of their chest, whatever the grid is told about it below: see navHigh.
+    if (high) for (let i = 0; i < W * D; i++) { const id = layer[i + W * D]; high[i] = id && !(FLAGS[id] & (F_LEAF | F_MOVER)) ? 1 : 0; }
     // Plots people work inside, over their low edges and between the beds and desks: those are left as walkable as they were.
     const YARDS = new Set(['garden', 'crops', 'school']);
     for (const p of c.parts) if (YARDS.has(p.t) && p.refit !== true) for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) { const i = (x - r.x0) + (z - r.z0) * W; layer[i] = 0; layer[i + W * D] = 0; }
@@ -1417,7 +1419,12 @@ export function planCamp(def, id, r, ground, trial = false) {
     }
     // Every home's doorway is a way in, and the step either side of it, whatever the walking grid makes of a door one or two blocks
     // wide: otherwise half of them fall between its cells and the people who live there are shut out.
-    const open = (x, z) => { if (inR(x, z)) solid[(x - r.x0) + (z - r.z0) * W] = 0; };
+    const open = (x, z) => {
+      if (!inR(x, z)) return;
+      const i = (x - r.x0) + (z - r.z0) * W;
+      solid[i] = 0;
+      if (high && !high[i]) sills.push(i);
+    };
     for (const p of c.parts) {
       const ways = p.ways || (p.way && [p.way]);
       if (ways) { for (const [a, b, e, f] of ways) for (let z = b; z <= f; z++) for (let x = a; x <= e; x++) open(x, z); }
@@ -1438,6 +1445,8 @@ export function planCamp(def, id, r, ground, trial = false) {
     const wx = r.x0 + x, wz = r.z0 + z;
     if (solid[x + z * W] || ground[wz * WX + wx] === G.WATER) nav[(x >> 1) + (z >> 1) * NW] = 1;
   }
+  // The floor of a doorway is open even where the door post shares its cell: navHigh has the post.
+  for (const i of sills) nav[((i % W) >> 1) + (Math.floor(i / W) >> 1) * NW] = 0;
   // The new settlements' rooms are furnished, which leaves odd cells between a bed and a wall that nothing joins to the rest. They are no
   // use to anybody: whoever is bound for one goes to the nearest floor there is a way to, and the last step from that.
   if (trial) {
@@ -1470,6 +1479,10 @@ export function planCamp(def, id, r, ground, trial = false) {
       edge = next;
     }
     c.navVia = via;
+    // Some of the open cells have a wall or a desk in part of them, where a doorway falls across two. Which quarters of each are taken, a
+    // bit each (the near left, the near right, the far left, the far right), so that a path crosses between cells where there is a gap.
+    c.navHigh = new Uint8Array(NW * ND);
+    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (high[x + z * W]) c.navHigh[(x >> 1) + (z >> 1) * NW] |= 1 << ((x & 1) + 2 * (z & 1));
     // Nobody is sent to a place there is no way to at all, or to stand about up to the shins in the foot of a flagpole.
     c.pois = c.pois.filter((q) => { const k = Math.floor(q.x) - r.x0 + (Math.floor(q.z) - r.z0) * W; return q.kind === 'sleep' || q.bar || (via[k] && !(q.kind === 'talk' && walls[k])); });
   }

@@ -120,6 +120,10 @@ const LIGHT = { x: 4517, z: 3821 };                    // Severn Rock, and the l
 const RIVER = px([[500, 0], [492, 60], [490, 110], [500, 140], [525, 165], [560, 185], [575, 210], [560, 240], [540, 260], [525, 290], [530, 315], [555, 330],
   [590, 345], [600, 370], [585, 395], [575, 420], [565, 440], [580, 460]]);
 const BARRIER = px([[1095, 830], [1115, 900], [1140, 1000], [1160, 1070], [1150, 1092], [1128, 1080], [1110, 1005], [1090, 925], [1076, 860]]);
+// The two highways past Albion, round the outside of the city with the streets running out to meet them: down its west side from the north
+// edge of the map to the Page road, and down its east side from the river road to the tunnel.
+const WESTWAY = [[326, 130], [300, 250], [244, 420], [206, 640], [200, 880], [226, 1110], [280, 1330], [336, 1480], [380, 1590]];
+const EASTWAY = [[2390, 310], [2424, 450], [2440, 640], [2424, 850], [2400, 1045], [2428, 1220], [2424, 1390], [2386, 1520]];
 const GIBSON_ROAD = [[2400, 1045], [2520, 1045], [2610, 960], [2660, 830], [2900, 792], [3010, 760], [3500, 760], [3720, 760], [3810, 790], [3880, 866], [4059, 900], [4110, 935], [4220, 935]];
 const STREET_POOL = ['Linden', 'Carrow', 'Page', 'Founders', 'Marlowe', 'Garrison', 'Exchange', 'Meridian', 'Tanner', 'Quay', 'Mill', 'Ferry', 'Chapel', 'Union', 'Market',
   'Bridge', 'Hawthorn', 'Laurel', 'Cedar', 'Magnolia', 'Dogwood', 'Pecan', 'Willow', 'Sycamore', 'Pine', 'Juniper', 'Palmetto', 'Live Oak', 'Peachtree', 'Cypress',
@@ -151,7 +155,12 @@ const ridged = (x, z, f, ang, str, o) => {
 // a boulevard along every edge where it meets the next. [name, x, z, zone, angle, block across, block deep, avenue width, street width]
 const TOWN_DEFS = [
   {
-    key: 'albion', name: 'Albion', joins: [[false, 310], [false, 1045], [true, 2386], [true, 441]], lift: (x, z) => 6 + 26 * sstep((1700 - z) / 1400),
+    // Its main streets interlock like bricks in a wall: each runs a few blocks and stops at another, so none crosses the city. W by H is
+    // a big block between them and w by h the small one at its corner; ox, oz set it down so that the settlement, the old site in Westmoor and
+    // the Athenaeum each fall inside a big block. (Laid out from east to west.) The settlement named in hold has its own city block, the streets
+    // set the same way off its wall on every side and the ground between cleared and paved: the state took the whole block. Nothing is built past the shore, on the
+    // far side of the lake, where no street could reach it.
+    key: 'albion', name: 'Albion', bond: { W: 560, H: 420, w: 150, h: 130, ox: 460, oz: 340, wob: 30, hold: { key: 'bryant', apron: 26 }, shore: [2080, 1480] }, lift: (x, z) => 6 + 26 * sstep((1700 - z) / 1400),
     // The north side steps in through the middle: the old town reaches up at the west corner and the mills by the river at the east, and
     // between them the woods come down to the edge of Market Row.
     poly: px([[95, 58], [200, 52], [262, 58], [280, 126], [330, 136], [395, 132], [412, 98], [470, 66], [520, 85], [640, 95], [648, 300], [645, 480], [600, 485], [565, 470], [520, 430], [450, 405], [380, 395], [300, 420], [260, 470],
@@ -558,6 +567,17 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
       for (let k = 0; k < 36; k++) { const x = Math.round(x0 + (x1 - x0) * ((k % 6) + .5) / 6), z = Math.round(z0 + (z1 - z0) * (((k / 6) | 0) + .5) / 6); if (townId[cellOf(x, z)] === ti + 1) return true; }
       return false;
     };
+    // Blocks a highway runs through, or that it cuts off from the rest of the city, are not built on.
+    const past = !t.bond ? () => false : (L) => ((L.x0 + L.x1) / 2 > t.bond.shore[0] && (L.z0 + L.z1) / 2 > t.bond.shore[1]) || [[WESTWAY, -1], [EASTWAY, 1]].some(([pts, side]) => {
+      const cz = (L.z0 + L.z1) / 2, way = chaikinOpen(pts, 2);
+      for (let k = 0; k + 1 < way.length; k++) {
+        const [ax, az] = way[k], [bx, bz] = way[k + 1];
+        if (cz >= az && cz < bz && ((L.x0 + L.x1) / 2 - ax - (bx - ax) * (cz - az) / (bz - az)) * side > 0) return true;
+        const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 8);
+        for (let q = 0; q <= n; q++) { const x = ax + (bx - ax) * q / n, z = az + (bz - az) * q / n; if (x > L.x0 - 22 && x < L.x1 + 22 && z > L.z0 - 14 && z < L.z1 + 14) return true; }
+      }
+      return false;
+    });
     const split = (x0, z0, x1, z1, depth, wN, wS, wW, wE) => {
       if (!anyTown(x0, z0, x1, z1)) return;
       const zone = zoneNear((x0 + x1) / 2, (z0 + z1) / 2), jit = .45 + r2(x0 * 7 + z1, z0 * 3 + x1) * .9, A = zone.blk[0] * jit, B = zone.blk[1] * jit;
@@ -565,7 +585,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
       const leaf = () => leaves.push({ t, ti, x0, z0, x1, z1, wN, wS, wW, wE, zone, ix0: x0 + (wW >> 1) + 5, ix1: x1 - (wE >> 1) - 5, iz0: z0 + (wN >> 1) + 5, iz1: z1 - (wS >> 1) - 5 });
       const canV = w > A * 1.45, canH = d > B * 1.45;
       // Now and then a big block is left whole: a yard, a campus, a square of grass nobody built on.
-      if (depth >= 4 && w < A * 2.2 && d < B * 2.2 && rr() < .1 && !(t.joins || []).some(([fv, fp]) => (fv ? fp > x0 + 34 && fp < x1 - 34 : fp > z0 + 34 && fp < z1 - 34))) { leaf(); return; }
+      if (depth >= 4 && w < A * 2.2 && d < B * 2.2 && (!t.bond || (w < 150 && d < 120)) && rr() < .1 && !(t.joins || []).some(([fv, fp]) => (fv ? fp > x0 + 34 && fp < x1 - 34 : fp > z0 + 34 && fp < z1 - 34))) { leaf(); return; }
       let forced = null;
       for (const [fv, fp] of t.joins || []) {
         if (fv ? !(fp > x0 + 34 && fp < x1 - 34) : !(fp > z0 + 34 && fp < z1 - 34)) continue;
@@ -573,9 +593,10 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
         if (!forced || dc < forced.dc) forced = { fv, fp, dc };
       }
       if (!canV && !canH && !forced) { leaf(); return; }
-      const vert = forced ? forced.fv : canV && (!canH || (w / A) * (.75 + rr() * .5) > d / B);
+      let vert = forced ? forced.fv : canV && (!canH || (w / A) * (.75 + rr() * .5) > d / B);
       const sw = zone.rural ? (forced || depth < 2 ? 14 : 10) : forced || depth < 2 ? 18 : depth < 4 ? 14 : zone.house ? 10 : 12;
-      const lo = vert ? x0 : z0, ext = vert ? w : d, tgt = vert ? A : B;
+      let lo = vert ? x0 : z0, ext = vert ? w : d;
+      const tgt = vert ? A : B;
       const k = Math.max(2, Math.round(ext / tgt)), m = Math.max(1, Math.min(k - 1, Math.round(k * (.3 + rr() * .4))));
       let p = forced ? forced.fp : Math.round(lo + ext * m / k + (rr() - .5) * 12);
       if (!forced) for (const c of INTOWN) {
@@ -584,19 +605,68 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
         const pad = 14 + (sw >> 1);
         if (p > a0 - pad && p < a1 + pad) p = p - a0 < a1 - p ? a0 - pad : a1 + pad;
       }
+      if (t.bond && (p - lo < 34 || lo + ext - p < 34)) {
+        // A site in the way pushed the street right out of the block: the nearest line to the middle that clears it, one way or the other.
+        const clear = (v, q) => INTOWN.every((c) => { const pad = 14 + (sw >> 1); return v ? q <= c.x0 - pad || q >= c.x1 + pad || c.z1 < z0 || c.z0 > z1 : q <= c.z0 - pad || q >= c.z1 + pad || c.x1 < x0 || c.x0 > x1; });
+        let best = null;
+        for (const v of [vert, !vert]) for (let q = (v ? x0 : z0) + 40; q <= (v ? x1 : z1) - 40 && (v === vert || !best); q += 6) {
+          const off = Math.abs(q - (v ? (x0 + x1) / 2 : (z0 + z1) / 2));
+          if (clear(v, q) && (!best || off < best.off)) best = { v, q, off };
+        }
+        if (best) { vert = best.v; p = best.q; lo = vert ? x0 : z0; ext = vert ? w : d; }
+      }
+      if (t.bond) {
+        // Never in line with a street that ends across the way, or the two would read as one long one.
+        const a0 = vert ? z0 : x0, a1 = vert ? z1 : x1, lined = (q) => t.segs.some((o) => o.v === vert && Math.abs(o.p - q) < (o.w + sw) / 2 + 6 && o.a0 < a1 + 40 && o.a1 > a0 - 40);
+        const barred = (q) => INTOWN.some((c) => { const pad = 14 + (sw >> 1); return vert ? q > c.x0 - pad && q < c.x1 + pad && c.z1 >= z0 && c.z0 <= z1 : q > c.z0 - pad && q < c.z1 + pad && c.x1 >= x0 && c.x0 <= x1; });
+        for (let k = 0; k < 24; k++) { const q = p + (k & 1 ? 1 : -1) * ((k + 1) >> 1) * 5; if (q - lo < 36 || lo + ext - q < 36 || lined(q) || barred(q)) continue; p = q; break; }
+      }
       if (p - lo < 34 || lo + ext - p < 34) { leaf(); return; }
       t.segs.push({ v: vert, p, a0: vert ? z0 : x0, a1: vert ? z1 : x1, w: sw, e0: vert ? wN : wW, e1: vert ? wS : wE, depth, forced: !!forced });
       if (vert) { split(x0, z0, p, z1, depth + 1, wN, wS, wW, sw); split(p, z0, x1, z1, depth + 1, wN, wS, sw, wE); }
       else { split(x0, z0, x1, p, depth + 1, wN, sw, wW, wE); split(x0, p, x1, z1, depth + 1, sw, wS, wW, wE); }
     };
-    split(t.x0, t.z0, t.x1, t.z1, 0, 0, 0, 0, 0);
+    if (t.bond) {
+      const { W, H, w, h, ox, oz, wob } = t.bond, sw = 18, wobble = (i, j, k) => Math.round((r2(i * 31 + k * 7, j * 17 + k) - .5) * 2 * wob);
+      // V(i, j) is the street down the east side of big block i, j and U(i, j) the one along its foot, reckoned from east to west.
+      const fixed = new Map(), V = (i, j) => fixed.get(`v${i},${j}`) ?? ox + (i + 1) * W - j * w + wobble(i, j, 1), U = (i, j) => fixed.get(`u${i},${j}`) ?? oz + i * h + (j + 1) * H + wobble(i, j, 2);
+      const keep = campRects[t.bond.hold.key], off = t.bond.hold.apron + 4 + (sw >> 1), kx = (keep.x0 + keep.x1) / 2, kz = (keep.z0 + keep.z1) / 2;
+      let held = null;
+      for (let j = -8; j < 9 && !held; j++) for (let i = -12; i < 12 && !held; i++) if (-kx > V(i - 1, j) && -kx < V(i, j) && kz > U(i, j - 1) && kz < U(i, j)) held = [i, j];
+      fixed.set(`v${held[0] - 1},${held[1]}`, -(keep.x1 + off)); fixed.set(`u${held[0]},${held[1] - 1}`, keep.z0 - off); fixed.set(`u${held[0]},${held[1]}`, keep.z1 + off);
+      const run = (v, p, a0, a1) => {
+        if (v) p = -p; else [a0, a1] = [-a1, -a0];
+        let on = false;
+        for (let a = a0; a <= a1 && !on; a += 8) on = townId[cellOf(v ? p : a, v ? a : p)] === ti + 1 && inside(v ? p : a, v ? a : p);
+        if (on) t.segs.push({ v, p, a0, a1, w: sw, e0: sw, e1: sw, depth: 1, forced: false, main: true });
+      };
+      const block = (u0, z0, u1, z1) => {
+        const x0 = Math.max(t.x0, -u1), x1 = Math.min(t.x1, -u0), za = Math.max(t.z0, z0), zb = Math.min(t.z1, z1);
+        if (x1 - x0 > 30 && zb - za > 30) split(x0, za, x1, zb, 2, sw, sw, sw, sw);
+      };
+      // The main streets first, all of them, so that the side streets can keep out of line with them.
+      for (let j = -8; j < 9; j++) for (let i = -12; i < 12; i++) { run(true, V(i, j), U(i, j - 1), U(i + 1, j)); run(false, U(i, j), V(i - 1, j + 1), V(i, j)); }
+      for (let j = -8; j < 9; j++) for (let i = -12; i < 12; i++) {
+        const u = ox + i * W - j * w, v = oz + i * h + j * H;
+        if (-u < t.x0 - W || -u > t.x1 + W * 2 || v < t.z0 - H * 2 || v > t.z1 + H) continue;
+        if (i === held[0] && j === held[1]) {
+          // Its own street down the west side, and the rest of the big block beyond that is city like any other.
+          const p = keep.x0 - off, z0 = U(i, j - 1), z1 = U(i, j);
+          t.segs.push({ v: true, p, a0: z0, a1: z1, w: sw, e0: sw, e1: sw, depth: 1, forced: false, main: true });
+          split(Math.max(t.x0, -V(i, j)), z0, p, z1, 2, sw, sw, sw, sw);
+          const L = { t, ti, x0: p, z0, x1: keep.x1 + off, z1, wN: sw, wS: sw, wW: sw, wE: sw, zone: zoneNear(kx, kz), ix0: p + (sw >> 1) + 5, ix1: keep.x1 + off - (sw >> 1) - 5, iz0: z0 + (sw >> 1) + 5, iz1: z1 - (sw >> 1) - 5, held: true };
+          leaves.push(L);
+        } else block(V(i - 1, j), U(i, j - 1), V(i, j), U(i, j));
+        block(V(i, j), U(i, j - 1), V(i, j - 1), U(i + 1, j - 1));
+      }
+    } else split(t.x0, t.z0, t.x1, t.z1, 0, 0, 0, 0, 0);
     // A block is in the town or it is not. The edge of a town is the edge of its last blocks and the street round them: never a line
     // through the middle of somebody's house.
     const mine = leaves.filter((L) => L.ti === ti);
     for (const L of mine) {
       let n = 0;
       for (let k = 0; k < 9; k++) if (townId[cellOf(L.x0 + (L.x1 - L.x0) * ((k % 3) + .5) / 3, L.z0 + (L.z1 - L.z0) * (((k / 3) | 0) + .5) / 3)] === ti + 1) n++;
-      L.inTown = n >= 5;
+      L.inTown = n >= (t.bond ? 3 : 5) && !past(L);
     }
     for (let z = t.z0; z <= t.z1; z++) for (let x = t.x0, i = z * WX + x; x <= t.x1; x++, i++) if (townId[i] === ti + 1) townId[i] = 0;
     for (const L of mine) {
@@ -620,7 +690,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     }
     // Out where the houses are, a big block gets a cul-de-sac into the middle of it, with a turning circle at the end.
     for (const L of mine) {
-      if (!L.inTown || !L.zone.house || L.zone.rural) continue;
+      if (!L.inTown || L.held || !L.zone.house || L.zone.rural) continue;
       const iw = L.ix1 - L.ix0, ih = L.iz1 - L.iz0;
       if (Math.max(iw, ih) < 84 || Math.min(iw, ih) < 56 || rr() > .65) continue;
       const vert = iw < ih ? false : true;
@@ -643,33 +713,37 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
       for (let k = 0; k < SL; k++) { const x = s.v ? s.p : s.a0 + k, z = s.v ? s.a0 + k : s.p; inT[k] = inside(x, z) && townId[z * WX + x] === ti + 1 ? 1 : 0; }
       for (let k = 0, last = -1e6; k < SL; k++) { if (inT[k]) last = k; fwd[k] = k - last; }
       for (let k = SL - 1, last = 1e6; k >= 0; k--) { if (inT[k]) last = k; back[k] = last - k; }
-      const ext0 = 12 + Math.floor(r2(s.p * 3 + ti, 17) * 64), ext1 = 12 + Math.floor(r2(s.p * 5 + ti, 29) * 64);
+      const run = s.main ? 4 : t.bond ? 26 : 64, ext0 = 12 + Math.floor(r2(s.p * 3 + ti, 17) * run), ext1 = 12 + Math.floor(r2(s.p * 5 + ti, 29) * run), far = s.main ? 230 : 0;
       let br = null;
-      if (s.forced) {
+      // Straight over a river or an inlet, where it is narrow: not along one, and not out across a lake.
+      if (s.forced || deckOK) {
         const wet = (k) => { const x = s.v ? s.p : s.a0 + k, z = s.v ? s.a0 + k : s.p; return inside(x, z) && !land[z * WX + x]; };
         for (let k = 0; k < SL;) {
           if (!wet(k)) { k++; continue; }
           let e = k;
           while (e < SL && wet(e)) e++;
-          if (k > 0 && e < SL && e - k <= 260 && inT[k - 1] && inT[e]) { br = br || new Uint8Array(SL); for (let q = Math.max(0, k - 28); q < Math.min(SL, e + 28); q++) br[q] = 1; }
+          if (k > 0 && e < SL && e - k <= (t.bond ? 78 : 260) && inT[k - 1] && inT[e]) { br = br || new Uint8Array(SL); for (let q = Math.max(0, k - 28); q < Math.min(SL, e + 28); q++) if (!t.bond || (q >= k && q < e) || !wet(q)) br[q] = 1; }
           k = e;
         }
       }
       for (let a = s.a0; a <= s.a1; a++) for (let c = s.p - hw - 4; c <= s.p + hw + 4; c++) {
         const k = a - s.a0;
-        if (!inT[k] && fwd[k] > ext1 && back[k] > ext0) continue;
+        if (!inT[k] && fwd[k] > Math.max(far, ext1) && back[k] > Math.max(far, ext0)) continue;
         const x = s.v ? c : a, z = s.v ? a : c;
         if (!inside(x, z)) continue;
         const i = z * WX + x;
         if (townId[i] !== ti + 1) {
           if (townId[i] || !land[i] || dw[i] < 24 || campDist(x, z) < 16) continue;
           const v = Math.abs(c - s.p) <= hw ? 3 : Math.abs(c - s.p) <= hw + 3 ? 1 : 0;
-          const side = fwd[k] < back[k] ? 1 : 0, st = (s.stub || (s.stub = [{ cells: [], cent: [], side: 0 }, { cells: [], cent: [], side: 1 }]))[side];
+          // Albion's streets carry on over open ground between one part of the town and the next, the main ones further than the rest.
+          if (t.bond && fwd[k] + back[k] <= Math.max(far, 80)) { if (v > mask[i]) mask[i] = v; if (v === 3 && roads[i] < 255) roads[i]++; continue; }
+          const side = fwd[k] < back[k] ? 1 : 0; s.ext = [ext0, ext1];
+          const st = (s.stub || (s.stub = [{ cells: [], cent: [], side: 0 }, { cells: [], cent: [], side: 1 }]))[side];
           if (v > mask[i]) { st.cells.push(i, mask[i], a); mask[i] = v; }
           if (c === s.p) st.cent.push(i, a);
           continue;
         }
-        const dk = deckOK || (br && br[k]);
+        const dk = br && br[k];
         if (!dk && dw[i] < 24) continue;
         const v = Math.abs(c - s.p) <= hw ? 3 : 2;
         if (v > mask[i]) mask[i] = v;
@@ -727,6 +801,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     usedLeaf.add(best);
     return best;
   };
+  for (const L of leaves) if (L.held) { usedLeaf.add(L); L.inTown = true; for (let z = L.iz0; z <= L.iz1; z++) lat.fill(3, z * WX + L.ix0, z * WX + L.ix1 + 1); }
   const inLeaf = (L, w, h) => {
     const cx = (L.ix0 + L.ix1) >> 1, cz = (L.iz0 + L.iz1) >> 1, hw = Math.min(w, L.ix1 - L.ix0 - 6) >> 1, hh = Math.min(h, L.iz1 - L.iz0 - 6) >> 1;
     return { x0: cx - hw, x1: cx + hw, z0: cz - hh, z1: cz + hh };
@@ -777,20 +852,35 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     north: stampLine([[2390, 310], [2510, 310], [2590, 240], [2650, 180], [3733, 114], [3929, 82], [4059, 98], [4160, 125], [4210, 185], [4210, 300]], HW, { wind: true }),
     gibson: stampLine(GIBSON_ROAD, HW),
     coast: stampLine([[4600, 1900], [4600, 2000], [4665, 2123], [4690, 2286], [4600, 2470], [4420, 2560], [4330, 2610], [4320, 2700]], HW, { wind: true }),
+    eastway: stampLine(EASTWAY, HW),
     albionSouth: stampLine([[2386, 1520], [2386, 1610], [2430, 1690], [2500, 1800], [2515, 1880], [2515, 1950]], HW),
     trinity: stampLine([[2428, 1680], [3553, 1640], [3576, 1764], [3765, 1790]], 10, { line: false, wind: true }),
     weston: stampLine([[2512, 2200], [2510, 2236], [2440, 2246], [2360, 2240], [2330, 2262], [2330, 2310]], HW),
     south: stampLine([[2330, 2700], [2330, 2800], [2280, 2900], [2230, 2980], [2210, 3270], [2190, 3530]], HW, { wind: true }),
     southern: stampLine([[0, 3560], [300, 3550], [392, 3544], [1480, 3544], [1920, 3540], [2190, 3530], [2443, 3460], [3500, 3300], [3590, 3215], [3640, 3200], [3740, 3200]], HW, { wind: true }),
-    west: stampLine([[441, 1660], [441, 1760], [408, 1850], [408, 1960], [400, 2200], [392, 2286], [425, 2548], [653, 2711], [760, 2770], [760, 2900]], HW, { wind: true }),
+    west: stampLine([[380, 1590], [404, 1720], [408, 1850], [408, 1960], [400, 2200], [392, 2286], [425, 2548], [653, 2711], [760, 2770], [760, 2900]], HW, { wind: true }),
     westpoint: stampLine([[400, 2215], [300, 2215], [196, 2230], [0, 2290]], HW, { wind: true }),
     // Two roads out of Albion to the north, off the edge of the map: the old turnpike off the ring road, and the river road on the east bank.
-    turnpike: stampLine([[327, 196], [322, 120], [334, 0]], HW, { smooth: 1 }),
+    turnpike: stampLine([[326, 130], [332, 60], [334, 0]], HW, { smooth: 1 }),
     riverRoad: stampLine([[2390, 310], [2392, 170], [2378, 0]], HW, { smooth: 1 }),
-    ring: stampLine([[620, 190], [327, 196], [245, 457], [261, 817], [376, 1078], [425, 1372], [441, 1660]], 14),
+    westway: stampLine(WESTWAY, HW),
     page: stampLine([[408, 1800], [653, 1830], [880, 1990]], 10, { line: false, wind: true }),
     arnhem: stampLine([[2190, 3530], [2180, 3700], [2200, 3900], [2500, 3920], [3820, 3890]], 10, { line: false, wind: true }),
+    // The two country roads come out somewhere: past the ranger station and down into Dayton, and up the shore into Severn Bay.
+    trinityEast: stampLine([[3690, 1780], [3730, 1818], [3800, 1836], [3950, 1826], [4060, 1807], [4276, 1807]], 10, { line: false }),
+    arnhemEast: stampLine([[3820, 3890], [3950, 3862], [4030, 3790], [4068, 3700], [4070, 3640]], 10, { line: false }),
   };
+  // In a town the highway is the main street, so nothing is laid there: these are the streets that carry each one through, from where it
+  // comes in to where it goes out, for the map. With them the highways make rings: round Albion and across it, down through Esperance or
+  // Weston, along the bottom to Severn Bay, and up the coast through Dayton.
+  // (Dayton's was cut by a strip of crops and a corner of a park: made good first.)
+  stampLine([[4210, 1036], [4210, 1192]], HW, { line: false, smooth: 0 });
+  const THROUGH = [
+    ['albion', 16, [[222, 525], [800, 525], [800, 792], [1495, 792], [1495, 1060], [2201, 1060], [2201, 971], [2410, 971]]],
+    ['dayton', 16, [[4210, 300], [4210, 1695], [4600, 1695], [4600, 1900]]], ['severn', 16, [[4320, 2700], [4320, 3200], [3740, 3200]]],
+    ['esperance', 16, [[760, 2900], [760, 3544]]], ['weston', 16, [[2330, 2310], [2330, 2700]]], ['tunnel', 16, [[2515, 1950], [2512, 2200]]],
+    ['strandNorth', 14, [[4320, 2905], [4514, 2905]]], ['strandSouth', 14, [[4320, 3200], [4483, 3200]]], ['sunset', 10, [[4276, 1807], [4600, 1807]]], ['marina', 10, [[4070, 3640], [4070, 3488], [4320, 3488], [4320, 3200]]],
+  ];
   const OCEAN_DRIVE = stampLine(px([[1086, 845], [1102, 915], [1125, 1000], [1144, 1065]]), 14, { walk: true, bridge: false });
   // Two causeways out across the lagoon to the Strand: from the mainland's last street, over the water, to Ocean Drive.
   for (const cz of [2905, 3200]) {
@@ -817,12 +907,25 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     cent.sort((p, q) => (st.side ? p[1] - q[1] : q[1] - p[1]));
     let meet = null, near = false;
     for (const [i, a] of cent) {
-      if (hwyWithin(i, 4)) { meet = a; break; }
+      if (hwyWithin(i, s.main ? 0 : 4)) { meet = a; break; }
       if (!near && hwyWithin(i, 24)) near = true;
     }
-    if (meet === null && !near) continue;
+    // One of Albion's main streets goes on out to the highway if there is one within reach. If not, it stops where any other would.
+    if (s.main) {
+      const way = st.side ? 1 : -1, at = (a, c) => { const x = s.v ? c : a, z = s.v ? a : c; return inside(x, z) ? mask[z * WX + x] : 0; };
+      // Cut off from its own street by water: there is nothing for it to lead to.
+      let rooted = false;
+      for (let k = 1; k <= 30 && !rooted; k++) rooted = at(cent[0][1] - way * k, s.p) === 3;
+      if (!rooted) { for (let q = 0; q < st.cells.length; q += 3) mask[st.cells[q]] = Math.max(st.cells[q + 1], hwy[st.cells[q]]); continue; }
+      // Close to the street it was drawn to: it goes on and joins it.
+      const end = st.side ? s.a1 : s.a0, off = (s.w >> 1) + 3;
+      if (Math.abs(cent[cent.length - 1][1] - end) < 2 && Math.abs(end - cent[0][1]) < 110 && (at(end, s.p - off) === 3 || at(end, s.p + off) === 3)) continue;
+    }
+    const from = cent[0][1], short = s.main && meet === null ? s.ext[st.side] : 0;
+    if (meet === null && !near && !short) continue;
     for (let q = 0; q < st.cells.length; q += 3) {
       const i = st.cells[q], a = st.cells[q + 2];
+      if (short && !near && Math.abs(a - from) < short) continue;
       if (meet !== null && (st.side ? a <= meet : a >= meet)) continue;
       mask[i] = Math.max(st.cells[q + 1], hwy[i]);
     }
@@ -847,6 +950,37 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
         if (mask[i] >= 2) { hit = true; break; }
       }
       if (hit) stampLine([[sx - dx * 12, sz - dz * 12], [x, z]], 10, { line: false, smooth: 0, bridge: false });
+    }
+  }
+
+  // Scraps of street that nothing leads to, where a lake or a slope took the rest of it away, are not there at all.
+  for (const t of TOWNS) {
+    if (!t.bond) continue;
+    const bx0 = Math.max(1, t.x0 - 240), bx1 = Math.min(WX - 2, t.x1 + 240), bz0 = Math.max(1, t.z0 - 240), bz1 = Math.min(WZ - 2, t.z1 + 240), seen = new Uint8Array(N);
+    for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
+      const i0 = z * WX + x;
+      if (mask[i0] !== 3 || seen[i0]) continue;
+      const part = [i0];
+      let edge = false;
+      seen[i0] = 1;
+      for (let k = 0; k < part.length; k++) {
+        const i = part[k], ix = i % WX, iz = (i / WX) | 0;
+        if (ix <= bx0 || ix >= bx1 || iz <= bz0 || iz >= bz1) { edge = true; continue; }
+        for (const j of [i - 1, i + 1, i - WX, i + WX]) if (mask[j] === 3 && !seen[j]) { seen[j] = 1; part.push(j); }
+      }
+      if (edge || part.length > 4000) continue;
+      const own = new Set(part);
+      for (const i of part) {
+        // Its pavement goes with it, but not any that another road shares.
+        for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) {
+          const j = i + dz * WX + dx;
+          if (mask[j] !== 1 && mask[j] !== 2) continue;
+          let shared = false;
+          for (let ez = -5; ez <= 5 && !shared; ez++) for (let ex = -5; ex <= 5; ex++) { const e = j + ez * WX + ex; if (mask[e] === 3 && !own.has(e)) { shared = true; break; } }
+          if (!shared) { mask[j] = 0; mark[j] = 0; }
+        }
+      }
+      for (const i of part) { mask[i] = 0; mark[i] = 0; roads[i] = 0; }
     }
   }
 
@@ -941,7 +1075,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   for (let i = 0; i < N; i++) {
     const f = lat[i];
     if (!f || ground[i] === G.WATER) continue;
-    if (f === 1) { ground[i] = G.PARK; mark[i] = 0; } else if (ground[i] === G.ROAD || ground[i] === G.WALK) { ground[i] = G.PLAZA; mark[i] = 0; }
+    if (f === 3) { if (ground[i] === G.LOT || ground[i] === G.PARK) { ground[i] = G.PLAZA; mark[i] = 0; } } else if (f === 1) { ground[i] = G.PARK; mark[i] = 0; } else if (ground[i] === G.ROAD || ground[i] === G.WALK) { ground[i] = G.PLAZA; mark[i] = 0; }
   }
   const SQ = { x: (SQL.ix0 + SQL.ix1) >> 1, z0: SQL.iz0, z1: SQL.iz1 };
   // Piers: Dayton's working harbour, the pleasure pier off the Strand, and the marina in the bay.
@@ -1129,13 +1263,15 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
       if (g !== G.FIELD && g !== G.PARK && g !== G.DIRT || campMask[j] || townId[j] || campDist(x + dx, z + dz) < 60) ok = false;
     }
     if (!ok) continue;
-    farms.push({ x, z });
+    const farm = { x, z };
+    farms.push(farm);
     // Every farm is laid out its own way round: the yard turned a quarter, a half or three quarters, and sometimes mirrored, so no two
     // read as the same stamp from the air.
     const turn = Math.floor(farmRng() * 4), flip = farmRng() < .5 ? -1 : 1;
     const at = (dx, dz) => { dx *= flip; return turn === 0 ? [dx, dz] : turn === 1 ? [-dz, dx] : turn === 2 ? [-dx, -dz] : [dz, -dx]; };
     const box = (ax, az, bx, bz) => { const [p, q] = at(ax, az), [r, s] = at(bx, bz); return { x0: x + Math.min(p, r), x1: x + Math.max(p, r), z0: z + Math.min(q, s), z1: z + Math.max(q, s) }; };
-    fillGround(box(-34, -28, 34, 28), G.DIRT);
+    farm.yard = box(-34, -28, 34, 28);
+    fillGround(farm.yard, G.DIRT);
     const st = farmRng.pick([S.clapW, S.clapW, S.clapY, S.cedar, S.cottage]);
     landmark('', box(-30, -22, -14, -8), st, [0, 2], { house: true, rise: 4 });
     landmark('', box(2, -20, 28, -4), S.barn, [0, 2], { house: true, rise: 6, open: true });
@@ -1915,7 +2051,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   }
   // Abandoned army checkpoints where each highway comes into a town, and at a few of Albion's boulevards.
   for (const [x, z] of [[2610, 180], [4180, 300], [4080, 882], [4620, 1990], [4350, 2830], [3720, 3240], [1400, 3536], [380, 3554], [2330, 2310], [2330, 2740],
-    [441, 1640], [1300, 250], [2460, 1040], [2080, 1834]]) {
+    [383, 1600], [206, 700], [2460, 1040], [2080, 1834]]) {
     if (groundAt(x, z) === G.ROAD) addProp(P.CHECKPOINT, x, z, (x + z) % 99);
   }
   const propArr = new Int32Array(props);
@@ -2112,6 +2248,9 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     ground, lot, edge, height, mark, terr, buildings, camps, rows, aves, structs, chunkTop, piers, places, fireSpots,
     props: propArr, binStart, binData, broadway: [], describe, areaOf, densityAt, forestAt, gx, townAt: (x, z) => townId[cellOf(x, z)] > 0, elevAt: elev0, trinityAt: trinityK, cropAt: (x, z) => { const c = fieldCell(x, z); return c === 7 ? 0 : c; }, coastAt: (z) => coastX[Math.max(0, Math.min(WZ - 1, z | 0))], mountain: MT,
     towns: TOWNS.map((t) => ({ key: t.key, name: t.name, x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1 })),
+    // For the map: the highways as lines, and every street in town by name.
+    yards: farms.map((f) => f.yard), highways: Object.entries(highways).map(([key, pts]) => ({ key, pts, w: /^(trinity|page|arnhem)/.test(key) ? 10 : key.startsWith('cause') ? 14 : HW })).concat({ key: 'drive', pts: OCEAN_DRIVE, w: 14 }, THROUGH.map(([key, w, pts]) => ({ key: `through-${key}`, pts, w, through: true }))),
+    streets: TOWNS.flatMap((t) => (t.segs || []).map((s) => ({ v: s.v, p: s.p, a0: s.a0, a1: s.a1, w: s.w, name: s.name }))),
     pleasurePier: PLEASURE, timings: TM, gone: ghostSites, trimmed,
     spawn: { x: camps[0].cx, z: camps[0].cz, y: STREET_Y + 1 },
   };

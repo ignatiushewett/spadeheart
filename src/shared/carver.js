@@ -119,7 +119,9 @@ function church(p, { b, pane, panel, top, lamps, w, bed }) {
   for (const x of [8, 14]) { b(x, 1, 25, 1, 17, 6, M.PLANK); for (const z of [25, 30]) b(x, 1, z, 1, 26, 1, M.LOG); }
   for (const z of [25, 30]) b(9, 7, z, 5, 10, 1, M.PLANK);
   b(9, 7, 26, 5, 1, 4, M.WOOD_D); lamps(9, 6, 26, 5, 4);
+  // The tall window over the door, and the lamp that shows in it from the square, hung from a beam across the tower.
   pane(10, 30, 3, 0, 10, 5);
+  b(9, 15, 28, 5, 1, 1, M.WOOD_D); lamps(9, 14, 28, 5, 1);
   for (const y of [17, 27]) b(8, y, 25, 7, 1, 6, M.WOOD_D);
   // The bell, hung from a yoke across the open top.
   b(9, 26, 28, 5, 1, 1, M.IRON); b(11, 25, 28, 1, 1, 1, M.COPPER); b(10, 23, 27, 3, 2, 3, M.COPPER);
@@ -138,7 +140,6 @@ function church(p, { b, pane, panel, top, lamps, w, bed }) {
   }
   for (const x of [3, 6, 15, 18]) bed(x, 1);
   b(mid - 2, 1, DESK, 5, 1, 1, M.WOOD);
-  pane(mid - 2, 0, 5, 0, 5, 4);
   b(mid - 2, 1, 1, 5, 3, 1, M.WOOD_D); panel(mid - 2, 1, 1, 5, 3, stock('books', mid));
 }
 

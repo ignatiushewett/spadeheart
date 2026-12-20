@@ -16,8 +16,8 @@ import { RISE } from './shared/refuge.js';
 import { FacePaint } from './engine/facepaint.js';
 import { RoomLight } from './engine/roomlight.js';
 import { WX, WZ, CW, CD, STREET_Y, WATER_Y, G, STATUE_LAMPS, FLOOR_H } from './shared/constants.js';
-import { M, HP, isGlass, PALETTE, FLAGS, F_EMISSIVE, F_CRACK, CRACKED, F_LEAF, F_GLASS } from './shared/materials.js';
-import { r2, h2, fbm2 } from './shared/rng.js';
+import { M, HP, isGlass, FLAGS, F_EMISSIVE, F_CRACK, CRACKED, F_LEAF, F_GLASS } from './shared/materials.js';
+import { r2, fbm2 } from './shared/rng.js';
 import { Horde, DIFFICULTY } from './game/horde.js';
 import { Player } from './game/player.js';
 import { NPCs, Jobs } from './game/npcs.js';
@@ -28,7 +28,6 @@ import { UI, LOOKS } from './game/ui.js';
 import { Audio2 } from './game/audio.js';
 import { ViewModel, SKIN_TONES } from './game/viewmodel.js';
 import { START_CAMP, CITIZENSHIP, papersFor, ITEMS, rollLoot, rollZombieDrop, CAMP_START, randomName, SURVIVAL_TIERS } from './game/items.js';
-import { STYLES } from './shared/layout.js';
 import { Weather } from './game/weather.js';
 import { RainMap } from './engine/rainmap.js';
 import { GrassMap } from './engine/grassmap.js';
@@ -38,6 +37,7 @@ import { Bikes } from './game/bike.js';
 import { Director } from './game/director.js';
 import { LORE } from './game/camplore.js';
 import { damp } from './engine/math.js';
+import { MapTiles } from './game/maptiles.js';
 import { Coop, BODY_WEAPON, bodyVariant } from './game/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -175,65 +175,6 @@ async function dbGet(key) {
   });
 }
 
-// A grid of values softened in place: a few passes of a 3x3 average.
-function softenGrid(A, W, D, passes) {
-  const B = new Float32Array(A.length);
-  for (let p = 0; p < passes; p++) {
-    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-      let s = 0, n = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx >= W || zz >= D) continue; s += A[xx + zz * W]; n++; }
-      B[x + z * W] = s / n;
-    }
-    A.set(B);
-  }
-}
-
-// Smooth value noise for the maps.
-// A cheap integer hash for the maps, 0..1, for any pair of numbers (fractions are kept to a sixty-fourth).
-function mapHash(a, b) { return h2((a * 64) | 0, (b * 64) | 0) / 4294967296; }
-
-function mapNoise(a, b) {
-  const hash = (p, q) => h2(p | 0, q | 0) / 4294967296;
-  const ia = Math.floor(a), ib = Math.floor(b), fa = a - ia, fb = b - ib, ua = fa * fa * (3 - 2 * fa), ub = fb * fb * (3 - 2 * fb);
-  const p = hash(ia, ib), q = hash(ia + 1, ib), r = hash(ia, ib + 1), t = hash(ia + 1, ib + 1);
-  return p + (q - p) * ua + (r - p) * ub + (p - q - r + t) * ua * ub;
-}
-
-const MAP_ROAD = [76, 76, 73];
-const MAP_YELLOW_LINE = [163, 141, 88];
-const MAP_WHITE_LINE = [157, 154, 142];
-
-// Paint tree crowns into the cached map at the world's tree positions. Light
-// comes from the north-west, as it does on the roofs and hills beneath them.
-function mapCrown(img, x, y, seed, forest, light) {
-  const { width, height, data } = img;
-  if (x < 2 || y < 2 || x + 4 >= width || y + 4 >= height) return;
-  const hue = (seed % 47) / 47, size = (seed % 7 < 3 ? 2 : 1);
-  const r = 41 + 37 * hue - 18 * forest, g = 78 + 29 * hue - 23 * forest, b = 40 - 10 * hue - 6 * forest;
-  for (let j = -size; j <= size; j++) for (let i = -size; i <= size; i++) {
-    const d = i * i + j * j;
-    if (d > size * size + 1) continue;
-    const k = 4 * (x + i + (y + j) * width), shadow = k + 4 * (1 + 2 * width);
-    data[shadow] *= .5; data[shadow + 1] *= .57; data[shadow + 2] *= .69;
-    const sun = light * (.99 - (i + j) * .21 / size + (mapHash(x + i, y + j) - .5) * .44);
-    data[k] = r * sun; data[k + 1] = g * sun; data[k + 2] = b * sun;
-  }
-}
-
-function mapSea(wx, wz, depth) {
-  const shelf = Math.max(0, Math.min(1, (depth + 10) / 6));
-  const ripple = (mapNoise(wx * .073, wz * .32) - .5) * 9 + (mapHash(wx, wz) - .5) * 6;
-  return [10 + shelf * 18 + ripple, 39 + shelf * 55 + ripple, 61 + shelf * 37 + ripple];
-}
-
-const MAP_FIELDS = [[118, 91, 58], [104, 115, 50], [152, 139, 70], [105, 120, 66], [154, 108, 66], [72, 107, 48], [178, 151, 90]];
-function mapField(wx, wz, crop) {
-  const tone = MAP_FIELDS[crop] || MAP_FIELDS[0];
-  const row = (crop % 2 ? wx : wz) % 6 < 2 ? .87 : 1.04;
-  const k = row * (.89 + .22 * mapNoise(wx * .04, wz * .04));
-  return [tone[0] * k, tone[1] * k, tone[2] * k];
-}
-
 // Menus that leave the game running behind them.
 const LIVE_MODALS = new Set(['dialog', 'trade', 'map', 'inventory', 'crewpanel']);
 
@@ -355,6 +296,11 @@ class Game {
     this.ui.loading('', .05, '', false, true);
     await nextFrame();
     await nextFrame();
+    // The map's pictures are seen to by a worker of their own, loaded or drawn while the world is being laid out here. It has to have looked
+    // at what it has first (a fraction of a second): it cannot while this thread is busy.
+    this.tacmap = new MapTiles(NEW_PROVIDENCE, () => this.layout);
+    await Promise.race([this.tacmap.hello, new Promise((go) => setTimeout(go, 2000))]);
+    console.log(`map worker under way at ${performance.now().toFixed(0)} ms`);
     const t0 = performance.now();
     this.layout = buildLayout(1609, { newProvidence: NEW_PROVIDENCE });
     console.log(`layout ${(performance.now() - t0).toFixed(0)} ms, ${this.layout.buildings.length} buildings, ${this.layout.props.length / PROP_STRIDE} props`, JSON.stringify(this.layout.timings));
@@ -440,366 +386,12 @@ class Game {
     this.world.paint = paint;
   }
 
-  // The map is drawn from the state itself, roof by roof, the way an Ace of Spades map is: every pixel the colour of what is really
-  // there, the hills lit from the north-west with a line round them every so often, and the shadow of the tall things falling across it.
-  // Past the edges of the world the country carries on (and the sea, to the east), so the map never ends in a hard line.
-  groundColour(wx, wz, t, f, col, hash) {
-    const n = hash(wx >> 2, wz >> 2);
-    let rgb = col(n < .3 ? M.GRASS_DRY : n < .65 ? M.GRASS : M.GRASS2);
-    // Richer toward the coast, over a long reach of the map; a little less rich everywhere than it was.
-    const ck = Math.max(0, Math.min(1, (wx - this.layout.coastAt(wz) + 2600) / 2400));
-    const lum = rgb[0] * .3 + rgb[1] * .59 + rgb[2] * .11, sat = (.68 + mapNoise(wx * .012 + 4, wz * .012) * .6 + (hash(wx >> 3, wz >> 3) - .5) * .1) * (1 + ck * .3);
-    rgb = [lum + (rgb[0] - lum) * sat, lum + (rgb[1] - lum) * sat, lum + (rgb[2] - lum) * sat];
-    // Yellower from the north-west down to the south-east, and most of all round Weston's farms.
-    const diag = Math.max(0, Math.min(1, (wx / WX + wz / WZ) / 2)), wk = Math.exp(-(((wx - 2300) / 1100) ** 2 + ((wz - 2700) / 1000) ** 2));
-    const yk = diag * .22 + wk * .2;
-    rgb = [rgb[0] + (122 - rgb[0]) * yk, rgb[1] + (116 - rgb[1]) * yk, rgb[2] + (58 - rgb[2]) * yk];
-    // High ground goes a duller olive, not pale.
-    const hk = Math.min(.38, Math.max(0, t) / 180);
-    rgb = [rgb[0] + (84 - rgb[0]) * hk, rgb[1] + (84 - rgb[1]) * hk, rgb[2] + (54 - rgb[2]) * hk];
-    const patch = mapNoise(wx * .008, wz * .008) - .5;
-    rgb = [rgb[0] * 1.16 + patch * 54, rgb[1] * 1.24 + patch * 22, rgb[2] * 1.03 - patch * 10];
-    const fv = Math.max(0, Math.min(1, f + (mapNoise(wx * .02 + 9, wz * .02) - .5) * .18)), fk = Math.pow(fv, 1.5) * .76;
-    return [rgb[0] + (18 - rgb[0]) * fk, rgb[1] + (34 - rgb[1]) * fk, rgb[2] + (17 - rgb[2]) * fk];
-  }
-
-  // The maps (the full map and the one in the corner) are only looked at in a game, and drawing them takes a few seconds. So they are
-  // not drawn before the title screen comes up: they are drawn a few milliseconds a frame while it is up, and anything left is finished
-  // on the loading screen. Returns true once they are done.
-  makeMapCanvas(budget = Infinity) {
-    if (this.mapCanvas) return true;
-    const it = this.mapBuild || (this.mapBuild = this.mapSteps());
-    const t0 = performance.now();
-    do { if (it.next().done) { this.mapBuild = null; return true; } } while (performance.now() - t0 < budget);
-    return false;
-  }
-
-  *mapSteps() {
-    const L = this.layout;
-    const c = document.createElement('canvas');
-    const w = WX >> 1, h = WZ >> 1;
-    c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    const img = x.createImageData(w, h);
-    const T = (wx, wz) => (wx < 0 || wz < 0 || wz >= WZ ? L.elevAt(wx, wz) : L.terr[wz * WX + Math.min(WX - 1, wx)]);
-    const FGW = (WX >> 4) + 2, FGD = (WZ >> 4) + 2, FG = new Float32Array(FGW * FGD);
-    for (let gz = 0; gz < FGD; gz++) for (let gx = 0; gx < FGW; gx++) FG[gx + gz * FGW] = Math.min(1, L.forestAt(gx * 16, gz * 16) * .8 + L.trinityAt(gx * 16, gz * 16) * .35);
-    softenGrid(FG, FGW, FGD, 5);
-    const FA = (wx, wz) => {
-      const fx = wx / 16, fz = wz / 16, ix = Math.min(FGW - 2, fx | 0), iz = Math.min(FGD - 2, fz | 0), ux = fx - ix, uz = fz - iz, k = ix + iz * FGW;
-      return (FG[k] * (1 - ux) + FG[k + 1] * ux) * (1 - uz) + (FG[k + FGW] * (1 - ux) + FG[k + FGW + 1] * ux) * uz;
-    };
-    const col = (id) => [PALETTE[id * 4], PALETTE[id * 4 + 1], PALETTE[id * 4 + 2]];
-    const hash = mapHash;
-    const roofs = [[158, 146, 125], [113, 121, 121], [150, 112, 85], [119, 108, 99], [182, 175, 150], [104, 113, 122]];
-    for (let z = 0; z < h; z++) for (let px = 0; px < w; px++) {
-      if (px === 0 && (z & 15) === 15) yield;
-      const wx = px << 1, wz = z << 1, i = wz * WX + wx;
-      const g = L.ground[i], top = L.height[i];
-      let rgb;
-      if (top && L.lot[i]) {
-        const b = L.buildings[L.lot[i] - 1], st = STYLES[b.style];
-        const edge = L.edge[i], tint = roofs[L.lot[i] % roofs.length];
-        rgb = col(edge <= 1 ? st.trim : st.roof);
-        const rim = edge <= 1 ? (L.lot[i - WX] !== L.lot[i] || L.lot[i - 1] !== L.lot[i] ? 42 : -15) : 0;
-        rgb = [rgb[0] * .42 + tint[0] * .66 + rim, rgb[1] * .42 + tint[1] * .66 + rim, rgb[2] * .42 + tint[2] * .66 + rim];
-        // Skylights, vents and rooftop clutter.
-        if (L.edge[i] > 2 && hash(wx >> 3, wz >> 3) < .1 && (wx & 7) < 4 && (wz & 7) < 4) rgb = col(M.ALUM);
-        const k = .88 + hash(b.x0, b.z0) * .27 + Math.min(.16, (top - STREET_Y) / 420);
-        rgb = [rgb[0] * k, rgb[1] * k, rgb[2] * k];
-      } else if (g === G.WATER || (L.terr[i] < -2 && g === G.PARK)) {
-        rgb = mapSea(wx, wz, L.terr[i]);
-      } else if (g === G.ROAD) rgb = (L.mark[i] & 15) === 1 ? MAP_YELLOW_LINE : L.mark[i] & 15 ? MAP_WHITE_LINE : MAP_ROAD;
-      else if (g === G.WALK) rgb = [160, 151, 132];
-      else if (g === G.PLAZA) rgb = col(L.mark[i] === 4 ? M.ASPHALT2 : M.WALK2);
-      else if (g === G.SAND) {
-        const s0 = [223, 195, 139], gr = this.groundColour(wx, wz, Math.max(0, L.terr[i]), 0, col, hash), at2 = (dx, dz) => L.ground[Math.max(0, Math.min(WZ - 1, wz + dz)) * WX + Math.max(0, Math.min(WX - 1, wx + dx))] === G.PARK ? 1 : 0;
-        const k = Math.min(.75, (at2(-8, 0) + at2(-14, 0) + at2(0, -10) + at2(0, 10)) * .19 + (hash(wx >> 1, wz >> 1) - .5) * .15);
-        rgb = [s0[0] + (gr[0] - s0[0]) * Math.max(0, k), s0[1] + (gr[1] - s0[1]) * Math.max(0, k), s0[2] + (gr[2] - s0[2]) * Math.max(0, k)];
-      }
-      else if (g === G.DIRT) rgb = [164, 135, 93];
-      else if (g === G.FIELD) rgb = mapField(wx, wz, L.mark[i]);
-      else if (g === G.ALLEY) rgb = col(M.ALLEYWAY);
-      else if (g === G.PROM) rgb = col((wx + wz) % 4 === 0 ? M.WOOD_D : M.WOOD);
-      else if (g === G.CAMP) rgb = col(M.GRAVEL);
-      else if (g === G.ROCK) { const r0 = col(M.SCHIST), gr = this.groundColour(wx, wz, L.terr[i], 0, col, hash); rgb = [r0[0] * .62 + gr[0] * .3, r0[1] * .62 + gr[1] * .3, r0[2] * .62 + gr[2] * .3]; }
-      else if (g === G.PARK) {
-        rgb = this.groundColour(wx, wz, L.terr[i], L.townAt(wx, wz) ? 0 : FA(wx, wz), col, hash);
-      } else rgb = col(M.WALK);
-      // Relief and broken sunlight on the high slopes.
-      let shade = 1;
-      if (!top && g !== G.WATER) {
-        // Hill shading, lit from the north-west: the slope taken close in for the detail and further out for the shape of the land, so a
-        // whole ridge reads as one, not just its steep bits.
-        const t = L.terr[i];
-        const gx = (T(wx + 4, wz) - T(wx - 4, wz)) * .075 + (T(wx + 26, wz) - T(wx - 26, wz)) * .03;
-        const gz = (T(wx, wz + 4) - T(wx, wz - 4)) * .075 + (T(wx, wz + 26) - T(wx, wz - 26)) * .03;
-        const lam = (.6 * gx + .45 * gz + .65) / Math.sqrt(1 + gx * gx + gz * gz) / .65;
-        shade *= Math.max(.5, Math.min(1.45, .3 + .7 * lam));
-        // Higher ground a touch lighter, the low ground a touch darker, so the hills stand up off the valleys.
-        if (g === G.PARK || g === G.ROCK) shade *= .93 + Math.min(.14, Math.max(0, t) / 420);
-        const lift = g === G.PARK ? 0 : Math.max(0, Math.min(60, t)) * .2;
-        rgb = [rgb[0] + lift, rgb[1] + lift * .9, rgb[2] + lift * .7];
-        if (t > 8 && (g === G.PARK || g === G.ROCK)) {
-          const high = Math.min(1, (t - 8) / 50);
-          const rock = mapNoise(wx * .012 + t * .034, wz * .019 + t * .016);
-          const grit = mapNoise(wx * .085, wz * .072);
-          shade *= 1 + high * ((rock - .46) * .58 + (grit - .5) * .5);
-          const stone = high * Math.max(0, rock + grit * .36 - .66);
-          rgb = [rgb[0] + stone * 65, rgb[1] + stone * 50, rgb[2] + stone * 60];
-        }
-      }
-      for (let s = 1; s <= 8; s++) {
-        const nz = wz - s * 4, nx = wx - s * 3;
-        if (nz < 0 || nx < 0) break;
-        if ((L.height[nz * WX + nx] || STREET_Y + L.terr[nz * WX + nx]) - (top || STREET_Y + L.terr[i]) > s * 5) { shade = g === G.ROAD ? .82 : .58; break; }
-      }
-      const grain = g === G.WATER ? 1 : .89 + hash(wx, wz) * .22;
-      const o = (px + z * w) * 4;
-      img.data[o] = Math.min(255, rgb[0] * shade * grain);
-      img.data[o + 1] = Math.min(255, rgb[1] * shade * grain);
-      img.data[o + 2] = Math.min(255, rgb[2] * shade * grain);
-      img.data[o + 3] = 255;
-    }
-    // Crown colour follows the same hills as the ground. Do this before
-    // uploading the pixels so a dense forest needs no canvas calls per tree.
-    const props = L.props;
-    for (let k = 0; k < props.length; k += PROP_STRIDE) {
-      if (k % (8192 * PROP_STRIDE) === 0) yield;
-      const type = props[k];
-      if (type !== PROP.TREE && type !== PROP.PARKTREE) continue;
-      const wx = props[k + 1], wz = props[k + 2], px = wx >> 1, pz = wz >> 1;
-      const value = img.data[(px + pz * w) * 4 + 1];
-      const stand = mapNoise(wx * .016, wz * .014);
-      const light = Math.max(.78, Math.min(1.55, .65 + value * .004 + (stand - .5) * .48));
-      mapCrown(img, px, pz, props[k + 3], FA(wx, wz), light);
-    }
-    x.putImageData(img, 0, 0);
-    const hex = (id) => { const [r, g, b] = col(id); return 'rgb(' + [r, g, b].join(',') + ')'; };
-    const dim = (id, k) => 'rgb(' + col(id).map(v => v * k | 0).join(',') + ')';
-    const carCols = [M.CAR_S, M.TAXI, M.BUS, M.CAR_W, M.CAR_K, M.CAR_W, M.BURNT];
-    for (let k = 0; k < props.length; k += PROP_STRIDE) {
-      if (props[k] !== PROP.CAR) continue;
-      const b = props[k + 4], len = b === 2 ? 10 : b === 3 ? 6 : 4, across = props[k + 3] !== 0;
-      x.fillStyle = hex(carCols[b] || M.CAR_S);
-      x.fillRect(props[k + 1] >> 1, props[k + 2] >> 1, across ? len : 2, across ? 2 : len);
-    }
-    // Camps, part by part.
-    const partCol = { bonfire: M.FIRE, bench: M.WOOD_D, stall: M.AWN_G, crops: M.LEAF2, court: M.COURT, firepit: M.LOG, table: M.WOOD, garden: M.LEAF, flag: M.IRON, tower: M.IRON, bigtent: M.TENT_W, tent: M.TENT_G };
-    const wallCol = { cabs: M.TAXI, containers: M.CONT_R, palisade: M.LOG, hesco: M.SANDBAG, sheet: M.STEEL, scrap: M.RUST, white: M.CAR_W, brick: M.BRICK_R, stone: M.GRANITE };
-    for (const camp of L.camps) {
-      const idOf = (p) => { const id = p.sign || p.roof || p.col || p.mat || partCol[p.t] || M.PLANK; return typeof id === 'number' ? id : 0; };
-      const box = (p) => [p.x0 >> 1, p.z0 >> 1, Math.max(1, (p.x1 - p.x0 + 1) >> 1), Math.max(1, (p.z1 - p.z0 + 1) >> 1)];
-      x.fillStyle = 'rgba(4,6,8,.42)';
-      for (const p of camp.parts) { if (!idOf(p) || !(p.h > 1)) continue; const [bx, bz, bw, bd] = box(p), o = Math.min(5, Math.max(1, p.h / 4)); x.fillRect(bx + o * .75, bz + o, bw, bd); }
-      for (const p of camp.parts) {
-        const id = idOf(p);
-        if (!id) continue;
-        const [bx, bz, bw, bd] = box(p);
-        x.fillStyle = hex(id);
-        x.fillRect(bx, bz, bw, bd);
-        if (bw > 2 && bd > 2) { x.strokeStyle = dim(id, .62); x.lineWidth = .7; x.strokeRect(bx + .35, bz + .35, bw - .7, bd - .7); }
-      }
-      x.strokeStyle = hex(wallCol[camp.wall] || M.STEEL);
-      x.lineWidth = 2;
-      x.strokeRect((camp.x0 >> 1) + 1, (camp.z0 >> 1) + 1, (camp.x1 - camp.x0) >> 1, (camp.z1 - camp.z0) >> 1);
-    }
-    yield;
-    this.makeSeaModel();
-    yield;
-    this.mapSurround = yield* this.mapSurroundSteps();
-    yield;
-    this.mapMargin = yield* this.mapMarginSteps();
-    this.mapCanvas = c;
-  }
-
-  // The country just past the edges, for the map: drawn at the map's own detail and exactly the way the map draws its own country,
-  // pixel for pixel, so there is no seam where the world stops. The woods, the fields running on south, the river running on north,
-  // and the two highways west carrying on out of sight.
-  makeSeaModel() {
-    const L = this.layout, G0 = L.ground;
-    const runsOf = (z) => {
-      const out = [];
-      let x = 0;
-      while (x < WX) {
-        while (x < WX && G0[z * WX + x] === G.WATER) x++;
-        const a = x;
-        while (x < WX && G0[z * WX + x] !== G.WATER) x++;
-        if (x > a + 4) out.push([a, x - 1]);
-      }
-      return out;
-    };
-    const top = runsOf(0), bot = runsOf(WZ - 1);
-    const wob = (z) => (mapNoise(z * .006 + 2, 7.7) - .5) * 60 + (mapNoise(z * .03, 1.3) - .5) * 10;
-    // A stretch of land off the edge of the world: the mainland keeps going, its shore bending the way the coast was heading (the river
-    // and the like keep their banks); a small island, like the spit, tapers away to a point.
-    const coastRun = (runs) => runs.reduce((m, r, k) => (r[1] - r[0] > 300 ? k : m), -1);
-    const landAt = (runs, wx, d, trend) => {
-      const last = coastRun(runs);
-      for (let k = 0; k < runs.length; k++) {
-        const [a, b] = runs[k];
-        if (b - a > 300) {
-          const right = k === last ? b + trend * d * Math.max(.35, 1 - d / 1600) + wob(d) - wob(0) : b;
-          if (wx >= a && wx <= right) return true;
-          continue;
-        }
-        const c = (a + b) / 2 + d * .06, hw = (b - a) / 2 - d * .28;
-        if (hw > 0 && Math.abs(wx - c) <= hw) return true;
-      }
-      return false;
-    };
-    this.seaAt = (wx, wz) => {
-      if (wx >= WX) return true;
-      if (wz < 0) return !landAt(top, wx, -wz, -.45);
-      if (wz >= WZ) return !landAt(bot, wx, wz - WZ + 1, -.11);
-      return wx > L.coastAt(wz);
-    };
-  }
-
-  *mapMarginSteps() {
-    const L = this.layout, X0 = -1408, Z0 = -768, X1 = WX, Z1 = WZ + 768, w = (X1 - X0) >> 1, h = (Z1 - Z0) >> 1;
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h; c.x0 = X0; c.z0 = Z0;
-    const x = c.getContext('2d'), img = x.createImageData(w, h);
-    const col = (id) => [PALETTE[id * 4], PALETTE[id * 4 + 1], PALETTE[id * 4 + 2]];
-    const hash = mapHash;
-    const inWorld = (wx, wz) => wx >= 0 && wz >= 0 && wx < WX && wz < WZ;
-    const GS = 16, GW = Math.ceil((X1 - X0) / GS) + 2, GD = Math.ceil((Z1 - Z0) / GS) + 2, E = new Float32Array(GW * GD), F = new Float32Array(GW * GD);
-    for (let gz = 0; gz < GD; gz++) for (let gx = 0; gx < GW; gx++) {
-      const wx = X0 + gx * GS, wz = Z0 + gz * GS;
-      if (inWorld(wx - 220, wz - 220) && inWorld(wx + 220, wz + 220)) continue;
-      E[gx + gz * GW] = L.elevAt(wx, wz);
-      F[gx + gz * GW] = Math.min(1, L.forestAt(wx, wz) * .8 + L.trinityAt(wx, wz) * .35);
-    }
-    softenGrid(F, GW, GD, 10);
-    const at = (A, wx, wz) => {
-      const fx = Math.max(0, (wx - X0) / GS), fz = Math.max(0, (wz - Z0) / GS), ix = Math.min(GW - 2, fx | 0), iz = Math.min(GD - 2, fz | 0), ux = Math.min(1, fx - ix), uz = Math.min(1, fz - iz), k = ix + iz * GW;
-      return (A[k] * (1 - ux) + A[k + 1] * ux) * (1 - uz) + (A[k + GW] * (1 - ux) + A[k + GW + 1] * ux) * uz;
-    };
-    // The highways west, and the two roads north out of Albion, carrying straight on from where they leave the world.
-    const chaikin = (pts) => { for (let n = 0; n < 2; n++) { const o = [pts[0]]; for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; o.push([ax * .75 + bx * .25, az * .75 + bz * .25], [ax * .25 + bx * .75, az * .25 + bz * .75]); } o.push(pts[pts.length - 1]); pts = o; } return pts; };
-    const roads = [chaikin([[40, 2278], [0, 2290], [-196, 2350], [-480, 2412], [-760, 2400], [-1060, 2452], [-1440, 2472]]), chaikin([[40, 3559], [0, 3560], [-300, 3570], [-620, 3560], [-900, 3604], [-1180, 3622], [-1440, 3648]]),
-      chaikin([[333, 40], [334, 0], [350, -180], [318, -380], [262, -560], [250, -800]]), chaikin([[2379, 40], [2378, 0], [2360, -160], [2410, -360], [2470, -560], [2500, -800]])];
-    const roadBox = roads.map((pts) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const [px2, pz2] of pts) { a = Math.min(a, px2); b = Math.max(b, px2); c = Math.min(c, pz2); d = Math.max(d, pz2); } return [a - 12, b + 12, c - 12, d + 12]; });
-    const roadAt = (wx, wz) => {
-      for (let r = 0; r < roads.length; r++) {
-        const pts = roads[r], bb = roadBox[r];
-        if (wx < bb[0] || wx > bb[1] || wz < bb[2] || wz > bb[3]) continue;
-        let run = 0;
-        for (let k = 0; k + 1 < pts.length; k++) {
-          const [ax, az] = pts[k], [bx, bz] = pts[k + 1], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-          const t = Math.max(0, Math.min(1, ((wx - ax) * dx + (wz - az) * dz) / (len * len)));
-          const d = Math.hypot(wx - ax - dx * t, wz - az - dz * t);
-          if (d <= 11) return d <= 8 ? (d < 1 && (run + t * len) % 11 < 6 ? 2 : 1) : 3;
-          run += len;
-        }
-      }
-      return 0;
-    };
-    for (let pz = 0; pz < h; pz++) for (let px = 0; px < w; px++) {
-      if (px === 0 && (pz & 15) === 15) yield;
-      const wx = X0 + px * 2, wz = Z0 + pz * 2;
-      const edgeIn = inWorld(wx, wz) ? Math.min(wx, wz, WZ - 1 - wz, WX - 1 - wx) : -1;
-      if (edgeIn >= 0) continue;
-      const o = (px + pz * w) * 4;
-      let rgb, land = true;
-      if (this.seaAt(wx, wz)) {
-        rgb = mapSea(wx, wz, -10);
-        land = false;
-      } else {
-        const crop = wz > WZ ? L.cropAt(wx, wz) : 0, t = at(E, wx, wz), road = roadAt(wx, wz);
-        const steep = Math.abs(at(E, wx + 2, wz) - at(E, wx - 2, wz)) + Math.abs(at(E, wx, wz + 2) - at(E, wx, wz - 2));
-        let park = false;
-        const sandK = wx > 1800 ? (this.seaAt(wx + 14 + mapNoise(wz * .02, 3) * 12, wz) || this.seaAt(wx - 22, wz) ? 1 : this.seaAt(wx + 34, wz) ? .45 : 0) : 0;
-        if (sandK) { const s0 = [223, 195, 139], gr = this.groundColour(wx, wz, t, 0, col, hash), k = 1 - sandK; rgb = [s0[0] + (gr[0] - s0[0]) * k, s0[1] + (gr[1] - s0[1]) * k, s0[2] + (gr[2] - s0[2]) * k]; }
-        else if (road === 1) rgb = MAP_ROAD;
-        else if (road === 2) rgb = MAP_YELLOW_LINE;
-        else if (road === 3) rgb = col(M.PATH);
-        else if (crop === -1) rgb = col(M.PATH);
-        else if (crop > 0) rgb = mapField(wx, wz, crop);
-        else if ((t >= 12 && steep > 7) || t > 128 + mapNoise(wx * .02, wz * .02) * 30) { const r0 = col(M.SCHIST), gr = this.groundColour(wx, wz, t, 0, col, hash); rgb = [r0[0] * .62 + gr[0] * .3, r0[1] * .62 + gr[1] * .3, r0[2] * .62 + gr[2] * .3]; }
-        else { rgb = this.groundColour(wx, wz, t, at(F, wx, wz), col, hash); park = true; }
-        let shade = 1 + Math.max(-.6, Math.min(.5, ((at(E, wx + 4, wz) - at(E, wx - 4, wz)) + (at(E, wx, wz + 4) - at(E, wx, wz - 4))) * .07));
-        const lift = park ? 0 : Math.max(0, Math.min(60, t)) * .2;
-        rgb = [rgb[0] + lift, rgb[1] + lift * .9, rgb[2] + lift * .7];
-        if (t > 3 && !road && (Math.floor(t / 16) !== Math.floor(at(E, wx + 2, wz) / 16) || Math.floor(t / 16) !== Math.floor(at(E, wx, wz + 2) / 16))) shade *= .87;
-        rgb = [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade];
-      }
-      const grain = land ? .94 + hash(wx, wz) * .12 : 1;
-      img.data[o] = Math.min(255, rgb[0] * grain); img.data[o + 1] = Math.min(255, rgb[1] * grain); img.data[o + 2] = Math.min(255, rgb[2] * grain);
-      // And at its own outer edge it fades into the coarser country beyond, so neither edge shows.
-      const outer = Math.min(1, Math.min(wx - X0, wz - Z0, Z1 - wz) / 160);
-      img.data[o + 3] = Math.round((edgeIn < 0 ? 255 : 255 * (1 - edgeIn / 28) ** 1.5) * outer);
-    }
-    const P = (wx, wz) => [(wx - X0) / 2, (wz - Z0) / 2];
-    // Tree cover continues beyond the playable boundary.
-    const tree = (tx, tz, a, f) => {
-      if (inWorld(tx, tz) || this.seaAt(tx + 4, tz) || this.seaAt(tx - 4, tz)) return;
-      if (wz0(tz) && L.cropAt(tx, tz)) return;
-      const [qx, qz] = P(tx, tz);
-      mapCrown(img, Math.round(qx), Math.round(qz), a, f, .96 + (mapNoise(tx * .016, tz * .014) - .5) * .74);
-    };
-    const wz0 = (tz) => tz > WZ;
-    for (let wz = Math.floor(Z0 / 6) * 6; wz < Z1; wz += 6) for (let wx = Math.floor(X0 / 6) * 6; wx < X1; wx += 6) {
-      if (wx === Math.floor(X0 / 6) * 6 && wz % 96 === 0) yield;
-      if (inWorld(wx, wz) && inWorld(wx + 4, wz + 4)) continue;
-      const t = at(E, wx, wz), steep = Math.abs(at(E, wx + 2, wz) - at(E, wx - 2, wz)) + Math.abs(at(E, wx, wz + 2) - at(E, wx, wz - 2));
-      if ((t >= 12 && steep > 7) || (!inWorld(wx, wz) && roadAt(wx, wz))) continue;
-      const f = at(F, wx, wz), j = r2(wx, wz);
-      if (j < L.forestAt(wx, wz) * .8) tree(wx + Math.floor(j * 40) % 4, wz + Math.floor(j * 70) % 4, Math.floor(j * 9999), f);
-      const tk = L.trinityAt(wx, wz);
-      if (tk > .2 && r2(wx + 3, wz + 3) < tk * .85) tree(wx + 3, wz + 3, Math.floor(r2(wz + 3, wx) * 9999), f);
-    }
-    x.putImageData(img, 0, 0);
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    x.strokeStyle = 'rgb(16,52,70)'; x.lineWidth = 17;
-    const rx = L.gx(1633);
-    x.beginPath(); x.moveTo(...P(rx, 4)); x.bezierCurveTo(...P(rx + 7, -200), ...P(rx - 33, -420), ...P(rx - 8, -780)); x.stroke();
-    return c;
-  }
-
-  // The country round the state, for the maps: the same land, the same woods, the same light, carried on past the edges at an eighth of
-  // the detail, so that nothing ends in a line. The sea is wherever the coast says it is, and the two roads west run on to the horizon.
-  *mapSurroundSteps() {
-    const L = this.layout, S = 4096, P = 16, n = (WX + S * 2) / P;
-    const c = document.createElement('canvas');
-    c.width = c.height = n; c.span = S;
-    const x = c.getContext('2d'), img = x.createImageData(n, n);
-    const col = (id) => [PALETTE[id * 4], PALETTE[id * 4 + 1], PALETTE[id * 4 + 2]];
-    const hash = mapHash;
-    const G4 = (n >> 1) + 2, E = new Float32Array(G4 * G4), F = new Float32Array(G4 * G4);
-    for (let gz = 0; gz < G4; gz++) for (let gx = 0; gx < G4; gx++) {
-      const wx = -S + gx * 32, wz = -S + gz * 32;
-      E[gx + gz * G4] = L.elevAt(wx, wz);
-      F[gx + gz * G4] = Math.min(1, L.forestAt(wx, wz) + L.trinityAt(wx, wz) * .3);
-    }
-    const at = (A, px, pz) => {
-      const fx = px / 2, fz = pz / 2, ix = Math.min(G4 - 2, fx | 0), iz = Math.min(G4 - 2, fz | 0), ux = fx - ix, uz = fz - iz, k = ix + iz * G4;
-      return (A[k] * (1 - ux) + A[k + 1] * ux) * (1 - uz) + (A[k + G4] * (1 - ux) + A[k + G4 + 1] * ux) * uz;
-    };
-    const leaf = [col(M.LEAF), col(M.LEAF2), col(M.LEAF3)];
-    for (let pz = 0; pz < n; pz++) for (let px = 0; px < n; px++) {
-      if (px === 0 && (pz & 31) === 31) yield;
-      const wx = -S + px * P, wz = -S + pz * P, o = (px + pz * n) * 4;
-      let rgb;
-      if (this.seaAt(wx, wz)) rgb = mapSea(wx, wz, -10);
-      else {
-        const t = at(E, px, pz), f = at(F, px, pz);
-        rgb = this.groundColour(wx, wz, t, f, col, hash);
-        // Trees too small to draw at this scale: their canopy, as a darkening the denser the wood.
-        const lf = leaf[(hash(px, pz) * 7 | 0) % 3], k = Math.min(.55, f * .6) * (.7 + hash(pz, px) * .6);
-        rgb = [rgb[0] + (lf[0] * .8 - rgb[0]) * k, rgb[1] + (lf[1] * .8 - rgb[1]) * k, rgb[2] + (lf[2] * .8 - rgb[2]) * k];
-        const sl = ((at(E, px + .5, pz) - at(E, px - .5, pz)) + (at(E, px, pz + .5) - at(E, px, pz - .5))) * .07;
-        const sh = (1 + Math.max(-.6, Math.min(.5, sl))) * (Math.floor(t / 16) !== Math.floor(at(E, px + 1, pz) / 16) ? .87 : 1) * (.94 + hash(px * 3, pz) * .12);
-        rgb = [rgb[0] * sh, rgb[1] * sh, rgb[2] * sh];
-      }
-      img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-    x.strokeStyle = `rgb(${MAP_ROAD.join(',')})`;
-    x.lineWidth = 2;
-    for (const [z0, z1] of [[2470, 2560], [3646, 3700]]) { x.beginPath(); x.moveTo((S - 1420) / P, (z0 + S) / P); x.bezierCurveTo((S - 2200) / P, (z0 + 30 + S) / P, (S - 3200) / P, (z1 + S) / P, 0, (z1 + 60 + S) / P); x.stroke(); }
-    return c;
+  // The map's pictures round you, for the minimap. Returns true once they are there. (The budget is only spent where there is no worker to
+  // draw them: src/game/maptiles.js.)
+  makeMap(budget, at = this.player) {
+    this.tacmap.around(at.x, at.z, 160);
+    this.tacmap.pump(budget);
+    return this.tacmap.ready(at.x, at.z);
   }
 
   setupAtmosphere() {
@@ -2952,7 +2544,7 @@ class Game {
   updateLoading() {
     const W = this.world, P = this.player;
     W.update(P.x, P.z);
-    if (!this.mapCanvas) this.makeMapCanvas(12);
+    const mapped = this.makeMap(12);
     const pcx = Math.floor(P.x) >> 5, pcz = Math.floor(P.z) >> 5;
     let total = 0, ready = 0;
     for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
@@ -2964,8 +2556,8 @@ class Game {
     }
     const pct = total ? ready / total : 1;
     this.ui.loading(this.loadTitle, pct, `${ready} of ${total} blocks ready`, false);
-    if (pct >= 1 || performance.now() - this.loadStart > 25000) {
-      this.makeMapCanvas();
+    // The very first start may still be drawing the map: the streets round you come first, and it is not waited for long.
+    if ((pct >= 1 && (mapped || performance.now() - this.loadStart > 9000)) || performance.now() - this.loadStart > 25000) {
       this.state = 'play';
       if (this.spawnPending) {
         this.horde.fillAround(P.x, P.z);
@@ -3386,7 +2978,7 @@ class Game {
     if (this.world && this.state !== 'loading' && this.world.viewRadius !== wantView) { this.world.viewRadius = wantView; this.world.lastCX = -999; }
     // Off the title screen before it had finished building: the black goes with it.
     if (this.state !== 'menu' && this.menuVeilT !== -1e9 && this.menuVeilT !== undefined) { document.getElementById('menu-veil').className = ''; this.menuVeilT = -1e9; }
-    if (this.state === 'menu') { this.updateMenu(dt); if (!this.mapCanvas) this.makeMapCanvas(5); }
+    if (this.state === 'menu') { this.updateMenu(dt); this.tacmap.pump(5); }
     else if (this.state === 'play' && !paused) this.updatePlay(dt);
     else if (this.state === 'play') this.world.update(this.player.x, this.player.z);
     r.setTimeOfDay(this.tod);

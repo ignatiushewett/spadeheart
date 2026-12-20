@@ -35,7 +35,7 @@ const VOWELS = {
 };
 
 // How loud each recording sits against the rest, every one of them having been levelled to the same peak when it loaded.
-const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .44, pickup: .55, heal: .5, flesh: .85 };
+const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .85, pickup: .9, heal: .8, flesh: .85 };
 
 // Match the loudest 100 ms of each take. A single sharp transient and a long
 // dense report can have identical peaks but very different perceived levels.
@@ -542,7 +542,7 @@ export class Audio2 {
     if (!this.voiceBus) {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 4200;
-      lp.connect(this.uiOut(.75));
+      lp.connect(this.uiOut(1.05));
       this.voiceBus = lp;
       // The radio: nothing under 450 or over 2800, a little crushed, with the hiss of the channel under each word.
       const hp = this.ctx.createBiquadFilter(), lo = this.ctx.createBiquadFilter(), sh = this.ctx.createWaveShaper();
@@ -559,11 +559,11 @@ export class Audio2 {
   // The same, overheard: quieter, duller, from where they stand, and gone in a few steps.
   voiceAt(v, x, y, z, ch = 'a') {
     if (!this.ctx) return;
-    const s = this.spatial(x, y, z, 9);
+    const s = this.spatial(x, y, z, 13);
     if (s.gain < .05) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 1600 + s.gain * 2000;
-    lp.connect(this.out(s.gain * 1.05, s.pan, .14));
+    lp.connect(this.out(s.gain * 1.8, s.pan, .14));
     this.syllable(lp, v, ch, .68);
   }
 
@@ -812,7 +812,7 @@ export class Audio2 {
       // A blow landing on a body that stays up: a dull, heavy thud you feel more than hear.
       case 'thump': { const o = d(.66, .04); this.tone(o, .16, 'sine', 110, 46, .9); this.noiseBurst(o, .09, 'lowpass', 700, 120, 1.4, .9); break; }
       case 'hurt': { const o = d(.7, .05); this.noiseBurst(o, .22, 'lowpass', 900, 220, 2, .8); this.tone(o, .2, 'sawtooth', 150, 70, .25); break; }
-      case 'crate': this.noiseBurst(d(.3, .08), .2, 'bandpass', 500, 900, 2.5, .8, .04); break;
+      case 'crate': this.noiseBurst(d(.5, .08), .2, 'bandpass', 500, 900, 2.5, .8, .04); break;
       // A tyre sliding on tarmac: a short scream, a little different each time.
       case 'skid': { const o = d(.38, .06); this.noiseBurst(o, .2, 'bandpass', 1500 + rand() * 500, 900, 3.5, .7, .01); break; }
       // Stalks going down under a wheel: a dry swish and the snap of them.
@@ -1165,7 +1165,7 @@ export class Audio2 {
     this.insectGain.gain.setTargetAtTime(night * (1 - rain) * out * (1 - busy) * .34 * insects, t, 2);
     this.fireGain.gain.setTargetAtTime(fireDist < 40 ? .28 * (1 - fireDist / 40) : 0, t, .6);
     // Only a real crowd makes a murmur: a few people talking is just them.
-    this.murmurGain.gain.setTargetAtTime(Math.min(.075, Math.max(0, voices - 10) * .0016) * (1 - roof * .3) * (1 - near * .6), t, 1.5);
+    this.murmurGain.gain.setTargetAtTime(Math.min(.12, Math.max(0, voices - 10) * .0026) * (1 - roof * .3) * (1 - near * .6), t, 1.5);
 
     // Out here, not much. Now and then, something a long way off.
     this.ambientTimer -= dt;
