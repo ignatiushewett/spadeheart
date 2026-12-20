@@ -41,7 +41,7 @@ export class CampAudio {
     for (const v of this.live) this.stop(v);
     this.sessions.clear();
     this.next = {};
-    this.scan = this.search = 0;
+    this.scan = this.search = this.spokenTo = 0;
   }
 
   // How loud something is from where you are standing, and to which side.
@@ -53,11 +53,13 @@ export class CampAudio {
 
   aim(v, t) {
     const s = this.hear(v.at, v.height, v.carry);
-    v.level.gain.setTargetAtTime(v.volume * s.gain, t, .045);
+    // Somebody is speaking to you: the rest of the camp drops back until they have finished.
+    const under = this.spokenTo > t && v.slot !== 'voice' ? .35 : 1;
+    v.level.gain.setTargetAtTime(v.volume * s.gain * under, t, .045);
     v.pan.pan.setTargetAtTime(s.pan, t, .04);
   }
 
-  emit(slot, key, at, height, delay, rate = 1) {
+  emit(slot, key, at, height, delay, rate = 1, boost = 1) {
     const a = this.audio, ctx = a.ctx, t = ctx.currentTime;
     const clips = a.samples?.[key];
     if (!clips?.length || this.next[slot] > t) return false;
@@ -65,7 +67,7 @@ export class CampAudio {
     if (i === this.last[key]) i = (i + 1) % clips.length;
     this.last[key] = i;
     // Start at the listener's actual gain so a short coin or ratchet attack isn't lost.
-    const v = { slot, at, height, carry: carry[key] || carry[slot], volume: volume[key] ?? volume[slot] ?? 1, level: ctx.createGain(), pan: ctx.createStereoPanner() };
+    const v = { slot, at, height, carry: carry[key] || carry[slot], volume: (volume[key] ?? volume[slot] ?? 1) * boost, level: ctx.createGain(), pan: ctx.createStereoPanner() };
     const here = this.hear(at, height, v.carry);
     v.level.gain.value = v.volume * here.gain;
     v.pan.pan.value = here.pan;

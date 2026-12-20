@@ -141,6 +141,16 @@ test('talking to someone gets one line in their own voice, at once, and cuts off
     used.add(v.lately.at(-1));
     if (TALK.includes(v.lately.at(-1))) assert.equal(v.lately.at(-1)[0], n.female ? 'f' : 'm');
   }
+  // Right in front of you, they are far louder than anyone across the yard, who drop back while they speak.
+  const loud = (l) => l.level.gain.value, far = g.person(20, 40 + 14);
+  camp.audio.listener = { x: 20, y: 12, z: 38, yaw: 0 };
+  camp.next = {}; camp.emit('talk', 'voice_counter', far, 1.9, 0);
+  const other = [...camp.live].at(-1), was = loud(other);
+  assert.ok(v.answer(g, a) > 0);
+  assert.ok(loud([...camp.live].find((l) => l.at === a)) > loud(other) * 3);
+  assert.ok(Math.abs(loud(other) / was - .35) < .01);
+  ctx.currentTime += 5; camp.aim(other, ctx.currentTime);
+  assert.ok(Math.abs(loud(other) / was - 1) < .01, 'and come back up after');
   assert.equal(v.answer(g, kid), 0);
   g.settings.voices = false;
   assert.equal(v.answer(g, a), 0);

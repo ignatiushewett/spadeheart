@@ -96,17 +96,24 @@ export class CampVoices {
     const camp = this.camp, ctx = camp.audio.ctx;
     if (!ctx || g.settings?.voices === false || n.kid || n.x === undefined) return 0;
     if (n.female === undefined) lookOf(n);
-    const t = ctx.currentTime, sex = n.female ? 'f' : 'm', all = [...OPEN[sex], ...REPLY[sex]], fresh = all.filter((k) => !this.lately.includes(k));
+    const t = ctx.currentTime, sex = n.female ? 'f' : 'm', samples = camp.audio.samples || {};
+    // Not the very short ones: an "oh, okay" is gone before you have noticed it.
+    const all = [...OPEN[sex], ...REPLY[sex]].filter((k) => samples[`voice_${k}`]?.[0].duration >= 1), fresh = all.filter((k) => !this.lately.includes(k));
     const name = pick(fresh.length ? fresh : all), key = `voice_${name}`, rate = this.about(n).rate;
-    if (!camp.audio.samples?.[key]) return 0;
+    if (!samples[key]) return 0;
     // Whatever they were saying to somebody else stops, and so does any hello.
     for (const v of camp.live) if (v.slot === 'voice' || (v.at === n && SLOTS.includes(v.slot))) camp.stop(v);
     for (const slot of SLOTS) if (this.chats[slot]?.pair.includes(n)) { this.chats[slot] = null; camp.next[slot] = t + between(.8, 4); }
     camp.next.voice = 0;
-    if (!camp.emit('voice', key, n, 1.9, between(14, 30), rate)) return 0;
+    // They are right in front of you: well over the talk across the yard, as far as the recording can go without breaking up.
+    let peak = .4;
+    for (const x of samples[key][0].getChannelData?.(0) || []) if (x > peak) peak = x; else if (-x > peak) peak = -x;
+    if (!camp.emit('voice', key, n, 1.9, between(14, 30), rate, Math.min(2.8, 1.25 / peak))) return 0;
     this.lately.push(name);
     if (this.lately.length > 60) this.lately.shift();
-    const seconds = camp.audio.samples[key][0].duration / rate;
+    const seconds = samples[key][0].duration / rate;
+    camp.spokenTo = t + seconds;
+    for (const v of camp.live) camp.aim(v, t);
     this.speaking(n, t, seconds);
     this.about(n).greeted = t;   // said their piece: no hello or sales talk straight after
     return seconds;
