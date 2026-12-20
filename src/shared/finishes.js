@@ -85,9 +85,17 @@ export const boards = (seed, inside, gateLast) => (c, w, h) => {
   }
 };
 
-export function sash(c, w, h) {
-  for (const x of [0, w / 2 - 1, w / 2, w - 1]) fill(c, '#514537', x, 0, 1, h);
-  for (const y of [0, h / 2 - 1, h / 2, h - 1]) fill(c, '#514537', 0, y, w, 1);
+// A window frame, in whatever paint its settlement had: gunmetal on the state's concrete, red lead off the boats, barn red, army khaki,
+// sage over the logs, the clinic's blue, and old cream against the brick. One picture to a colour, so every window that has it shares it.
+const SASHES = { bryant: '#3c4348', battery: '#85543a', wash: '#5e302a', union: '#655b42', sheep: '#454b3a', morning: '#46626f', garvey: '#6b6350' };
+const sashes = new Map();
+export function sash(town) {
+  const ink = SASHES[town] || '#514537';
+  if (!sashes.has(ink)) sashes.set(ink, (c, w, h) => {
+    for (const x of [0, w / 2 - 1, w / 2, w - 1]) fill(c, ink, x, 0, 1, h);
+    for (const y of [0, h / 2 - 1, h / 2, h - 1]) fill(c, ink, 0, y, w, 1);
+  });
+  return sashes.get(ink);
 }
 
 // The colours of a piece of furniture by the trade it is for: its face, panel, rail, edge and shadow.

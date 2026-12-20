@@ -338,8 +338,8 @@ export function toolkit(p, box, paint) {
     },
     pane(x, z, a, side = 0, y = 2, h = 3) {
       L.b(x, y, z, side ? 1 : a, h, side ? a : 1, M.GLASS_T);
-      L.panel(x, y, z + (side ? a - 1 : 0), a, h, sash, side);
-      L.panel(x + (side ? 0 : a - 1), y, z, a, h, sash, side + 2);
+      L.panel(x, y, z + (side ? a - 1 : 0), a, h, sash(p.sash), side);
+      L.panel(x + (side ? 0 : a - 1), y, z, a, h, sash(p.sash), side + 2);
     },
     table(x, z, a, l, y = 1) {
       L.b(x, y + 1, z, a, 1, l, M.WOOD);

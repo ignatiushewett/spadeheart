@@ -2,10 +2,14 @@
 // blocks are painted covers a few stretches of ground (the settlements it is for), with a list after it for each of the pictures on the five
 // faces of its painted blocks, and the block shader looks each face up in the two as it draws (the FACE_PAINT parts of CHUNK_FS). A face that
 // looks like one already there shares its picture. What is kept is the paint on the blocks as they were built: a block that goes takes its
-// paint with it, falling pieces and all, and something else put there has none; the same block put back has it again.
-import { MOVING } from '../shared/materials.js';
+// paint with it, falling pieces and all, and something else put there has none; the same block put back has it again. A window is the
+// exception: its frame is painted on the glass, and stays in the wall when the glass is shot out of it, until the wall goes too.
+import { CRACKED, MOVING, isGlass } from '../shared/materials.js';
 
 const TILE = 4, ROW = 256;
+const BARE = 32768;   // on a block's number in the map: the glass is out, and its paint is the frame's, not the falling glass's
+// For each face, S E N W U: which way it looks, in the block shader's numbering, where its first corner is, and the two ways along it.
+const SIDES = [[4, [0, 0, 1], [1, 0, 0], [0, 1, 0]], [0, [1, 0, 0], [0, 1, 0], [0, 0, 1]], [5, [0, 0, 0], [0, 1, 0], [1, 0, 0]], [1, [0, 0, 0], [0, 0, 1], [0, 1, 0]], [2, [0, 1, 0], [0, 0, 1], [1, 0, 0]]];
 
 export class FacePaint {
   // The stretches of ground: the near corner and size in blocks of each, [x, y, z, sx, sy, sz].
@@ -17,6 +21,9 @@ export class FacePaint {
     this.drawn = new WeakMap();                  // where the pictures already drawn are, by what draws them and their size
     this.index = null;                           // the map and the list, once everything is painted
     this.stale = new Set();
+    this.panes = new Map();                      // the window each block of painted glass is part of
+    this.rims = new Map();                       // the windows each block of wall has in it
+    this.bare = new Set();                       // the windows with a frame standing where glass has gone
     this.atlas = new Uint32Array(TILE * ROW * TILE * ROW);
     this.tiles = new Map();                      // each picture there is, by its sixteen pixels, and where on the sheet it went
     this.next = 1;
@@ -76,29 +83,102 @@ export class FacePaint {
   seal() {
     let end = this.cells;
     for (const a of this.areas) {
-      if (a.count > 65535) throw new Error('Too many painted blocks in one place');
+      if (a.count >= BARE) throw new Error('Too many painted blocks in one place');
       a.list = end; end += 5 * (a.count + 1);
     }
     this.rows = Math.ceil(end / 2048);
     this.index = new Uint16Array(2048 * this.rows);
     for (const f of this.faces.values()) this.index.set(f, f.area.list + 5 * f.id);
+    this.glaze();
   }
 
-  show(k, on) {
-    const id = on ? this.faces.get(k).id : 0;
-    if (this.index[k] !== id) { this.index[k] = id; this.stale.add(k >> 11); }
+  // Every window there is: the painted glass that hangs together, and the wall it is set in.
+  glaze() {
+    const framed = (k) => this.faces.has(k) && isGlass(this.built[k]);
+    for (const first of this.faces.keys()) {
+      if (!framed(first) || this.panes.has(first)) continue;
+      const pane = { rim: 0, lost: new Set(), out: new Set() }, rim = new Set(), todo = [first];
+      this.panes.set(first, pane);
+      while (todo.length) {
+        const k = todo.pop(), f = this.faces.get(k), [x, y, z] = this.place(k);
+        for (const [dx, dy, dz] of [[0, 1, 0], [0, -1, 0], ...(f[0] || f[2] ? [[1, 0, 0], [-1, 0, 0]] : []), ...(f[1] || f[3] ? [[0, 0, 1], [0, 0, -1]] : [])]) {
+          const q = this.cell(x + dx, y + dy, z + dz);
+          if (q < 0 || !this.built[q]) continue;
+          if (!framed(q)) { if (!isGlass(this.built[q])) rim.add(q); } else if (!this.panes.has(q)) { this.panes.set(q, pane); todo.push(q); }
+        }
+      }
+      pane.rim = rim.size;
+      for (const q of rim) { const held = this.rims.get(q); if (held) held.push(pane); else this.rims.set(q, [pane]); }
+    }
   }
 
-  // A block put somewhere; a shutter on the move is still the shutter. One taken away is left alone: nothing is drawn there, and its falling piece still wants its paint.
+  // Where a block is, from its place in built.
+  place(k) {
+    const a = this.areas.find((q) => k >= q.from && k < q.from + q.sx * q.sy * q.sz), i = k - a.from;
+    return [a.x + i % a.sx, a.y + Math.floor(i / (a.sx * a.sz)), a.z + Math.floor(i / a.sx) % a.sz];
+  }
+
+  put(k, id) { if (this.index[k] !== id) { this.index[k] = id; this.stale.add(k >> 11); } }
+  show(k, on) { this.put(k, on ? this.faces.get(k).id : 0); }
+
+  // A block put somewhere; a shutter on the move is still the shutter, and cracked glass still the window. One taken away is left alone:
+  // nothing is drawn there, and its falling piece still wants its paint.
   touch(x, y, z, id) {
     const k = this.cell(x, y, z);
-    if (k >= 0 && id && this.faces.has(k)) this.show(k, id === this.built[k] || id === MOVING[this.built[k]]);
+    if (k < 0) return;
+    const was = this.built[k], pane = this.panes.get(k), held = this.rims.get(k);
+    if (id && this.faces.has(k)) this.show(k, id === was || id === MOVING[was] || id === CRACKED[was]);
+    if (pane) { if (id) pane.out.delete(k); else pane.out.add(k); this.settle(pane); }
+    if (held) for (const q of held) { if (id) q.lost.delete(k); else q.lost.add(k); this.settle(q); }
   }
+
+  // The frame stands where the glass has gone, as long as half the wall round the window does. Once it does not, the paint is the glass's
+  // again, and comes down on it.
+  settle(pane) {
+    const stands = pane.out.size > 0 && pane.lost.size * 2 <= pane.rim;
+    for (const k of pane.out) this.put(k, this.faces.get(k).id + (stands ? BARE : 0));
+    if (stands) this.bare.add(pane); else if (!this.bare.delete(pane)) return;
+    this.reframe = true;
+  }
+
+  // The frames standing with no glass in them, as faces for the block shader (drawn in its glass pass 3, the paint and nothing between), and
+  // which of them are in each chunk. Null if there are none.
+  frames(gl) {
+    if (this.reframe) {
+      this.reframe = false;
+      const chunks = new Map(), out = [];
+      for (const pane of this.bare) for (const k of pane.out) {
+        const at = this.place(k), key = this.chunk(...at.map((v) => v >> 5)), f = this.faces.get(k);
+        if (!chunks.has(key)) chunks.set(key, []);
+        for (let s = 0; s < 5; s++) if (f[s]) chunks.get(key).push([k, at, s]);
+      }
+      const parts = new Map();
+      for (const [key, list] of chunks) {
+        parts.set(key, [out.length / 32, list.length]);
+        for (const [k, at, s] of list) {
+          const [n, o, u, v] = SIDES[s];
+          for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) out.push(...at.map((c, i) => (c & 31) + o[i] + u[i] * a + v[i] * b), n, this.built[k], 3, 255, 0);   // in full daylight, as the mesher has all of a settlement
+        }
+      }
+      const L = this.left || (this.left = { vao: gl.createVertexArray(), vbo: gl.createBuffer() });
+      L.parts = parts; L.quads = out.length / 32;
+      gl.bindVertexArray(L.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(out), gl.DYNAMIC_DRAW);
+      for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribIPointer(i, 4, gl.UNSIGNED_BYTE, 8, i * 4); }
+      gl.bindVertexArray(null);
+    }
+    return this.bare.size ? this.left : null;
+  }
+
+  chunk(cx, cy, cz) { return cx + 1024 * (cz + 1024 * cy); }
 
   // Everything as it was built, then whatever has been changed since: a save's edits, chunk by chunk.
   sync(edits, CW, CD) {
     if (!this.index) this.seal();
     for (const k of this.faces.keys()) this.show(k, true);
+    for (const pane of this.panes.values()) { pane.out.clear(); pane.lost.clear(); }
+    this.bare.clear(); this.reframe = true;
     for (const [i, m] of edits) {
       const cx = i % CW, cz = Math.floor(i / CW) % CD, cy = Math.floor(i / (CW * CD));
       if (!this.areas.some((a) => cx * 32 + 32 > a.x && cx * 32 < a.x + a.sx && cz * 32 + 32 > a.z && cz * 32 < a.z + a.sz && cy * 32 < a.y + a.sy)) continue;
@@ -137,7 +217,8 @@ export class FacePaint {
     this.stale.clear();
   }
 
-  chunkShader(fs) {
+  // bare: what to make of paint that is the frame's (BARE).
+  chunkShader(fs, bare = `id&=${BARE - 1};`) {
     return fs.replace('void main(){', () => `
 #define FACE_PAINT
 uniform highp usampler2D uFaceIndex;
@@ -151,6 +232,7 @@ vec4 facePaint(vec3 vp,vec3 sw,vec3 n){
   if(all(greaterThanEqual(p,ivec3(0)))&&all(lessThan(p,ivec3(${a.sx},${a.sy},${a.sz})))) { key=${a.from}+p.x+${a.sx}*(p.z+${a.sz}*p.y);list=${a.list}; }`).join('')}
   if(n.y<-.5||key<0) return vec4(0.);
   int id=int(texelFetch(uFaceIndex,ivec2(key%2048,key/2048),0).r);
+  ${bare}
   if(id==0) return vec4(0.);
   int f=n.z>.5?0:n.x>.5?1:n.z<-.5?2:n.x<-.5?3:4;
   key=list+5*id+f;
@@ -173,6 +255,6 @@ void main(){`);
     swap('vec3 col=blockTone(pow(vCol,vec3(2.2)),', 'vec3 col=blockTone(mix(pow(vCol,vec3(2.2)),ink.rgb,(flags&2)==0?ink.a:0.),');
     swap('if(uGlassPass==1){ gA=alpha;', 'c=mix(c,shade(ink.rgb,vWorld,N,sky,ao,dist),ink.a);alpha=mix(alpha,1.,ink.a);\n    if(uGlassPass==1){ gA=alpha;');
     swap('bool home=vLook.w>1.5;', 'bool home=vLook.w>1.5;\n  ink=facePaint(vHome.xyz,swH,round(vLocN));\n  if(!home)ink=vec4(0.);');
-    return this.chunkShader(fs);
+    return this.chunkShader(fs, `if(id>=${BARE}) id=0;`);
   }
 }

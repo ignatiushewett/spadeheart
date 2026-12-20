@@ -617,6 +617,8 @@ void main(){
     outCol=vec4(0.);
     return;
   }
+  // A window with the glass shot out of it: the frame, and nothing between.
+  if(uGlassPass==3&&ink.a<.5) discard;
   if((flags&2)==0) col=mix(col,ink.rgb,ink.a);
 #endif
   col=blockTone(col,vp,sw,n,blockFootprint,vRest.y,flags);

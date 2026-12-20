@@ -956,6 +956,21 @@ export class Renderer {
         gl.drawElements(gl.TRIANGLES, c.gq * 6, gl.UNSIGNED_INT, c.oq * 6 * 4);
       }
       gl.colorMask(true, true, true, true);
+      // And the frames left standing with the glass shot out of them, which nothing else draws.
+      const left = this.paint.frames(gl);
+      if (left) {
+        this.ensureQuadIndex(left.quads);
+        gl.uniform1i(pf.u.uGlassPass, 3);
+        this.bindRainMap(pf); this.bindBlood(pf);
+        gl.bindVertexArray(left.vao);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.quadIndex);
+        for (const c of visible) {
+          const part = left.parts.get(this.paint.chunk(c.cx, c.cy, c.cz));
+          if (!part) continue;
+          gl.uniform3f(pf.u.uOrigin, c.cx * CS, c.cy * CS, c.cz * CS);
+          gl.drawElements(gl.TRIANGLES, part[1] * 6, gl.UNSIGNED_INT, part[0] * 6 * 4);
+        }
+      }
     }
 
     // Copy depth for soft particles and post effects.
