@@ -75,6 +75,7 @@ export class Shutters {
         if (before !== st.target) {
           // Rolling up: whatever was shot out of it stays shot out.
           if (before === 1) this.scan(st);
+          if (before === 0 || before === 1) g.audio.shutterRoll(st.cx, YB + 2, st.cz, 1 / SPEED, st.target === 1);
           st.down = Math.max(0, Math.min(1, st.down + Math.sign(st.target - st.down) * dt * SPEED));
         }
         const moving = st.down > 0 && st.down < 1;

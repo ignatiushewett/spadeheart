@@ -55,6 +55,8 @@ export class World {
     this.onVoxelChange = null;
     this.onCollapse = null;
     this.onRemoved = null;
+    this.rooms = null;   // the light in the rooms of the settlement you are by (roomlight.js)
+    this.paint = null;   // the painted faces of the trial Providence (facepaint.js), when that is on
     // Coarse walkability, 2-voxel cells, for the horde flow field.
     this.walkW = WX >> 1;
     this.walkD = WZ >> 1;
@@ -477,6 +479,8 @@ export class World {
     const old = c.data[k];
     if (old === id) return false;
     c.data[k] = id;
+    if (this.paint) this.paint.touch(x, y, z, id);
+    if (this.rooms) this.rooms.touch(x, y, z, id);
     // Until a worker returns a mesh containing this edit, test the old faces
     // against the live voxels when drawing their shadows.
     if (old && !id && c.oq) c.shadowAfter = c.ver + 1;
@@ -704,5 +708,7 @@ export class World {
       const col = i % COL, cy = (i / COL) | 0;
       if (cy > this.editTop[col]) this.editTop[col] = cy;
     }
+    if (this.paint) this.paint.sync(this.edits, CW, CD);
+    this.rooms = null;   // made again from these (main.js lightRooms)
   }
 }

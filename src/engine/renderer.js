@@ -1,4 +1,5 @@
 import { GRASS_N } from './grassmap.js';
+import { LITTER_VS, litterShader } from './litter.js';
 // Forward HDR renderer with cascaded sun shadows and an OpenSpades-style cinematic post chain:
 // SSAO, motion blur, depth of field, bloom, god rays, lens flare, ACES grading, grain and FXAA.
 import * as SH from './shaders.js';
@@ -52,7 +53,22 @@ class Program {
   use() { this.gl.useProgram(this.p); return this; }
 }
 
+// The block shader with the rooms of a settlement lit in it (roomlight.js), which the game has and the building page does not.
+const CHUNK_FS = SH.CHUNK_FS.replace('uniform int uGlassPass;', '#define ROOM_LIGHT\nuniform int uGlassPass;');
+
 export class Renderer {
+  // Painted faces on the blocks of one stretch of ground (facepaint.js): the two shaders that draw blocks, built again to look them up.
+  // Nothing of this is there unless it is asked for.
+  paintFaces(paint) {
+    const gl = this.gl;
+    // Both or neither: if one cannot be made, everything is left as it was.
+    const chunk = new Program(gl, SH.CHUNK_VS, paint.chunkShader(CHUNK_FS), 'chunk, painted');
+    const cube = new Program(gl, SH.CUBE_VS, paint.cubeShader(SH.CUBE_FS), 'cube, painted');
+    paint.upload(gl);
+    Object.assign(this, { paint, pChunk: chunk, pCube: cube });
+    for (const p of [this.pChunk, this.pCube]) { p.use(); gl.uniform1i(p.u.uFaceIndex, 12); gl.uniform1i(p.u.uFaceTiles, 13); }
+  }
+
   constructor(canvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -64,7 +80,7 @@ export class Renderer {
     this.quality = { ...QUALITY.high };
 
     const P = (v, f, n) => new Program(gl, v, f, n);
-    this.pChunk = P(SH.CHUNK_VS, SH.CHUNK_FS, 'chunk');
+    this.pChunk = P(SH.CHUNK_VS, CHUNK_FS, 'chunk');
     this.pShadow = P(SH.SHADOW_VS, SH.SHADOW_FS, 'shadow');
     this.pEditShadow = P(SH.EDIT_SHADOW_VS, SH.EDIT_SHADOW_FS, 'editShadow');
     this.pFarShadow = P(SH.FAR_SHADOW_VS, SH.FAR_SHADOW_FS, 'farShadow');
@@ -81,6 +97,7 @@ export class Renderer {
     this.pActorShadow = P(SH.ACTOR_VS, SH.SHADOW_FS, 'actorShadow');
     this.pCube = P(SH.CUBE_VS, SH.CUBE_FS, 'cube');
     this.pCubeShadow = P(SH.CUBE_VS, SH.SHADOW_FS, 'cubeShadow');
+    this.pLitter = P(LITTER_VS, litterShader(SH.CUBE_FS), 'litter');
     this.pSprite = P(SH.SPRITE_VS, SH.SPRITE_FS, 'sprite');
     this.pBox = P(SH.BOX_VS, SH.BOX_FS, 'box');
     this.pSSAO = P(SH.FS_VS, SH.SSAO_FS, 'ssao');
@@ -182,6 +199,7 @@ export class Renderer {
     // Set by the weather each frame; fogK thickens the air on the title screen.
     this.rain = 0; this.wet = 0; this.windX = 0; this.windZ = 0; this.lightning = 0; this.rainVis = 1; this.fogK = 1; this.rainDriftX = 0; this.rainDriftZ = 0;
     this.initCityLights();
+    this.setRooms(null);
     this.setTimeOfDay(.42);
     this.exposure = 1;
     this.focus = 40;
@@ -354,6 +372,31 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.lightW, this.lightH, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.lightData);
     this.linear();
+  }
+
+  // The light in the rooms of the settlement you are by: all of it, or a stretch of it that has changed. None, and there is none.
+  setRooms(r, part) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE14);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (!this.texRooms) {
+      this.texRooms = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_3D, this.texRooms);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      for (const s of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, s, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_3D, this.texRooms);
+    if (!r) gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, 1, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(2));
+    else {
+      // Two to a block: all the light there is, and again if it is from upstairs.
+      const [x, z, w, d] = part || [0, 0, r.w, r.d], buf = new Uint8Array(2 * w * r.h * d);
+      for (let k = 0, n = 0; k < d; k++) for (let y = 0; y < r.h; y++) for (let o = x + r.w * (y + r.h * (z + k)), e = o + w; o < e; o++, n += 2) { const v = r.data[o]; if (v) { buf[n] = v; if (v & 1) buf[n + 1] = v; } }
+      if (part) gl.texSubImage3D(gl.TEXTURE_3D, 0, x, 0, z, w, r.h, d, gl.RG, gl.UNSIGNED_BYTE, buf);
+      else gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, w, r.h, d, 0, gl.RG, gl.UNSIGNED_BYTE, buf);
+    }
+    this.roomBox = r ? [r.x0, r.y0, r.z0, r.w, r.h, r.d] : null;
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   paintCityLights(lights) {
@@ -598,6 +641,14 @@ export class Renderer {
       gl.uniform1i(u.uCityLight, 6);
       gl.uniform1f(u.uCityLightK, s.cityLightK);
     }
+    if (u.uRooms) {
+      const b = this.roomBox;
+      gl.activeTexture(gl.TEXTURE14);
+      gl.bindTexture(gl.TEXTURE_3D, this.texRooms);
+      gl.uniform1i(u.uRooms, 14);
+      gl.uniform4f(u.uRoomO, b ? b[0] : 0, b ? b[1] : 0, b ? b[2] : 0, b ? 1 : 0);
+      gl.uniform3f(u.uRoomS, b ? b[3] : 1, b ? b[4] : 1, b ? b[5] : 1);
+    }
     if (u.uFlood) {
       gl.uniform4fv(u.uFlood, this.flood);
       if (this.flood[3] > 0) gl.uniform4fv(u.uFloodLamp, this.floodLamps);
@@ -735,6 +786,7 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     // Chunks (front to back for early-z)
+    if (this.paint) this.paint.flush(gl);
     const p = this.pChunk.use();
     this.frameUniforms(p);
     gl.activeTexture(gl.TEXTURE1);
@@ -885,6 +937,25 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.enable(gl.CULL_FACE);
+    }
+
+    // The painted frames and bars of the windows are solid, though they are drawn with the glass: they go into the depth first, or the mist
+    // and everything else worked out from it would take them for whatever is a long way off behind them.
+    if (this.paint) {
+      const pf = this.pChunk.use();
+      this.frameUniforms(pf);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.texPalette);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(pf.u.uGlassPass, 2);
+      gl.colorMask(false, false, false, false);
+      for (const c of visible) {
+        if (!c.gq) continue;
+        gl.uniform3f(pf.u.uOrigin, c.cx * CS, c.cy * CS, c.cz * CS);
+        gl.bindVertexArray(c.vao);
+        gl.drawElements(gl.TRIANGLES, c.gq * 6, gl.UNSIGNED_INT, c.oq * 6 * 4);
+      }
+      gl.colorMask(true, true, true, true);
     }
 
     // Copy depth for soft particles and post effects.

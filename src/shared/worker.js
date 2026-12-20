@@ -1,6 +1,7 @@
 // Chunk worker: generates voxels and builds meshes off the main thread.
 import { makeGenerator } from './gen.js';
 import { makeMesher } from './mesher.js';
+import { P } from './layout.js';
 
 let gen = null, mesh = null;
 
@@ -9,7 +10,7 @@ self.onmessage = (e) => {
   switch (m.t) {
     case 'init':
       gen = makeGenerator(m.layout);
-      mesh = makeMesher(m.layout);
+      mesh = makeMesher(m.layout, P.STUMP);
       self.postMessage({ t: 'ready' });
       break;
     case 'gen': {

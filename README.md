@@ -5,9 +5,7 @@ https://ignatiushewett.github.io/spadeheart/
 
 Or download repository (Windows, needs [Node.js](https://nodejs.org)):
 
-`Run Spadeheart.bat` - Run in window
-
-`Run in Browser.bat` - Run in browser
+`Spadeheart.exe` - Run in window
 
 <img src="previews/spade-logo.png" width="60" alt="Preview">
 <img src="previews/shpreview8.png" alt="Preview">

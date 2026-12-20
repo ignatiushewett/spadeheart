@@ -2,6 +2,8 @@
 // homes, routines and work, guards on the walls, gates that open for you, patrols on the streets outside.
 import { WX, WZ, STREET_Y, WATER_Y, G } from '../shared/constants.js';
 import { xU, zV, ROLES } from '../shared/layout.js';
+import { loftWay } from '../shared/outposts.js';
+import { RISE, twoBeds } from '../shared/refuge.js';
 import { wordFrom } from './places.js';
 import { lookOf } from './people.js';
 import { ITEMS, RUMORS, randomName, buildStock, pickFocus, CITIZENSHIP, papersFor, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from './items.js';
@@ -773,16 +775,24 @@ export class NPCs {
     if (!sleep) return;
     const ground = sleep.slice();
     for (const p of c.parts) {
+      // Up on a stack of containers there is one room, at the head of an outside stair (outposts.js).
+      if (p.loft) {
+        const way = loftWay(p), b = { ...p.loft, edges: [], up: { st: { way, inside: { x: way[0], z: way[2] } }, f: 1, y: STREET_Y + RISE } };
+        sleep.push(b); (c.upPois || (c.upPois = [])).push(b);
+        continue;
+      }
       if (p.t !== 'rowhouse' || !(p.floors > 1) || (p.face !== 'S' && p.face !== 'N')) continue;
-      const W = p.x1 - p.x0 + 1, D = p.z1 - p.z0 + 1, S = p.face === 'S', sd = p.sd || 1;
+      const W = p.x1 - p.x0 + 1, D = p.z1 - p.z0 + 1, S = p.face === 'S', sd = p.sd || 1, flats = p.refit === true;
       if (W < 8 || D < 9) continue;
-      // (u, v): across the front and back from it, as the builder lays the house out, to the world.
-      const st = { sa: W - 5, sb: D - 7, sd, at: S ? (u, v) => [p.x0 + u, p.z1 + 1 - v] : (u, v) => [p.x1 + 1 - u, p.z0 + v] };
-      const [ix, iz] = st.at(p.door + (p.dw || 2) / 2, sd + 1.6);
+      // (u, v): across the front and back from it, as the builder lays the house out, to the world. cv: the line people take along the front
+      // of the room. The new settlements' (refuge.js) are a block higher to the storey, and laid out from the back.
+      const st = flats ? { rise: RISE, cv: (D + 4) / 2, by: W - 3.6, back: twoBeds(W, D), v: S ? (z) => z - p.z0 : (z) => p.z1 + 1 - z, at: S ? (u, v) => [p.x0 + u, p.z0 + v] : (u, v) => [p.x1 + 1 - u, p.z1 + 1 - v] }
+        : { rise: 5, cv: sd + 1.6, sa: W - 5, sb: D - 7, at: S ? (u, v) => [p.x0 + u, p.z1 + 1 - v] : (u, v) => [p.x1 + 1 - u, p.z0 + v] };
+      const [ix, iz] = flats ? st.at(2, D - 2.9) : st.at(p.door + (p.dw || 2) / 2, st.cv);
       st.inside = { x: ix, z: iz };
       const mine = ground.filter((q) => q.x > p.x0 && q.x < p.x1 + 1 && q.z > p.z0 && q.z < p.z1 + 1);
-      for (let f = 1; f < p.floors; f++) for (const q of mine) {
-        const up = { st, f, y: STREET_Y + f * 5 };
+      for (let f = 1; f < p.floors; f++) if (!flats || f !== p.wake) for (const q of mine) {
+        const up = { st, f, y: STREET_Y + f * st.rise };
         const b = { x: q.x, z: q.z, kind: 'sleep', yaw: q.yaw, up };
         b.edges = (q.edges || []).map((e) => ({ x: e.x, z: e.z, kind: 'sit', yaw: e.yaw, seat: true, bed: b, up }));
         sleep.push(b); (c.upPois || (c.upPois = [])).push(b);
@@ -794,8 +804,22 @@ export class NPCs {
   // half a flight up the lane against the side wall, across the landing, the other half up the room side onto the floor above, as many
   // times as it takes, then back along the front of that floor and in to the place. Down is the same, backwards.
   stairWay(st, f, x, z) {
-    const { at, sa, sb, sd } = st, cv = sd + 1.6, pts = [st.inside.x, STREET_Y, st.inside.z];
+    if (st.way) return [...st.way, x, STREET_Y + RISE, z];
+    const { at, sa, sb, cv } = st, pts = [st.inside.x, STREET_Y, st.inside.z];
     const pt = (u, v, y) => { const [px, pz] = at(u, v); pts.push(px, y, pz); };
+    if (st.rise === RISE) {
+      // Straight ahead from the door: three steps up against the side wall to a landing across the back, and three more the other way.
+      for (let k = 0; k < f; k++) {
+        const y = STREET_Y + k * RISE;
+        pt(2, 6.4, y);
+        for (let s = 1; s <= 3; s++) { pt(2, 7 - s + .14, y + s - 1); pt(2, 7 - s - .14, y + s); }
+        pt(2, 2, y + 3); pt(4, 2, y + 3);
+        for (let s = 1; s <= 3; s++) { pt(4, 2 + s - .14, y + s + 2); pt(4, 2 + s + .14, y + s + 3); }
+        pt(4, 6.4, y + RISE);
+      }
+      pts.push(...this.wayIn(st, STREET_Y + f * RISE, x, z));
+      return pts;
+    }
     pt(sa + 3, cv, STREET_Y);
     // Each step is taken at its edge, a block up at a time, rather than walked as a slope through the steps.
     for (let k = 0; k < f; k++) {
@@ -813,9 +837,27 @@ export class NPCs {
     return pts;
   }
 
+  // On a floor of one of the new B.S.R.C.'s blocks, from the head of the stairs: along to the side of the bed in front and in, or between
+  // it and the stairs to the one at the back.
+  wayIn(st, y, x, z) {
+    const pts = [], pt = (u, v) => { const [px, pz] = st.at(u, v); pts.push(px, y, pz); };
+    if (st.back && st.v(z) < 3.4) { pt(7, st.cv); pt(7, 3.5); } else pt(st.by, st.cv);
+    pts.push(x, y, z);
+    return pts;
+  }
+
   // From where they are on a floor to another place on it: out to the front of the room, along it, and in.
   acrossFloor(n, poi) {
-    const st = poi.up.st, y = n.floorY, [, cz] = st.at(0, st.sd + 1.6);
+    const st = poi.up.st, y = n.floorY;
+    // Up on a stack it is all the one small room.
+    if (st.way) { n.climb = { pts: [poi.x, y, poi.z], i: 0, up: poi.up, poi }; return; }
+    const [, cz] = st.at(0, st.cv);
+    if (st.rise === RISE) {
+      const out = this.wayIn(st, y, n.x, n.z), pts = [];
+      for (let i = out.length - 6; i >= 0; i -= 3) pts.push(out[i], out[i + 1], out[i + 2]);
+      n.climb = { pts: [...pts, ...this.wayIn(st, y, poi.x, poi.z)], i: 0, up: poi.up, poi };
+      return;
+    }
     n.climb = { pts: [n.x, y, cz, poi.x, y, cz, poi.x, y, poi.z], i: 0, up: poi.up, poi };
   }
 
@@ -1147,6 +1189,9 @@ export class NPCs {
       let cx = (x - c.x0) >> 1, cz = (z - c.z0) >> 1;
       cx = Math.max(0, Math.min(W - 1, cx)); cz = Math.max(0, Math.min(D - 1, cz));
       if (!nav[cx + cz * W]) return cx + cz * W;
+      // In a furnished room, the floor it is reached from rather than the street the other side of the wall. (camps.js)
+      const via = c.navVia && c.navVia[Math.min(c.x1 - c.x0, Math.max(0, Math.floor(x) - c.x0)) + Math.min(c.z1 - c.z0, Math.max(0, Math.floor(z) - c.z0)) * (c.x1 - c.x0 + 1)];
+      if (via) return cx + (via >> 4) - 8 + (cz + (via & 15) - 8) * W;
       for (let r = 1; r < 14; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx += (Math.abs(dz) === r ? 1 : 2 * r)) {
         const nx = cx + dx, nz = cz + dz;
         if (nx >= 0 && nz >= 0 && nx < W && nz < D && !nav[nx + nz * W]) return nx + nz * W;
@@ -2580,7 +2625,7 @@ export class NPCs {
   // same crowd, and the calls come a few seconds apart. In a big operation it takes less of a crowd to be worth it.
   campRockets(c, st, dt) {
     const g = this.g, S = g.campSim.state[c.id], H = g.horde;
-    if (!st.towers) st.towers = c.guards.filter((p) => p.gate || p.sniper).map((p) => ({ post: p, cd: 10 + rand() * 50, pend: null }));
+    if (!st.towers) st.towers = c.guards.filter((p) => p.gate || (p.sniper && !p.second)).map((p) => ({ post: p, cd: 10 + rand() * 50, pend: null }));
     if (S.status !== 'holding' || S.evac) { for (const t of st.towers) t.pend = null; return; }
     // Rockets are mostly kept for operations. Outside one (or in a small one) it takes a far bigger crowd to be worth one, and the
     // towers wait much longer between them.

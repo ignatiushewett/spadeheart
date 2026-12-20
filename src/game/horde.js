@@ -1438,7 +1438,7 @@ export class Horde {
         const cx = x + W.ax * r, cz = z + W.az * r, id = w.get(cx, y, cz);
         if (!id) continue;
         if (isGlass(id)) { if (this.onGlass) this.onGlass(cx, y, cz); break; }
-        if (HP[id] !== 255 && this.streetChew(cx, y, cz)) this.onGnaw(cx, y, cz, id, 2.5 + Math.min(3, crowd * .25));
+        if (HP[id] !== 255 && this.streetChew(cx, y, cz)) this.onGnaw(cx, y, cz, id, 2.5 + Math.min(3, crowd * .25), W.ax, W.az);
         break;
       }
     }
@@ -1455,7 +1455,7 @@ export class Horde {
       for (let h = 0; h < 3; h++) {
         const cy = fy + (h === 0 ? 1 : h === 1 ? 0 : 2), id = w.get(cx, cy, cz);
         if (id && HP[id] !== 255 && (!allow || allow(cx, cy, cz, id))) {
-          if (this.onGnaw) this.onGnaw(cx, cy, cz, id, force);
+          if (this.onGnaw) this.onGnaw(cx, cy, cz, id, force, sx, sz);
           return true;
         }
       }

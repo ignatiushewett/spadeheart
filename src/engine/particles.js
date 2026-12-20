@@ -26,7 +26,7 @@ export class Particles {
     // comes loose and when it comes loose of that, the block it was, how long it takes to turn to rubble, its slab's push, how it was lit
     // (sky, corners in two halves), what kind of block, the lean it goes over with, how far it has come apart (0 whole, 1 its slab loose,
     // 2 on its own), and how much faster it drops once on its own.
-    const CF = 35;
+    const CF = 36;
     this.c = new Float32Array(CUBE_CAP * CF);
     this.CF = CF;
     this.cubeInst = new Float32Array(CUBE_CAP * CUBE_STRIDE);
@@ -298,6 +298,7 @@ export class Particles {
     // What kind of block, and above that (in 256s) which of its faces were against glass beside it (see dropPieces).
     c[k + 30] = 2 + FLAGS[id] + (look ? look.hid * 256 : 0);
     c[k + 31] = vx; c[k + 32] = vz; c[k + 34] = delay;
+    c[k + 35] = look && look.light ? 1 : 0;   // only to look at: hurts nobody where it lands, and leaves nothing
   }
 
   update(dt) {
@@ -338,7 +339,7 @@ export class Particles {
       c[k + 10] += c[k + 11] * dt * (flags === 2 ? .15 : 1);
       if (w.solid(Math.floor(c[k]), Math.floor(c[k + 1]), Math.floor(c[k + 2]))) {
         if (flags === 2) {
-          if (this.onImpact) this.onImpact(c[k], c[k + 1], c[k + 2], c[k + 7], c[k + 8], c[k + 9], -c[k + 4], c[k + 13]);
+          if (this.onImpact) this.onImpact(c[k], c[k + 1], c[k + 2], c[k + 7], c[k + 8], c[k + 9], -c[k + 4], c[k + 13], c[k + 35]);
           c[k + 12] = 0;
           continue;
         }

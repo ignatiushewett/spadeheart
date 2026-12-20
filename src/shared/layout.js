@@ -223,7 +223,9 @@ const TOWN_DEFS = [
 ];
 function sstep(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); }
 
-export function buildLayout(seed = 1609) {
+// newProvidence: with the trial settlements in place of the ones there are (see settlements.js). Nothing outside their
+// walls is any different.
+export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   const shared = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated;
   const alloc = (T, n) => new T(shared ? new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT) : new ArrayBuffer(n * T.BYTES_PER_ELEMENT));
   const N = WX * WZ;
@@ -1002,7 +1004,7 @@ export function buildLayout(seed = 1609) {
       rubble.push(i, d);
     }
   }
-  const camps = CAMP_DEFS.map((def, id) => planCamp(def, id, campRects[def.key], ground));
+  const camps = CAMP_DEFS.map((def, id) => planCamp(def, id, campRects[def.key], ground, newProvidence));
   // Trodden dirt where everybody walks: in at each gate, down the market's aisles to the square, and on to the hall and the fields.
   // The way is the one the people take, round the stalls and sheds, and it goes straight wherever it can rather than wandering.
   for (const c of camps) {

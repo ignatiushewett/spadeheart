@@ -388,11 +388,25 @@ export class UI {
       grid.appendChild(b);
     }
     this.pickCamp(0);
+    // The new settlements, on trial. It is another map, built when the game starts, so choosing it starts the game again with it in (or out).
+    const on = new URLSearchParams(location.search).get('providence') !== 'old';
+    $('prov-blurb').innerHTML = on ? 'The game starts with all seven settlements rebuilt. <b>This test keeps its own characters and sandbox</b>; the ones from before are where you left them, under Current.'
+      : 'The game as it was, with the characters and sandbox from before the test. <b>New</b> reloads it with all seven settlements rebuilt, and the test\'s own.';
+    for (const b of $('prov-grid').children) {
+      const mine = (b.dataset.prov === 'new') === on;
+      b.classList.toggle('sel', mine);
+      b.addEventListener('click', () => {
+        if (mine) return;
+        const u = new URL(location.href);
+        if (b.dataset.prov === 'old') u.searchParams.set('providence', 'old'); else u.searchParams.delete('providence');
+        location.href = u.href;
+      });
+    }
   }
 
   pickCamp(id) {
     this.campId = id;
-    document.querySelectorAll('.camp').forEach((b) => b.classList.toggle('sel', +b.dataset.id === id));
+    document.querySelectorAll('#camp-grid .camp').forEach((b) => b.classList.toggle('sel', +b.dataset.id === id));
     this.describeStart();
   }
 
@@ -911,7 +925,6 @@ export class UI {
       'weapon-box': { sig: `${P.weapon}|${$('ammo').innerHTML}|${$('wname').textContent}`, secs: 3,
         hold: P.reloadT > 0 || (riding && riding.fuel <= .1) || (mag >= 0 && mag <= Math.max(1, Math.ceil((it.mag || 1) * .25))) },
       status: { sig: status.replace(/<div><b>[^<]*(AM|PM)<\/b><\/div>/, ''), secs: 5, hold: !!(need.starving || need.hungry || need.exhausted || need.tired) || P.carryWeight() > P.carryCap() },
-      tracker: { sig: $('tracker').innerHTML, secs: 9, hold: false },
     };
     for (const id in parts) {
       const p = parts[id];

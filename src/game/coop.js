@@ -586,6 +586,12 @@ export class Coop {
       this.fxOut.push(e);
     };
     const wrap = (obj, key, k, n) => { const f = obj[key]; this.hook(obj, key, function (...a) { rec(k, a, n); return f.apply(this, a); }); };
+    // What the dead pull down: the guests see the same pieces fall.
+    const torn = G.tornDown;
+    this.hook(G, 'tornDown', function (list, dx = 0, dz = 0) {
+      if (list.length) rec('T', [list[0], list[1], list[2], dx, dz, list], 6);
+      return torn.call(this, list, dx, dz);
+    });
     wrap(fx, 'blood', 'b', 8); wrap(fx, 'gore', 'g', 4); wrap(fx, 'explosion', 'x', 4); wrap(fx, 'debris', 'd', 7); wrap(fx, 'chunk', 'C', 9);
     wrap(fx, 'tracer', 't', 6); wrap(fx, 'spark', 'k', 7); wrap(fx, 'muzzle', 'M', 7);
     wrap(au, 'explosion', 'X', 5); wrap(au, 'bodyFall', 'f', 4);
@@ -740,6 +746,8 @@ export class Coop {
     this.hook(P, 'traceBullet', (o, dx, dy, dz, it, mx, my, mz, tracer) => {
       const hit = W.raycast(o[0], o[1], o[2], dx, dy, dz, it.range, true), end = hit ? hit.dist : it.range;
       if (hit) G.particles.spark(o[0] + dx * end, o[1] + dy * end, o[2] + dz * end, hit.nx, hit.ny, hit.nz, 3);
+      // The hole it leaves: if the host's world says the block went, it goes with it.
+      if (hit && G.decals) G.decals.add(hit.x, hit.y, hit.z, hit.id, hit.nx, hit.ny, hit.nz, o[0] + dx * end, o[1] + dy * end, o[2] + dz * end, it.pellets ? .62 : 1);
       if (tracer) G.particles.tracer(mx, my, mz, o[0] + dx * end, o[1] + dy * end, o[2] + dz * end);
       c.shots.push(r2(dx), r2(dy), r2(dz));
       c.shotO = [r2(o[0]), r2(o[1]), r2(o[2])];
@@ -1644,6 +1652,7 @@ export class Coop {
         case 'M': fx.muzzle(x, y, z, a, b, c, d || 1); g.tempLights.push({ x, y, z, r: 16, cr: 7, cg: 4.2, cb: 1.6, t: .07, max: .07 }); break;
         case 'x': fx.explosion(x, y, z, a); g.tempLights.push({ x, y: y + 1, z, r: a * 10, cr: 22, cg: 12, cb: 4, t: .55, max: .55 }); break;
         case 'd': fx.debris(x, y, z, a, b, c, !!d); break;
+        case 'T': if (Array.isArray(c) && c.length < 8000) g.tornDown(c, +a || 0, +b || 0); break;
         case 'C': fx.chunk(x, y, z, a, b, c, d, f, h); break;
         case 't': fx.tracer(x, y, z, a, b, c); break;
         case 'k': fx.spark(x, y, z, a, b, c, d); break;

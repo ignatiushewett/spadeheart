@@ -23,6 +23,13 @@ export class GrassMap {
     this.version = 0;
     this.retry = [];
     this.lo = GRASS_N; this.hi = -1;   // the rows changed since the card last had them
+    this.under = null;   // is this column deep in broken bits (litter.js)?
+  }
+
+  // Something has changed here: look again now, not when the sweep next comes round.
+  poke(x, z) {
+    const ix = x - this.x0, iz = z - this.z0;
+    if (ix >= 0 && iz >= 0 && ix < GRASS_N && iz < GRASS_N) this.retry.push(ix + iz * GRASS_N);
   }
 
   // Rows lo to hi (inclusive) that need sending; taken and cleared by the renderer.
@@ -41,7 +48,11 @@ export class GrassMap {
       // Slide what is known across a row at a time, and queue only the strips that are new.
       const old = this.rgba, rgba = new Uint8Array(N * N * 4), dx = nx0 - this.x0, dz = nz0 - this.z0;
       this.pendN = 0;
-      this.retry.length = 0;
+      // What was still waiting for its ground to be built goes on waiting, in its new place. Dropped, it kept the grass it had been given for
+      // the time being, up through whatever floor was built there, until the sweep came round.
+      const wait = this.retry;
+      this.retry = [];
+      for (const i of wait) { const ix = (i % N) - dx, iz = ((i / N) | 0) - dz; if (ix >= 0 && iz >= 0 && ix < N && iz < N) this.retry.push(ix + iz * N); }
       const xa = Math.max(0, -dx), xb = Math.min(N, N - dx);
       for (let iz = 0; iz < N; iz++) {
         const oz = iz + dz, inside = oz >= 0 && oz < N;
@@ -55,7 +66,7 @@ export class GrassMap {
     // A budget of blocks looked at, not of columns, so a frame never does more than its share however the ground lies.
     this.steps = 0;
     const limit = 30000;
-    if (this.retry.length) { const again = this.retry.splice(0, 600); for (const i of again) this.scan(i); }
+    if (this.retry.length) { const again = this.retry.splice(0, 2000); for (const i of again) this.scan(i); }
     while (this.pendN > 0 && this.steps < limit) this.scan(this.pending[--this.pendN]);
     for (let k = 0; k < 300 && this.steps < limit; k++) {
       this.scan(this.sweep);
@@ -74,7 +85,7 @@ export class GrassMap {
     // Not built yet, out past where the world is loaded: the lie of the land says where the grass is, until the real ground arrives.
     if (!w.loadMask[(x >> 5) + (z >> 5) * CW]) {
       if (L.ground[j] === G.PARK && L.terr[j] >= 0) set(base, 1, 0); else set(0, 0, 0);
-      if (this.retry.length < 40000) this.retry.push(i);
+      if (this.retry.length < N * N) this.retry.push(i);
       return;
     }
     // Look at the ground where the map says it is, a block or two either way, not down through everything built on top of it.
@@ -91,7 +102,7 @@ export class GrassMap {
   grassAt(x, y, z, set) {
     const w = this.w, kind = KIND[w.get(x, y, z)], over = w.get(x, y + 1, z);
     this.steps += 2;
-    if (over && !SEE(over)) { set(0, 0, 0); return; }
+    if ((over && !SEE(over)) || (this.under && this.under(x, z))) { set(0, 0, 0); return; }
     let covered = over ? 1 : 0;
     for (let k = 2; k <= 14 && !covered; k += 3) { this.steps++; if (w.get(x, y + k, z)) covered = 1; }
     set(y, kind, covered ? 255 : 0);

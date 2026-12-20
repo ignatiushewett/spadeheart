@@ -1,6 +1,7 @@
 // GLSL sources. LIGHTING is shared by every lit surface so the world, zombies and debris
 // all sit in the same atmosphere.
 import { M } from '../shared/materials.js';
+import { OLIVE } from './foliage.js';
 export const MAX_LIGHTS = 16;
 export const MAX_SPOTS = 4;
 
@@ -376,17 +377,19 @@ uniform float uGrassWave;   // 1 with grass moving in the wind (a setting), 0 fo
 // where it was built, so it keeps its own look the whole way and once it comes to rest at the other end.
 uniform vec4 uMovers[48];
 uniform int uMoverN;
-out float vShift;   // how far a sliding block has been moved from where it was built
+out vec3 vRest;   // where this point was built, before the wind or a slide moved it
 out float vMoveUnder;   // 1 on the underside of a sliding block
 out vec3 vWorld;
 out vec3 vNormal;
 out float vAO;
 out float vSky;
 flat out int vId;
+out float vTreeDetail;
 flat out int vDry;   // looks out into a pane of glass: the rain never gets to it
 const vec3 NORMALS[6]=vec3[6](vec3(1,0,0),vec3(-1,0,0),vec3(0,1,0),vec3(0,-1,0),vec3(0,0,1),vec3(0,0,-1));
 void main(){
   vec3 p=vec3(aPos.xyz)+uOrigin;
+  vRest=p;
   vMoveUnder=0.;
   // Leaves and standing crops move in the air: each corner on its own slow loop, worked out from where it is, so faces that share a
   // corner move together and nothing opens up between them. Harder in a wind.
@@ -428,7 +431,6 @@ void main(){
   }
   bool moved=false;
   float rise=0.;
-  vShift=0.;
   for(int i=0;i<16;i++){
     if(i>=uMoverN) break;
     vec4 a=uMovers[i*3], b=uMovers[i*3+1];
@@ -437,7 +439,7 @@ void main(){
       if(abs(b.w)>.001) p.xz+=clamp((a.xz+b.xz)*.5-p.xz,-.03,.03);
       p.y+=b.w;
       rise=b.w;
-      vShift=uMovers[i*3+2].x;
+      vRest=p-vec3(0.,uMovers[i*3+2].x,0.);
       moved=true;
       break;
     }
@@ -453,12 +455,14 @@ void main(){
   vMoveUnder=0.;
   if(moved&&abs(rise)>.001&&vNormal.y>-.5) vAO=3.;
   vId=int(aInfo.x);
+  vTreeDetail=float(aInfo.w>>4u);
   vDry=int(aInfo.w&8u);
   gl_Position=uViewProj*vec4(p,1.);
 }`;
 
-export const CHUNK_FS = COMMON + FRAME_UNIFORMS + LIGHTING + BLOCK_LOOK + /* glsl */`
-in float vShift;
+export const CHUNK_FS = COMMON + FRAME_UNIFORMS + LIGHTING + BLOCK_LOOK + OLIVE + /* glsl */`
+in float vTreeDetail;
+in vec3 vRest;
 in vec3 vWorld;
 in vec3 vNormal;
 in float vAO;
@@ -527,6 +531,27 @@ float wallOutside(vec3 face,vec3 n,float fallback){
   if(db<0.) return fallback;
   return df<db?1.:0.;
 }
+#ifdef ROOM_LIGHT
+// How much lamplight there is in the air of the rooms of the settlement you are by, block by block (roomlight.js).
+uniform highp sampler3D uRooms;
+uniform vec4 uRoomO;   // its corner, and whether there is one
+uniform vec3 uRoomS;
+vec2 roomsAt(vec3 p){   // all of it, and what is from a lamp upstairs
+  vec3 q=(p-uRoomO.xyz)/uRoomS;
+  if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.)))) return vec2(0.);
+  return textureLod(uRooms,q,0.).rg;
+}
+float roomAt(vec3 p){ return roomsAt(p).r; }
+// What that puts on a face upstairs, where the flat map of the lamps cannot: the room behind a window, and the sill and the wall round
+// it. Brighter where the face looks to the lamp. Only as much as it is short of, so a room you are standing in is as it was.
+vec3 roomLight(vec3 wp,vec3 n,float sky,float ao){
+  if(uRoomO.w<=0.||wp.y<15.5) return vec3(0.);
+  float a=roomsAt(wp+n*.5).g*smoothstep(15.5,18.,wp.y);
+  if(a<.004) return vec3(0.);
+  float k=a*clamp(.8+(roomsAt(wp+n*1.5).g-a)*2.4,.5,1.2)*mix(1.,ao,.6);
+  return max(vec3(4.4,3.05,1.6)*k-dynLights(wp,n)-cityGlow(wp)*(1.-sky),0.);
+}
+#endif
 // Ground under cover, but only just: a lamp arm, a sign, the lip of an awning, a doorway. Rain blows a block or two in under that,
 // through open space only. A wall stops it, so a room behind one stays dry however close to the street it is.
 vec3 rainCol(vec2 c){
@@ -560,11 +585,41 @@ void main(){
   vec3 col=pow(pal.rgb,vec3(2.2));
   vec3 n=vNormal;
   float dist=length(vWorld-uCam);
-  // Per-voxel tone variation, the fine grid, the weather on it (blockTone). From where the block was built: a door or shutter sliding
-  // keeps its own shade, not that of each place it passes.
-  vec3 vp=floor(vWorld-vec3(0.,vShift,0.)-n*.5+.001);
-  vec3 sw=vWorld-vec3(0.,vShift,0.)-n*.02;
-  col=blockTone(col,vp,sw,n,length(fwidth(sw))*4.,vWorld.y-vShift,flags);
+  // Per-voxel tone variation, the fine grid, the weather on it (blockTone). From where the block was built: a door or shutter sliding,
+  // or leaves, canvas and flags in the wind, keep their own shade and squares, not those of each place they pass.
+  vec3 vp=floor(vRest-n*.5+.001);
+  vec3 sw=vRest-n*.02;
+  // Quarter-block clusters run through adjacent faces and stay put as
+  // branches sway. Fade their fine detail before it starts to shimmer.
+  float blockFootprint=length(fwidth(sw))*4.;
+  if(vId==${M.TRUNK}||(vId==${M.LOG}&&vTreeDetail>0.)){
+    col=treeWood(col,sw,n,vId==${M.TRUNK}?2:int(vTreeDetail+.5),1.-smoothstep(.25,.95,blockFootprint));
+  }else if(vTreeDetail>0.){
+    vec3 q=floor(sw*4.)*.25;
+    float branch=vnoise(q.xz*.46+q.y*vec2(.23,.34));
+    col=olive(vTreeDetail,n.y,branch);
+    float fine=1.-smoothstep(.25,.95,blockFootprint);
+    if(fine>0.){
+      vec2 uv=abs(n.y)>.5?q.xz:abs(n.x)>.5?q.zy:q.xy;
+      vec2 px=uv*4.;
+      float clusterTone=hash12(floor((px+floor(px.yx/3.))/vec2(3.,2.))+floor(q.y)*.37);
+      float fleck=hash12(px+floor(q.x+q.z)*.53);
+      float tuft=clusterTone*.68+fleck*.32;
+      float rim=step(.71,tuft)-step(tuft,.26);
+      col*=1.+fine*(rim*.14+(tuft-.5)*.26);
+    }
+  }
+#ifdef FACE_PAINT
+  vec4 ink=facePaint(vp,sw,n);
+  // The walkthrough writes depth for opaque window frames before blending glass.
+  if(uGlassPass==2){
+    if(!gl_FrontFacing||ink.a<.99) discard;
+    outCol=vec4(0.);
+    return;
+  }
+  if((flags&2)==0) col=mix(col,ink.rgb,ink.a);
+#endif
+  col=blockTone(col,vp,sw,n,blockFootprint,vRest.y,flags);
   vec2 wc=abs(n.x)>.5?vec2(vp.z,vp.y):(abs(n.z)>.5?vec2(vp.x,vp.y):vp.xz);
   if((flags&1)!=0&&vId==${M.LAMP}){
     // A lamp: a diffuser lit from inside, white-hot at the middle of each face and warming to amber at its edge, in a thin dark frame.
@@ -630,6 +685,21 @@ void main(){
       c=mix(c,deep+skyR*.1*(.3+.7*f),farG*.82);
     }
     float alpha=uGlassPass==1?clamp(mix(.38,.5,near)+f*mix(.5,.45,near)+wet*.22+crk*.2*ck,0.,1.):1.;
+#ifdef ROOM_LIGHT
+    // A lit room behind it, seen from the dark: the pane all but disappears, and what dust there is on it takes the light. Further off
+    // the room is too small to make out, and it is the glass that glows.
+    if(uRoomO.w>0.){
+      float room=sqrt(max(max(roomAt(vWorld-n*1.5),roomAt(vWorld-n*2.5))-roomAt(vWorld+n*.5),0.))*mix(.15,1.,dark);
+      c+=vec3(1.,.62,.27)*room*(uGlassPass==1?mix(2.,.85,near):1.15);
+      if(uGlassPass==1) alpha*=1.-.4*room*near;
+    }
+#endif
+#ifdef FACE_PAINT
+    if(ink.a>0.){
+      c=mix(c,shade(ink.rgb,vWorld,n,skyE,ao,dist),ink.a);
+      alpha=mix(alpha,1.,ink.a);
+    }
+#endif
     outCol=vec4(applyFog(c,vWorld),alpha);
     return;
   }
@@ -695,6 +765,9 @@ void main(){
     }
   }
   vec3 c=shade(col,vWorld,n,skyE,ao,dist);
+#ifdef ROOM_LIGHT
+  c+=col*roomLight(vWorld,n,skyE,ao);
+#endif
   if(bloodGloss>0.){
     vec3 v=normalize(uCam-vWorld);
     float f=pow(1.-max(v.y,0.),3.);
@@ -1602,7 +1675,7 @@ void main(){
   vec3 p=aPos, n=aNormal;
   if(firstBody&&(bone==7||bone==8)&&p.y<.201&&p.z>0.) p.z+=.16;
   // Heavy armour fills the chest out: wider, and deeper front to back.
-  if((flags&16)!=0&&bone==0&&vSlot!=14&&wpn!=18&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
+  if((flags&16)!=0&&bone==0&&wpn==0&&vSlot!=14&&p.y>1.2&&p.y<2.12){ p.x*=1.09; p.z*=1.22; }
   // The guitar into the lap: the neck tilted up, and turned a little forward so the left hand can reach round it.
   if(wpn==18){ mat3 G=rotY(-.2)*rotZ(.28); vec3 o=vec3(-.3,1.54,.3); p=G*(p-o)+o; n=G*n; }
   // Right-handed: posed as a mirror image and mirrored back at the end, so the arm that carries is the right one (see below).
@@ -1988,8 +2061,9 @@ void main(){
   // What they are carrying: a crate of timber in boards, a block of masonry, or a sandbag, on the same fine grid as the world's blocks.
   if(vSlot==19){
     int cy=(lk>>22)&3;
-    // Plain, as the world's blocks are, with the same four-to-a-side grid of slightly lighter and darker squares on it.
-    vec3 q=floor((vLocal-vLocalN*.01)*4.+.0005);
+    // Plain, as the world's blocks are, with the same four-to-a-side grid of slightly lighter and darker squares on it, counted from its
+    // own corner (actors.js, carried) so they are whole squares. vLocal is already a little inside the face, well clear of their edges.
+    vec3 q=floor((vLocal-(cy==3?vec3(-.34,1.45,.34):vec3(-.5,1.06,.25)))*4.);
     float g1=hash12(q.xz*.731+vec2(q.y*19.17)), g2=hash12(q.zx*1.37+vec2(q.y*7.9+11.3));
     vec3 base=cy==1?vec3(.44,.31,.19):cy==2?vec3(.5,.49,.46):vec3(.55,.47,.33);
     col=pow(base,vec3(2.2))*(1.+(g1-.5)*.11+vec3(.014,0.,-.014)*(g2-.5)*2.);
@@ -2079,9 +2153,11 @@ void main(){
     else if(vSlot==0&&vLocal.y<1.45)col=mix(col,vec3(.06,.05,.045),.7);
     else if((vSlot==1||vSlot==2||vSlot==3||vSlot==7)&&o>.72)col=mix(col,vec3(.06,.055,.05),.65);
   }
-  vec3 q=floor(vLocal*10.);
+  // (A hair over, so a face that lies right on the edge of a cell is all in one, not speckled between the two.)
+  vec3 q=floor(vLocal*10.+.01);
   float h=hash12(q.xy+q.z*11.3+float(vVariant)*3.1);
-  col*=.86+.24*h;
+  // (Not on what they carry: that is a block, with its own squares.)
+  if(vSlot!=19) col*=.86+.24*h;
   if(vVariant<192){
     vec3 c=floor(vLocal*3.3)+float(vVariant)*.73;
     float blood=hash12(c.xy+c.z*5.7);
@@ -2094,7 +2170,7 @@ void main(){
   // Soaked: cloth and skin go dark with water, with dark runs down the front where it is still coming off them.
   float wetK=vWet;
   if(wetK>0.){
-    float run=step(.55,hash12(vec2(floor(vLocal.x*10.)+floor(vLocal.z*10.)*7.,float(vVariant))))*smoothstep(.4,1.4,vLocal.y)*.12;
+    float run=step(.55,hash12(vec2(q.x+q.z*7.,float(vVariant))))*smoothstep(.4,1.4,vLocal.y)*.12;
     col*=1.-wetK*(.3+run);
   }
   vec3 c=shade(col,vWorld,n,1.,ao,dist);

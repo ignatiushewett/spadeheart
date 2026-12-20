@@ -9,6 +9,20 @@ import { ITEMS } from '../src/game/items.js';
 
 const file = path => readFile(new URL('../' + path, import.meta.url));
 const manifest = JSON.parse(await file('sounds/manifest.json'));
+
+test('healing plays one dressing cue per use through inventory or quick heal', async () => {
+  assert.equal((await file('sounds/' + manifest.heal[0])).toString('ascii', 0, 4), 'OggS');
+  const heard = [], bag = new Set(['bandage', 'medkit', 'beans']);
+  const p = Object.assign(Object.create(Player.prototype), {
+    health: 10, hunger: 10, count: id => Number(bag.has(id)), remove: id => bag.delete(id),
+    g: { audio: { simple: key => heard.push(key) }, ui: { toast() {} } }
+  });
+  p.quickHeal();
+  assert.ok(p.useItem('bandage'));
+  assert.equal(p.useItem('bandage'), false);
+  assert.ok(p.useItem('beans'));
+  assert.deepEqual(heard, ['heal', 'heal', 'pickup']);
+});
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // The footsteps and reloads as they were approved by ear, by their SHA-256 (sources and edits in sounds/CREDITS.md and sounds/sources.csv).

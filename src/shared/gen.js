@@ -5,6 +5,7 @@ import { M, CRACKED, isGlass } from './materials.js';
 import { h3, r2, r3, h2, noise2 } from './rng.js';
 import { STYLES, P } from './layout.js';
 import { stampCamp } from './camps.js';
+import { cutWood } from './stumps.js';
 
 const CAR_COLORS = [M.CAR_W, M.CAR_K, M.CAR_R, M.CAR_B, M.CAR_S, M.CAR_S];
 
@@ -647,13 +648,8 @@ export function makeGenerator(L) {
       case P.PARKTREE: tree(x, z, a, 1 + a % 3); break;
       case P.STUMP: {
         // A cut tree: a knee-high stump with the pale cut on top, and now and then the trunk left lying beside it.
-        const y = STREET_Y + terr[z * WX + x], h = 1 + a % 2;
-        for (let k = 0; k < h - 1; k++) put(x, y + k, z, M.TRUNK);
-        put(x, y + h - 1, z, M.LOG);
-        if (a % 6 === 0) {
-          const along = (a >> 3) % 2, len = 3 + (a >> 4) % 3, side = (a >> 6) % 2 ? 1 : -1;
-          for (let k = 1; k <= len; k++) { const lx = along ? x + k : x + side * 2, lz = along ? z + side * 2 : z + k; put(lx, STREET_Y + terr[lz * WX + lx], lz, M.LOG); }
-        }
+        if (a % 2) put(x, base, z, M.TRUNK);
+        cutWood(x, z, a, terr, (lx, y, lz) => put(lx, y, lz, M.LOG));
         break;
       }
       case P.LAMP:

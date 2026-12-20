@@ -4,6 +4,7 @@
 import { STREET_Y, WX, WZ, G } from './constants.js';
 import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, isBed } from './materials.js';
 import { h2, makeRng } from './rng.js';
+import { drawPart, refit } from './settlements.js';
 
 // A real bed, a block off the floor: headboard, pillows, the sheet turned down, then the blanket, and maybe a spare folded at the foot.
 // set(row, col, y, id) puts it wherever and whichever way round the caller wants it. Row 0 is the head.
@@ -167,7 +168,7 @@ const BAR_BENCHES = [[2, 5], [14, 17]];    // u ranges of the porch benches, at 
 const BAR_YARD_V = 19;                     // v of the yard tables
 const BAR_YARD_TABLES = [2, 16];           // u of the left end of each two-long yard table, a nav cell each
 
-export function planCamp(def, id, r, ground) {
+export function planCamp(def, id, r, ground, trial = false) {
   const rng = makeRng(9000 + id * 77);
   const c = {
     id, key: def.key, name: def.name, blurb: def.blurb, wall: def.wall, H: def.H, door: def.door, flag: def.flag, emblem: def.emblem, faction: def.faction,
@@ -285,6 +286,13 @@ export function planCamp(def, id, r, ground) {
     }
   };
   for (const s of def.gates) mkGate(s);
+  // Two on watch in a corner tower, one in the middle of each side that faces out, right up at the rail: the stair comes up through the
+  // floor further in. The second is marked, for what a tower does only once (its rockets: npcs.js).
+  const cornerWatch = (tx, tz, half, y) => {
+    const ox = Math.sign(tx - c.cx), oz = Math.sign(tz - c.cz);
+    c.guards.push({ x: tx + .5 + ox * half, y, z: tz + .5, yaw: Math.atan2(ox, 0), sniper: true });
+    c.guards.push({ x: tx + .5, y, z: tz + .5 + oz * half, yaw: Math.atan2(0, oz), sniper: true, second: true });
+  };
   // Corner towers sit outside the corner, so the walkways on either side join up behind them.
   for (const [tx, tz] of [[r.x0 - 2, r.z0 - 2], [r.x1 + 2, r.z0 - 2], [r.x0 - 2, r.z1 + 2], [r.x1 + 2, r.z1 + 2]]) {
     // A corner tower only touches the walk at its inner corner, so the way in is cut through the top of the wall beside it: off the
@@ -297,7 +305,7 @@ export function planCamp(def, id, r, ground) {
       const tw = { t: 'tower', x0: lx - 2, z0: lz - 2, x1: lx + 2, z1: lz + 2, h: def.H + 5, mat: def.wall, big: true };
       cornerClimb(tw);
       c.parts.push(tw);
-      c.guards.push({ x: lx + .5 + Math.sign(lx - c.cx) * 1.6, y: YB + def.H + 6, z: lz + .5 + Math.sign(lz - c.cz) * 1.6, yaw: Math.atan2(lx - c.cx, lz - c.cz), sniper: true });
+      cornerWatch(lx, lz, 2, YB + def.H + 6);
       light(lx, lz, 16);
       continue;
     }
@@ -305,7 +313,7 @@ export function planCamp(def, id, r, ground) {
     cornerClimb(tw);
     c.parts.push(tw);
     reserve(tx - 4, tz - 4, tx + 4, tz + 4);
-    c.guards.push({ x: tx + .5 + Math.sign(tx - c.cx) * 2.4, y: YB + def.H + 9, z: tz + .5 + Math.sign(tz - c.cz) * 2.4, yaw: Math.atan2(tx - c.cx, tz - c.cz), sniper: true });
+    cornerWatch(tx, tz, 3, YB + def.H + 9);
     light(tx, tz, 22);
     if (def.wall === 'qz') {
       // The Refuge lights its corners too: a bank of floods on the roof looking out along each face.
@@ -1348,9 +1356,25 @@ export function planCamp(def, id, r, ground) {
     }
   }
 
+  // The new settlements, on trial: their buildings and their people's places changed over, now that everything has its plot.
+  const clear = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (inR(x, z)) solid[(x - r.x0) + (z - r.z0) * W] = 0; };
+  if (trial) refit(c, clear);
+
+  // One flag to a settlement. The square is laid out round a pair of them, so the second comes down now that is done, and the alarm post
+  // stands on its foot instead, as big across and on the square where everybody can hear it.
+  const second = c.parts.filter((p) => p.t === 'flag')[1], post = c.parts.find((p) => p.t === 'alarm');
+  if (second) {
+    const { x0: x, x1, z0: z } = second;
+    c.parts.splice(c.parts.indexOf(second), 1);
+    clear(x - 1, z - 1, x1, z + 1);
+    if (post) { clear(post.x0, post.z0, post.x1, post.z1); Object.assign(post, { x0: x - 1, z0: z - 1, x1: x + 1, z1: z + 1 }); c.post = { x: x + .5, y: YB + 8.5, z: z + .5 }; }
+    if (c.hallYard) c.hallYard = c.hallYard.filter((q) => Math.abs(q.x - x - .5) > 1.8 || Math.abs(q.z - z - .5) > 1.8);
+  }
+
   // The ground floor as it is actually built. The whole camp is stamped once, and every solid block at foot or body height blocks the
   // way; leaves and crops do not. Homes, tents and halls are no longer solid right through: their walls are, their doorways are not,
   // and the floor inside is as walkable as the street, so people go in at the door instead of through the wall.
+  const walls = trial ? new Uint8Array(W * D) : null;
   {
     const HOUSES = new Set(['shack', 'hall', 'rowhouse', 'tent', 'bunk', 'shelter', ...HOME_KINDS]);
     for (const p of c.parts) if (HOUSES.has(p.t)) {
@@ -1369,8 +1393,9 @@ export function planCamp(def, id, r, ground) {
     const blocks = (id) => id && !(FLAGS[id] & F_LEAF) && id !== M.CORN && id !== M.TOMATO;
     // Plots people work inside, over their low edges and between the beds and desks: those are left as walkable as they were.
     const YARDS = new Set(['garden', 'crops', 'school']);
-    for (const p of c.parts) if (YARDS.has(p.t)) for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) { const i = (x - r.x0) + (z - r.z0) * W; layer[i] = 0; layer[i + W * D] = 0; }
+    for (const p of c.parts) if (YARDS.has(p.t) && p.refit !== true) for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) { const i = (x - r.x0) + (z - r.z0) * W; layer[i] = 0; layer[i + W * D] = 0; }
     for (let i = 0; i < W * D; i++) if (blocks(layer[i]) || blocks(layer[i + W * D])) solid[i] = 1;
+    if (walls) for (let i = 0; i < W * D; i++) walls[i] = blocks(layer[i + W * D]) ? 2 : blocks(layer[i]) ? 1 : 0;
     // Where somebody can sit on each bed while nobody is in it, read off the beds as built: on the foot end, or on either side halfway
     // up, wherever it is mattress under them and open floor where their legs go.
     {
@@ -1379,7 +1404,7 @@ export function planCamp(def, id, r, ground) {
       for (const p of c.pois) {
         if (p.kind !== 'sleep' || p.bar) continue;
         const yw = p.yaw || 0, fx = Math.sin(yw), fz = Math.cos(yw), sx = fz, sz = -fx, seats = [];
-        for (const k of [.9, .3]) {
+        for (const k of walls ? [.6, .3] : [.9, .3]) {
           const x = p.x + fx * k, z = p.z + fz * k;
           if (isBed(idAt(x, z, 0)) && clear(x + fx, z + fz)) { seats.push({ x, z, yaw: yw }); break; }
         }
@@ -1394,7 +1419,9 @@ export function planCamp(def, id, r, ground) {
     // wide: otherwise half of them fall between its cells and the people who live there are shut out.
     const open = (x, z) => { if (inR(x, z)) solid[(x - r.x0) + (z - r.z0) * W] = 0; };
     for (const p of c.parts) {
-      if (p.t === 'shack' || p.t === 'hall' || HOME_KINDS.includes(p.t)) {
+      const ways = p.ways || (p.way && [p.way]);
+      if (ways) { for (const [a, b, e, f] of ways) for (let z = b; z <= f; z++) for (let x = a; x <= e; x++) open(x, z); }
+      else if (p.t === 'shack' || p.t === 'hall' || HOME_KINDS.includes(p.t)) {
         const cx = (p.x0 + p.x1) >> 1;
         for (let x = cx - 1; x <= cx + 1; x++) for (let z = p.z1 - 1; z <= p.z1 + 1; z++) open(x, z);
       } else if (p.t === 'rowhouse') {
@@ -1410,6 +1437,41 @@ export function planCamp(def, id, r, ground) {
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const wx = r.x0 + x, wz = r.z0 + z;
     if (solid[x + z * W] || ground[wz * WX + wx] === G.WATER) nav[(x >> 1) + (z >> 1) * NW] = 1;
+  }
+  // The new settlements' rooms are furnished, which leaves odd cells between a bed and a wall that nothing joins to the rest. They are no
+  // use to anybody: whoever is bound for one goes to the nearest floor there is a way to, and the last step from that.
+  if (trial) {
+    const way = new Uint8Array(NW * ND), todo = [];
+    for (let R = 0, u = (c.square.x - r.x0) >> 1, v = (c.square.z - r.z0) >> 1; R < 8 && !todo.length; R++) for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      const k = u + i + (v + j) * NW;
+      if (!todo.length && !nav[k]) { todo.push(k); way[k] = 1; }
+    }
+    while (todo.length) {
+      const k = todo.pop(), u = k % NW;
+      for (const n of [u ? k - 1 : -1, u < NW - 1 ? k + 1 : -1, k - NW, k + NW]) if (n >= 0 && n < nav.length && !nav[n] && !way[n]) { way[n] = 1; todo.push(n); }
+    }
+    for (let k = 0; k < nav.length; k++) if (!way[k]) nav[k] = 1;
+    // And for every bit of floor that is in no open cell, which one it is reached from without going through a wall: the nearest as the
+    // crow flies is as often as not in the street outside. Kept as steps of a cell across and down, packed in a byte; 0 for none.
+    const via = new Uint8Array(W * D), open = (x, z) => !nav[(x >> 1) + (z >> 1) * NW];
+    let edge = [];
+    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (open(x, z)) { via[x + z * W] = 0x88; edge.push(x + z * W); }
+    for (let far = 0; far < 14 && edge.length; far++) {
+      const next = [];
+      for (const k of edge) {
+        const x = k % W, z = (k - x) / W, cu = (x >> 1) + (via[k] >> 4) - 8, cv = (z >> 1) + (via[k] & 15) - 8;
+        for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const u = x + i, v = z + j, n = u + v * W;
+          if (u < 0 || v < 0 || u >= W || v >= D || via[n] || walls[n] > 1) continue;
+          via[n] = ((cu - (u >> 1) + 8) << 4) | (cv - (v >> 1) + 8);
+          next.push(n);
+        }
+      }
+      edge = next;
+    }
+    c.navVia = via;
+    // Nobody is sent to a place there is no way to at all, or to stand about up to the shins in the foot of a flagpole.
+    c.pois = c.pois.filter((q) => { const k = Math.floor(q.x) - r.x0 + (Math.floor(q.z) - r.z0) * W; return q.kind === 'sleep' || q.bar || (via[k] && !(q.kind === 'talk' && walls[k])); });
   }
   c.nav = nav; c.navW = NW; c.navD = ND;
   // The drill ground: open floor on or by the square, clear of the hall's steps, the ranks two and a half apart facing whoever calls it.
@@ -1497,13 +1559,19 @@ const GLOW = new Map([
   [M.LAMP, { r: 14, k: 0, i: .7 }], [M.FIRE, { r: 14, k: 1, i: .7 }], [M.WIN_LIT, { r: 10, k: 0, i: .55 }],
   [M.NEON_R, { r: 9, k: 3, i: .55 }], [M.NEON_P, { r: 9, k: 3, i: .55 }], [M.NEON_C, { r: 9, k: 2, i: .55 }], [M.NEON_Y, { r: 9, k: 1, i: .55 }], [M.NEON_G, { r: 9, k: 2, i: .55 }], [M.NEON_W, { r: 9, k: 2, i: .55 }],
 ]);
+// Whether a lamp hangs on an upper floor of one of the blocks, where the flat map of the lights cannot have it.
+export function upstairs(c) {
+  const brut = c.parts.filter((p) => (p.t === 'rowhouse' && (ROW_STYLES[p.pal].brut || p.refit === true)) || (p.t === 'stack' && p.refit === true));
+  return (x, y, z) => y > YB + 4 && brut.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
+}
 export function glowLights(c, ground) {
   const cells = new Map();
   // The lights on the upper floors of the Refuge's blocks are kept out of the map: it lights everything in its column, so they would
   // light the blocks from outside, all the way up. They are kept as room lamps instead, which light only the room they hang in.
-  const brut = c.parts.filter((p) => p.t === 'rowhouse' && ROW_STYLES[p.pal].brut), rooms = new Map();
-  const upper = (x, y, z) => y > YB + 4 && brut.some((p) => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1);
+  // (The new settlements' other walk-ups, and the rooms up on their stacks, the same.)
+  const rooms = new Map(), upper = upstairs(c);
   c.roomLamps = [];
+  const room = (x, y, z) => { const k = `${x},${y},${z}`; if (!rooms.has(k)) { rooms.set(k, 1); c.roomLamps.push({ x: x + .5, y: y + .2, z: z + .5 }); } };
   const note = (x, z, id) => {
     const g = GLOW.get(id);
     if (!g) return;
@@ -1513,10 +1581,10 @@ export function glowLights(c, ground) {
   stampCamp(c, {
     ox: c.x0 - 16, oy: 0, oz: c.z0 - 16, CS: 1 << 14, ground, car: () => {}, letterAt: () => false,
     put: (x, y, z, id) => {
-      if (id === M.LAMP && upper(x, y, z)) { const k = `${x},${y},${z}`; if (!rooms.has(k)) { rooms.set(k, 1); c.roomLamps.push({ x: x + .5, y: y + .2, z: z + .5 }); } return; }
+      if (id === M.LAMP && upper(x, y, z)) { room(x, y, z); return; }
       note(x, z, id);
     },
-    box: (x0, y0, z0, x1, y1, z1, id) => { if (GLOW.has(id)) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) note(x, z, id); },
+    box: (x0, y0, z0, x1, y1, z1, id) => { if (id === M.LAMP && upper(x0, y0, z0)) room((x0 + x1) / 2, y0, (z0 + z1) / 2); else if (GLOW.has(id)) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) note(x, z, id); },
   });
   return [...cells.values()].filter((g) => !c.lights.some((l) => Math.hypot(l.x - g.x, l.z - g.z) < l.r * .45));
 }
@@ -1546,6 +1614,8 @@ export function stampCamp(c, ctx) {
   const { box, put, ox, oy, oz, CS, ground, car, letterAt } = ctx;
   const { x0, x1, z0, z1, H, hc, wall } = c;
   const bitmap = E[c.emblem] || E.star;
+  // The new settlements' walls have signs painted along the top (see providence.js), so the concrete there is laid all of one kind.
+  const plain = wall !== 'qz' && c.parts.some((p) => p.refit), skin = (t, h, row) => { const id = wallVoxel(wall, t, h, row, H); return plain && id === M.CONCRETE_D ? M.CONCRETE : id; };
 
   const side = (fixed, inward, horiz, sideKey) => {
     const a0 = horiz ? x0 : z0, a1 = horiz ? x1 : z1;
@@ -1567,12 +1637,12 @@ export function stampCamp(c, ctx) {
           if (y < YB) { P(t, y, row, M.CONCRETE_D); continue; }
           // The top band is set a block out (see below), so on the inside it gives way to the walkway: boards at its foot, open above.
           if (row === 1 && h >= H - 2) { if (h === H - 2) P(t, y, row, M.PLANK); continue; }
-          P(t, y, row, wallVoxel(wall, t + fixed * 7, h, row, H));
+          P(t, y, row, skin(t + fixed * 7, h, row));
         }
       }
       // The top of the wall stands out a block past the face below it, all the way along and over the gates: a coping two blocks wide,
       // set a block further out than the wall it sits on, which you can see from the road.
-      for (let h = H - 2; h < H; h++) if (YB + h >= oy && YB + h < oy + CS) P(t, YB + h, -1, wallVoxel(wall, t + fixed * 7, h, 0, H));
+      for (let h = H - 2; h < H; h++) if (YB + h >= oy && YB + h < oy + CS) P(t, YB + h, -1, skin(t + fixed * 7, h, 0));
       for (let row = 2; row <= 4; row++) P(t, YB + hc - 1, row, M.PLANK);
       // Posts under the walkway, but none by a gate, where the gatehouse and the tower over it stand on their own.
       if (t % 8 === 0 && !c.gates.some((g) => g.side === sideKey && Math.abs(t - g.tc) < 12)) for (let y = YB; y < YB + hc - 1; y++) P(t, y, 4, M.WOOD_D);
@@ -1630,7 +1700,9 @@ export function stampCamp(c, ctx) {
 
   for (const p of c.parts) {
     if (p.x1 + 2 < ox || p.x0 - 2 >= ox + CS || p.z1 + 2 < oz || p.z0 - 2 >= oz + CS) continue;
-    stampPart(p, c, box, put, car, letterAt);
+    // The new settlements' (see settlements.js): some plots built their way, others the game's with something added.
+    if (p.refit !== true) stampPart(p, c, box, put, car, letterAt);
+    if (p.refit) drawPart(p, box, stallBed);
   }
   // The gates' steel, last of all, so nothing else built there (a tower's braces) ends up through it: a frame up each side of the
   // opening, standing a little proud of the wall on both faces, the door running in it; above the wall, the guides carried on as high as
@@ -2348,10 +2420,9 @@ function stampPart(p, c, box, put, car, letterAt) {
       // A red cross along the ridge, for anyone looking down from the wall.
       for (let u = 6; u <= 9; u++) for (const v of [5, 6]) T(u, 6, v, M.AWN_R);
       for (const u of [7, 8]) for (const v of [4, 7]) T(u, 6, v, M.AWN_R);
-      // A red cross on the end facing the town, and another over the way in.
-      for (let v = 4; v <= 7; v++) T(15, 3, v, M.AWN_R);
-      for (const v of [5, 6]) { T(15, 2, v, M.AWN_R); T(15, 4, v, M.AWN_R); }
-      T(7, 3, 11, M.AWN_R); T(8, 3, 11, M.AWN_R);
+      // A red cross on the end facing the town, as tall as it is wide.
+      for (const a of [3, 4]) for (let v = 4; v <= 7; v++) T(15, a, v, M.AWN_R);
+      for (const a of [2, 5]) for (const v of [5, 6]) T(15, a, v, M.AWN_R);
       // The cots, made up, along the back: pillow, mattress, blanket.
       const blankets = [M.BLANKET_G, M.BLANKET_B, M.BLANKET_C, M.BLANKET_G, M.BLANKET_R, M.BLANKET_B];
       [2, 4, 6, 8, 10, 12].forEach((u, i) => { T(u, 0, 1, M.PILLOW); T(u, 0, 2, M.MATTRESS); T(u, 0, 3, blankets[i]); });
@@ -3187,5 +3258,7 @@ export function stallBed(p, x0, z0, x1, z1) {
   const at = (l, dd) => [hz ? (face === 'E' ? x1 - dd : x0 + dd) : x0 + l, hz ? z0 + l : (face === 'S' ? z1 - dd : z0 + dd)];
   const [hx, hz2] = at(pl, d), [mx, mz] = at(ml, d), [fx, fz] = at(fl, d);
   const ux = mx - hx, uz = mz - hz2;   // from the pillow toward the foot
-  return { pl, ml, fl, x: fx + .5 + ux * .45, z: fz + .5 + uz * .45, yaw: Math.atan2(ux, uz) };
+  // In the new settlements (settlements.js) it is a bed two blocks across, the second row of it on the counter's side.
+  const [ox, oz] = p.refit ? at(fl, d - 1) : [fx, fz];
+  return { pl, ml, fl, x: (fx + ox) / 2 + .5 + ux * .45, z: (fz + oz) / 2 + .5 + uz * .45, yaw: Math.atan2(ux, uz) };
 }

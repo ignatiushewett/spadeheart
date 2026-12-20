@@ -7,8 +7,14 @@ import { World } from './engine/world.js';
 import { FarCity, buildCityMap } from './engine/farcity.js';
 import { ActorRenderer, WARDROBE, lookVariant } from './engine/actors.js';
 import { Particles } from './engine/particles.js';
+import { Decals, holeKind } from './engine/decals.js';
+import { Litter } from './engine/litter.js';
 import { buildLayout, P as PROP, PROP_STRIDE } from './shared/layout.js';
-import { glowLights } from './shared/camps.js';
+import { glowLights, stallBed, stampCamp } from './shared/camps.js';
+import { drawPart } from './shared/settlements.js';
+import { RISE } from './shared/refuge.js';
+import { FacePaint } from './engine/facepaint.js';
+import { RoomLight } from './engine/roomlight.js';
 import { WX, WZ, CW, CD, STREET_Y, WATER_Y, G, STATUE_LAMPS, FLOOR_H } from './shared/constants.js';
 import { M, HP, isGlass, PALETTE, FLAGS, F_EMISSIVE, F_CRACK, CRACKED, F_LEAF, F_GLASS } from './shared/materials.js';
 import { r2, h2, fbm2 } from './shared/rng.js';
@@ -41,8 +47,8 @@ const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeou
 const DAY_SECONDS = 1500;
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
-const CAMPS_V = 6;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
-                           // 6: windows in even bays, doors in a bay, a clear way round Carver Yard's church)
+const CAMPS_V = new URLSearchParams(location.search).get('providence') === 'old' ? 6 : 7;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
+                           // 6: windows in even bays, doors in a bay, a clear way round Carver Yard's church; 7: all seven as on trial)
 const MAP_V = 6;           // where the settlements stand (2: B.S.R.C., Fort Vigil, Providence and the Docks moved; 3: and again, with Triage; 4: Concord;
                            // 5: two fewer, where only the ground they stood on changed: layout.gone; 6: no building has a part too thin for a
                            // room, and the footprints that changed for it are layout.trimmed)
@@ -123,7 +129,12 @@ const MENU_DRIFT = { via: { x: 4905, z: 3560 }, end: { x: 4960, z: 2980 }, secs:
 export const VERSION = 'v1';
 // The commit this copy is, once it is known (see the bottom of this file). The menu shows it; co-op players compare it.
 export const BUILD = { commit: '' };
-const SAVE_KEY = 'slot15';  // bumped whenever the map changes: old voxel edits no longer line up
+// The game starts with the new settlements in it, on trial (src/shared/settlements.js); ?providence=old starts it as it was. That is another map, so it
+// keeps its saves under names of its own: no character from the game as it was is read, changed or deleted by it, nor the other way about.
+export const NEW_PROVIDENCE = new URLSearchParams(location.search).get('providence') !== 'old';
+// What nothing walks over (a car's own blocks: world.js VEHICLE), so never laid down as rubble.
+const NOT_RUBBLE = new Set([M.TAXI, M.CAR_W, M.CAR_K, M.CAR_R, M.CAR_B, M.CAR_S, M.TIRE, M.BUS, M.BURNT, M.TRUNK_LOOT]);
+const SAVE_KEY = NEW_PROVIDENCE ? 'slot15.newprovidence' : 'slot15';  // bumped whenever the map changes: old voxel edits no longer line up
 export const SLOTS = 3;
 // Slot 1 keeps the plain key, so a save from before there were slots simply becomes the first character.
 const slotKey = (n) => (n === 1 ? SAVE_KEY : `${SAVE_KEY}.${n}`);   // 'sandbox' gives its own key too
@@ -345,7 +356,7 @@ class Game {
     await nextFrame();
     await nextFrame();
     const t0 = performance.now();
-    this.layout = buildLayout();
+    this.layout = buildLayout(1609, { newProvidence: NEW_PROVIDENCE });
     console.log(`layout ${(performance.now() - t0).toFixed(0)} ms, ${this.layout.buildings.length} buildings, ${this.layout.props.length / PROP_STRIDE} props`, JSON.stringify(this.layout.timings));
     this.ui.loading('', .45, '', false, true);
     await nextFrame();
@@ -363,6 +374,8 @@ class Game {
     this.ui.loading('', .7, '', false, true);
     await nextFrame();
     this.world = new World(this.layout, this.renderer);
+    // Without its paint it is only plainer, so that never keeps the game from starting.
+    if (NEW_PROVIDENCE) try { this.paintSettlements(); } catch (e) { console.error('The new settlements are unpainted:', e); }
     const cores = navigator.hardwareConcurrency || 4;
     const tw = performance.now();
     await this.world.initWorkers(Math.max(2, Math.min(8, cores - 2)));
@@ -372,10 +385,14 @@ class Game {
     this.actors.skinTones = SKIN_TONES.map((t) => [(t[0] >> 16) & 255, (t[0] >> 8) & 255, t[0] & 255]);
     this.actors.campGear = this.layout.camps.map((c) => { const kinds = (c.wardrobe || ['civ']).filter((k) => k !== 'heavy' && k !== 'medium'); return WARDROBE[kinds.find((k) => k !== 'civ') || 'civ']; });
     this.particles = new Particles(gl, this.world);
+    this.decals = new Decals(gl, this.world);
     this.rainMap = new RainMap(this.world);
     this.renderer.rainMap = this.rainMap;
     this.grassMap = new GrassMap(this.world);
     this.renderer.grassMap = this.grassMap;
+    this.litter = new Litter(gl, this.world);
+    this.litter.grass = this.grassMap;
+    this.grassMap.under = (x, z) => this.litter.deep(x, z);
     this.drips = new Drips(this);
     this.horde = new Horde(this.world, this.layout, this.actors, this.particles);
     this.horde.weather = this.weather;
@@ -402,13 +419,25 @@ class Game {
     this.horde.settings.activeCap = Math.min(this.settings.cap, 14000);
     this.horde.resetPopulation();
     this.refreshCityLights();
-    // Browsers keep quiet until you touch something. So the menu comes up behind a black screen and one click: that touch starts
-    // the sound, and the menu fades in with its music already playing. Behind the screen, the city around it gets loaded meanwhile.
-    this.bootVeil();
+    this.wakeSound();
     this.enterMenu();
     await this.refreshContinue();
     this.last = performance.now();
     this.schedule();
+  }
+
+  // The signs, shelves, window frames and bedding of the new settlements, painted onto their blocks: each settlement is built once more here,
+  // on paper, to know what each one goes on. As high as anything in it is painted: the top floor of a walk-up, the window in a church tower.
+  paintSettlements() {
+    const camps = this.layout.camps, M2 = 2, high = (c) => Math.max(c.H + 3, 13, ...c.parts.map((p) => (p.t === 'rowhouse' ? p.floors * RISE + 1 : p.t === 'hallchurch' ? 16 : 0)));
+    const paint = new FacePaint(camps.map((c) => [c.x0 - M2, STREET_Y - 1, c.z0 - M2, c.x1 - c.x0 + 1 + 2 * M2, high(c), c.z1 - c.z0 + 1 + 2 * M2])), box = (...a) => paint.box(...a);
+    for (const c of camps) {
+      stampCamp(c, { ox: c.x0 - 16, oy: 0, oz: c.z0 - 16, CS: 1 << 14, ground: this.layout.ground, car: () => {}, letterAt: () => false, put: (x, y, z, id) => paint.box(x, y, z, x, y, z, id), box });
+      for (const p of c.parts) if (p.refit) { if (p.t === 'fee') p.fee = CITIZENSHIP[c.key]; drawPart(p, box, stallBed, paint); }
+    }
+    paint.sync([], 1, 1);
+    this.renderer.paintFaces(paint);
+    this.world.paint = paint;
   }
 
   // The map is drawn from the state itself, roof by roof, the way an Ace of Spades map is: every pixel the colour of what is really
@@ -818,10 +847,10 @@ class Game {
         if (drop) this.addPickup(x, y + .4, z, drop);
       }
     };
-    H.onGnaw = (x, y, z, id, force = 2) => {
+    H.onGnaw = (x, y, z, id, force = 2, dx = 0, dz = 0) => {
       if (HP[id] === 255) return;
       const broke = W.hit(x, y, z, force);
-      if (broke) this.campSim.noteBroken(x, y, z, broke);
+      if (broke) { this.campSim.noteBroken(x, y, z, broke); this.tornDown([x, y, z, broke], dx, dz); }
       this.particles.debris(x, y, z, id, 2, 2, !!broke);
       // A crowd tearing at a wall is a din, not a separate sound for every hand on it.
       if (rand() < .35 || broke) this.audio.simple('block', x, y, z);
@@ -832,7 +861,7 @@ class Game {
     W.onVoxelChange = () => { H.nearDirty = true; };
     W.onCollapse = (list) => this.onCollapse(list);
     W.onRemoved = (x, y, z, id) => this.structureLost(x, y, z, id);
-    this.particles.onImpact = (x, y, z, r, g, b, speed, tag) => this.onDebrisImpact(x, y, z, r, g, b, speed, tag);
+    this.particles.onImpact = (x, y, z, r, g, b, speed, tag, light) => this.onDebrisImpact(x, y, z, r, g, b, speed, tag, light);
   }
 
   setupInput() {
@@ -1134,7 +1163,7 @@ class Game {
   resume() {
     if (this.ui.modal) this.audio.simple('uiClose');
     // Back from a menu: the HUD shows itself for a moment, so you can see where you stand.
-    if (this.ui.wakeHud) for (const k of ['vitals', 'weapon-box', 'status', 'tracker']) this.ui.wakeHud(k, k === 'tracker' ? 6 : 3);
+    if (this.ui.wakeHud) for (const k of ['vitals', 'weapon-box', 'status']) this.ui.wakeHud(k, 3);
     // Nothing to go back to while you are dead: once the death screen is up, it stays up.
     if (this.state === 'play' && !this.player.alive) { if (this.deathShown) this.ui.open('death', false); return; }
     this.ui.closeAll();
@@ -1566,7 +1595,11 @@ class Game {
     this.collapseOrganic = organic > built;
     this.rubbleMat = built > 8 ? this.heapMats(list)[0] || M.RUBBLE : 0;
     // The heap is laid down where it fell; what bounces off it is only the odd bit of scatter.
-    if (this.heapFor) this.buildingHeap(this.heapFor, list); else if (this.collapseOrganic) this.treeFall(list); else this.collapseHeap(list);
+    if (this.heapFor) this.buildingHeap(this.heapFor, list); else if (this.collapseOrganic) this.treeFall(list);
+    else {
+      this.collapseHeap(list);
+      this.litter.spill(list, Math.cos(la), Math.sin(la), y0, (h) => tilt * 3 * Math.sqrt(h));
+    }
     this.rubbleBudget = built > 8 ? Math.min(140, 10 + built * .03) : 0;
     if (count > 8) {
       this.audio.collapse(sx, sy, sz, Math.min(1, count / 1500));
@@ -1584,12 +1617,12 @@ class Game {
   // the ground goes first, being first to hit it. A big one draws its outside in full, as far as the room for blocks goes, and a share of
   // what is inside it; a building that is all outside draws a share of that.
   // o: slab (blocks across one), when the slabs come loose (t1: from, over) and the blocks after that (t2), and how hard the slabs are
-  // pushed off (push).
+  // pushed off (push). small: too little of it to draw every shadow again for. light: only to look at (see onDebrisImpact).
   dropPieces(list, lx, lz, y0, speed, o = {}) {
     const W = this.world, L = this.layout, n = list.length / 4, P = this.particles;
     if (!n) return;
     // Invalidate the cached silhouette once, even if several lots fall this frame.
-    this.collapseShadowDirty = true;
+    if (!o.small) this.collapseShadowDirty = true;
     const slab = o.slab || 3, t1 = o.t1 || [.1, .35], t2 = o.t2 || [.08, .3], push = o.push ?? 1, budget = o.budget || 11000;
     let cx = 0, cz = 0, x0 = Infinity, x1 = -Infinity, yMin = Infinity, yMax = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let k = 0; k < list.length; k += 4) {
@@ -1670,7 +1703,7 @@ class Game {
       [0, -1, 0, 1, 0, 0, 0, 0, 1], [0, 0, 1, 1, 0, 0, 0, 1, 0], [0, 0, -1, 1, 0, 0, 0, 1, 0]];
     // The shading into one corner of a face (0 darkest, 3 open), from the two blocks along its edges and the one across the corner.
     const corner = (e1, e2, cn) => (e1 && e2) ? 0 : 3 - (e1 + e2 + cn);
-    const look = { t1: 0, t2: 0, mt: 0, kx: 0, ky: 0, kz: 0, sky: 0, ao: 0, ao2: 0, hid: 0 };
+    const look = { light: o.light, t1: 0, t2: 0, mt: 0, kx: 0, ky: 0, kz: 0, sky: 0, ao: 0, ao2: 0, hid: 0 };
     for (let i = 0, k = 0; i < n; i++, k += 4) {
       if (take && !take(i)) continue;
       const x = list[k], y = list[k + 1], z = list[k + 2], id = list[k + 3];
@@ -1730,6 +1763,51 @@ class Game {
     this.dropPieces(list, ax * out, az * out, y0, (h) => .8 + .7 * h, { slab: 2, t1: [.08, .18], t2: [.05, .2], push: .45 });
   }
 
+  // What the dead tear down comes apart the way anything that falls does: as it stood, then in slabs, then block by block. It goes over
+  // the way they were pushing (dx, dz; with neither given, any way at all). Nobody is hurt by it: it lands among the crowd that did it, and
+  // would thin them out just as they got in. What it was lies where it fell, in bits (litter.js).
+  tornDown(list, dx = 0, dz = 0) {
+    const n = list.length / 4, P = this.player;
+    if (!n || Math.hypot(list[0] - P.x, list[2] - P.z) > 260) return;
+    if (!dx && !dz) { const a = rand() * 6.283; dx = Math.cos(a); dz = Math.sin(a); }
+    let y0 = Infinity;
+    for (let k = 1; k < list.length; k += 4) if (list[k] < y0) y0 = list[k];
+    this.collapseOrganic = false;
+    const speed = (h) => .9 + .75 * Math.sqrt(h);
+    this.litter.spill(list, dx, dz, y0, speed);
+    this.dropPieces(list, dx, dz, y0, speed, { t1: [.12, .4], t2: [.08, .3], push: .7, budget: 1200, small: n < 60, light: 1 });
+  }
+
+  // And the bigger lumps of it, as blocks you can climb on: some of the very blocks that fell, set down where they land among the rest: fewer
+  // of timber, which goes to boards, and stone and concrete gone to rubble as often as not. Only ever one high and never overhead, so the dead can come over it. Where the wall stood
+  // there are none at all, and right beside it they keep to every other line, which leaves a way through wherever the hole was one (see
+  // refreshWalkCell). Says what it laid and where, for whoever has to clear it (campsim sealBreach).
+  tornRubble(list, dx, dz, share = .24) {
+    const W = this.world, L = this.layout, n = list.length / 4, laid = [];
+    let y0 = Infinity;
+    for (let k = 1; k < list.length; k += 4) if (list[k] < y0) y0 = list[k];
+    for (let i = Math.min(24, Math.round(n * share + rand() * .6)); i > 0; i--) {
+      const k = 4 * Math.floor(rand() * n), id = list[k + 3], kind = holeKind(id);
+      if (!kind || HP[id] === 255 || NOT_RUBBLE.has(id) || (kind === 3 && rand() < .5) || (kind === 2 && rand() < .45)) continue;
+      const h = list[k + 1] - y0, far = (.9 + .75 * Math.sqrt(Math.max(0, h))) * Math.sqrt(Math.max(.5, h) / 7) * (.6 + rand() * .9) + rand() * 2.4, side = (rand() - .5) * 2.4;
+      const x = Math.round(list[k] + dx * far - dz * side), z = Math.round(list[k + 2] + dz * far + dx * side), at = z * WX + x;
+      if (x < 2 || z < 2 || x >= WX - 2 || z >= WZ - 2 || L.ground[at] === G.WATER) continue;
+      const y = STREET_Y + L.terr[at], c = this.horde.inCamp(x + .5, z + .5, 6);
+      if (c) {
+        // How far in from the wall line, on whichever sides it is near.
+        const ns = Math.min(z - c.z0 + 99 * (z - c.z0 > 8), c.z1 - z + 99 * (c.z1 - z > 8)), ew = Math.min(x - c.x0 + 99 * (x - c.x0 > 8), c.x1 - x + 99 * (c.x1 - x > 8));
+        const byNS = Math.abs(ns) < 4, byEW = Math.abs(ew) < 4;
+        if ((byNS && byEW) || (byNS && (Math.abs(ns) < 2 || x & 1)) || (byEW && (Math.abs(ew) < 2 || z & 1))) continue;
+      }
+      if (W.get(x, y, z) || W.get(x, y + 1, z) || W.get(x, y + 2, z) || !W.get(x, y - 1, z)) continue;
+      const is = kind === 1 && rand() < .35 ? M.RUBBLE : id, after = Math.sqrt(2 * Math.max(.5, list[k + 1] - y) / 14.5) + .12 + rand() * .2;
+      this.dropLater(after, x, y, z, is);
+      this.litter.nest(x, y, z, id, after);
+      laid.push(x, y, z, is);
+    }
+    return laid;
+  }
+
   // A collapse the host saw, played out for a guest: the blocks falling (a sample of them), the leaning, the noise, the shake and the dust.
   // Nothing in the world changes here: the host's edits do that.
   playCollapse(list, count, big) {
@@ -1745,6 +1823,7 @@ class Game {
     this.audio.collapse(sx, sy, sz, Math.min(1, count / 1500));
     const dist = Math.hypot(this.player.x - sx, this.player.z - sz);
     this.player.shake = Math.min(1.4, this.player.shake + Math.min(1, count / 800) * 60 / (dist + 20));
+    if (!big) this.litter.spill(list, Math.cos(la), Math.sin(la), y0, (h) => tilt * 3 * Math.sqrt(h));
     if (count > 30) { const was = this.heapFor; this.heapFor = big ? {} : null; try { this.collapseDust(list, count); } finally { this.heapFor = was; } }
   }
 
@@ -2426,7 +2505,7 @@ class Game {
     return mats;
   }
 
-  onDebrisImpact(x, y, z, r, g, b, speed, tag = 0) {
+  onDebrisImpact(x, y, z, r, g, b, speed, tag = 0, light = 0) {
     const W = this.world, ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
     // Glass that came down goes to pieces where it lands: a spray of it and the sound, and nothing else.
     if (tag < -.32) {
@@ -2441,6 +2520,7 @@ class Game {
       for (let i = 0; i < 3; i++) this.particles.cube(x, y, z, (rand() - .5) * 4, rand() * 3, (rand() - .5) * 4, .12 + rand() * .2, r, g, b, 1.5 + rand() * 1.5, 0, 1);
     }
     if (!this.collapseOrganic && rand() < .08) this.particles.dust(x, y + .5, z, 1, 2.4);
+    if (light) return;
     if (this.rubbleBudget > 0 && rand() < .3) {
       let py = iy + 1;
       if (!W.get(ix, py, iz) && py < 200) {
@@ -2463,24 +2543,17 @@ class Game {
     }
   }
 
-  bootVeil() {
-    const v = document.getElementById('boot-veil');
-    v.classList.add('on');
-    const go = (e) => {
-      // The function keys are the browser's (F5 reload, F11 full screen, F12 tools): they pass straight through and do not start it.
-      if (e && e.type === 'keydown' && /^F\d+$/.test(e.code)) return;
-      // Only the first click or key, and it does nothing else: no menu button pressed through it, no key reaching the game.
-      if (e) { e.preventDefault(); e.stopPropagation(); }
-      // The click that follows the press would land on whatever menu button is under the fading screen.
-      if (e && e.type === 'pointerdown') window.addEventListener('click', (c) => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true });
-      v.removeEventListener('pointerdown', go);
-      window.removeEventListener('keydown', go, true);
+  // The title's music. Browsers keep a page quiet until it is touched, so there it starts with the first click or key, whatever that was
+  // for. The desktop app has no such rule and starts it straight away.
+  wakeSound() {
+    if (window.desktop) { this.audio.init(); return; }
+    const touches = ['pointerdown', 'pointerup', 'keydown'];
+    const go = () => {
       this.audio.init();
-      v.classList.add('out');
-      setTimeout(() => v.remove(), 1700);
+      // Not every touch counts with the browser (Escape does not): keep at it until the sound is going.
+      if (!this.audio.ctx || this.audio.ctx.state === 'running') for (const t of touches) window.removeEventListener(t, go, true);
     };
-    v.addEventListener('pointerdown', go);
-    window.addEventListener('keydown', go, true);
+    for (const t of touches) window.addEventListener(t, go, true);
   }
 
   // --- Game flow ---------------------------------------------------------------------------------------
@@ -2550,12 +2623,9 @@ class Game {
     this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; });
   }
 
-  // The title's buttons, once the view is there to be seen: a moment after the black has gone, and after the first click if the screen
-  // asking for it is still up.
+  // The title's buttons, once the view is there to be seen: a moment after the black has gone.
   menuShowUi() {
     clearTimeout(this.menuUiT);
-    const boot = document.getElementById('boot-veil');
-    if (boot && boot.classList.contains('on') && !boot.classList.contains('out')) { this.menuUiT = setTimeout(() => this.menuShowUi(), 200); return; }
     this.menuUiT = setTimeout(() => document.getElementById('menu').classList.remove('wait'), 1800);
   }
 
@@ -2657,6 +2727,8 @@ class Game {
     W.floatQueue.length = 0;
     W.damage.clear();
     W.initWalk();
+    if (this.decals) this.decals.clear();
+    if (this.litter) this.litter.clear();
     W.stats.quads = 0;
     this.horde.corpseCount = 0;
     this.horde.corpseHead = 0;
@@ -3369,6 +3441,7 @@ class Game {
     // The roofs decide where the rain shows now, drop by drop, so a window still has weather behind it.
     map.update(cam.x, cam.z);
     if (play) this.grassMap.update(cam.x, cam.z);
+    if (play) this.litter.update(dt, cam, Math.min(1, r.quality.view / 288));
     r.rainVis = 1;
     r.rainIndoor = play ? Math.min(1, Math.max(0, (1 - P.skyVis) / .92)) : 0;
     if (play) this.drips.update(dt, cam);
@@ -3927,6 +4000,7 @@ class Game {
     // The floods only flash red for the real thing, not the slow siren.
     const siren = this.campSim && this.campSim.alarmLevel >= 1 ? this.campSim.alarm : null;
     const raised = this.campSim && this.campSim.alarm;
+    this.lightRooms(px, pz);
     for (const c of this.layout.camps) {
       const dx = c.cx - px, dz = c.cz - pz;
       if (dx * dx + dz * dz > 300 * 300) continue;
@@ -3998,6 +4072,23 @@ class Game {
       r.addLight(l.x, l.y, l.z, l.r, l.cr * k, l.cg * k, l.cb * k);
     }
     this.flushLights(px, pz);
+  }
+
+  // The light in the rooms of the settlement you are in or coming up to, for its windows and what is seen through them (roomlight.js). Each
+  // is worked out as you get near it, a little a frame, and kept up with whatever is knocked out of it. One that has fallen has none.
+  lightRooms(px, pz) {
+    const W = this.world, sim = this.campSim;
+    if (!W.rooms || this.frame % 30 === 0) {
+      let best = null, near = 260;
+      for (const c of this.layout.camps) {
+        if (sim && sim.state[c.id].status === 'overrun') continue;
+        const d = Math.hypot(Math.max(c.x0 - px, 0, px - c.x1), Math.max(c.z0 - pz, 0, pz - c.z1));
+        if (d < near) { near = d; best = c; }
+      }
+      if (best !== (W.rooms ? W.rooms.camp : null)) W.rooms = best ? new RoomLight(best, this.layout.ground, W.edits) : null;
+      if (this.renderer.roomBox && !(W.rooms && this.roomsShown === W.rooms)) { this.renderer.setRooms(null); this.roomsShown = null; }
+    }
+    if (W.rooms) W.rooms.work(1.5, (part) => { this.renderer.setRooms(W.rooms, part); this.roomsShown = W.rooms; });
   }
 
   // Looks at a burning floor in the loaded world to find its face: walk out from the middle of the building along the floor slab to
@@ -4171,6 +4262,8 @@ class Game {
     if (r.sky.night <= .97) this.collapseShadowDirty = false;
     r.renderWorld(this.world, this.far,
       (g) => {
+        this.decals.draw(g, r);
+        this.litter.draw(g, r);
         this.actors.draw(g, r);
         { const rd = this.bikes.ride; r.rideSpeed = rd ? Math.hypot(rd.vx || 0, rd.vz || 0) : 0; }
         this.particles.drawCubes(g, r);
@@ -4209,8 +4302,9 @@ window.ACEZ = game;
 {
   const v = document.getElementById('menu-version');
   if (v) {
-    v.textContent = VERSION;
-    const show = (hash) => { BUILD.commit = hash.slice(0, 7); v.textContent = BUILD.commit; };
+    const trial = NEW_PROVIDENCE ? ', new settlements test' : '';
+    v.textContent = VERSION + trial;
+    const show = (hash) => { BUILD.commit = hash.slice(0, 7); v.textContent = BUILD.commit + trial; };
     (async () => {
       const get = async (f) => { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw new Error(f); return (await r.text()).trim(); };
       try {

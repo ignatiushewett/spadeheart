@@ -1,0 +1,150 @@
+// The new Carver Yard, on trial: the old mill village as it was worked out in the Mercer walkthrough, stood on the plots, gates and lanes it
+// already has. The timber church with its bell tower on the square, the mill houses in brick round it, the pub they call the Millrace, and
+// the basketball court with nothing on it now but basketball.
+//   refitCarver  goes over the finished plan, as the others' do
+//   MILL         puts what is its own in the world
+// Heights here count from the floor: y 0 is the floor itself, y 1 the first row above it.
+import { STREET_Y } from './constants.js';
+import { M } from './materials.js';
+import { h2 } from './rng.js';
+import { LIE, empty, frame, liftCar, makeBeds, paintWall, parkCar, placer, pub, seatPub, spread, ward } from './providence.js';
+import { RISE, aroundDesk, fitOut, kitchen, school, walkup } from './refuge.js';
+import { pew, pewSeat, stock } from './finishes.js';
+
+const REBUILT = { stall: 7, hallchurch: 24, bar: 13, shack: 8, rowhouse: 0, school: 10, kitchen: 10, mechyard: 7, workshop: 9, table: 5, wreck: 4 };
+const ADDED = new Set(['bonfire', 'tower', 'clinic', 'tent', 'bunk', 'shelter', 'garden', 'crops', 'lights', 'flood', 'laundry', 'court']);
+const MILLRACE = { name: 'THE MILLRACE', ink: '#67372b', span: 14, wall: M.BRICK_B, roof: M.SHINGLE, trim: M.RUST, post: M.LOG, floor: M.WOOD_FLOOR };
+
+export function refitCarver(c, clear) {
+  const ox = c.cx - 176, oz = c.cz - 128;
+  spread(c, clear, ox, oz, () => [0, 0]);
+  c.maxY = Math.max(c.maxY, STREET_Y + 38);   // the cross on the church
+  for (const p of c.parts) {
+    const lx = p.x0 - ox, lz = p.z0 - oz;
+    if (p.t === 'flag') {
+      // The two flags on the square, out from under the front of the church.
+      const dx = p.x0 < c.square.x ? 6 : -4;
+      clear(p.x0 - 1, p.z0 - 1, p.x1 + 1, p.z1 + 1);
+      p.x0 += dx; p.x1 += dx; p.z0 += 3; p.z1 += 3;
+      continue;
+    }
+    if (ADDED.has(p.t)) {
+      p.refit = 'added'; p.kit = 'mill';
+      if (p.t === 'tent' || p.t === 'bunk' || p.t === 'shelter') makeBeds(c, p);
+      else if (p.t === 'garden') p.across = h2(lx, lz) % 3 === 0;
+      else if (p.t === 'clinic') ward(c, p);
+      else if (p.t === 'court') courtside(c, p, clear);
+      continue;
+    }
+    if (!(p.t in REBUILT)) continue;
+    p.refit = true; p.kit = 'mill'; p.h = REBUILT[p.t];
+    if (p.t !== 'stall' && p.t !== 'table') clear(p.x0, p.z0, p.x1, p.z1);
+    if (p.t === 'hallchurch') congregation(c, p);
+    else if (p.t === 'bar') { seatPub(c, p); p.pub = MILLRACE; p.far = M.BRICK_B; p.roof = M.SHINGLE; }
+    else if (p.t === 'wreck') parkCar(p);
+    else fitOut(c, p, lx, lz);
+  }
+  liftCar(c);
+  paintWall(c, 'CARVER YARD', { S: ['MARKET', 'MILL ROAD'], E: ['OLD COURT', 'WATER INSIDE'] });
+  survivorsBed(c);
+}
+
+// Where a survivor comes to: as ever, the top floor of a walk-up on the far side of the place from the church, out at the edge with its front
+// to the wall and towards a corner. The bed has its foot to the window they get up and stand at, and the floor is theirs alone.
+function survivorsBed(c) {
+  const mid = (p) => [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2], from = (p) => Math.hypot(mid(p)[0] - c.clerk.doorX, mid(p)[1] - c.clerk.doorZ);
+  const corner = (p) => Math.min(...[c.x0, c.x1].flatMap((x) => [c.z0, c.z1].map((z) => Math.hypot(mid(p)[0] - x, mid(p)[1] - z))));
+  const score = (p) => (p.face === 'N' ? p.z0 - c.z0 : c.z1 - p.z1) - 25 * p.floors + .05 * corner(p);
+  const homes = c.parts.filter((p) => p.t === 'rowhouse' && p.floors > 1 && frame(p).d >= 10), reach = Math.max(0, ...homes.map(from)), far = Math.min(reach, Math.max(110, reach * .7));
+  const home = homes.filter((p) => from(p) >= far).sort((a, b) => score(a) - score(b))[0];
+  if (!home) return;
+  for (const p of c.parts) delete p.wake;   // not where it was in the old place
+  const F = frame(home), { w, d } = F, f = home.floors - 1, S = home.face === 'S', [x, z] = F.at(w - 2, 4.6), [standX, standZ] = F.at(w - 1 - (w >= 11 ? 1.5 : 1), (d + 3) / 2);
+  home.wake = f;
+  c.wakeBed = { x, y: STREET_Y + RISE * f, z, feet: S ? 1 : -1, kind: 'sleep', yaw: S ? 0 : Math.PI, standX, standZ, lookYaw: (S ? Math.PI : 0) - .12, lookPitch: .02 };
+}
+
+// The church's people: the clerk at the desk across the top of the aisle and the queue down it, the pews, and the four beds behind the desk.
+const PEWS = [10, 14, 18, 22], DESK = 6;
+function congregation(c, p) {
+  empty(c, p); aroundDesk(c, p);
+  const { w, d, at } = frame(p), place = placer(p), mid = w / 2, hall = (x, z, kind, dx, dz, extra) => c.hallPois.push(place(x, z, kind, dx, dz, { hall: true, ...extra }));
+  p.far = M.PLANK; p.roof = M.SHINGLE_R;
+  for (const x of [4, 7, 16, 19]) c.pois.push(place(x, 1 + LIE, 'sleep', 0, 1));
+  const [doorX, doorZ] = at(mid, d - 1.5);
+  c.clerk = { ...place(mid, 5.2, 'stand', 0, 1), doorX, doorZ };
+  c.spots.pulpit = place(6.5, 8, 'stand', 0, 1);
+  c.spots.aisle = place(mid, 17, 'stand', 0, 1);
+  c.hallPois = [];
+  for (const x of [3, 14]) for (const z of PEWS) for (const k of [.9, 2.5, 4.1]) if (h2(x + k * 10, z) % 5) hall(x + k, z + .5, 'sit', 0, -1, { seat: true });
+  for (const [x, z] of [[3.4, 8.1], [18.6, 8.1], [4, 26], [18.6, 26]]) { hall(x - .8, z, 'talk', 1, 0); hall(x + .8, z + .2, 'talk', -1, 0); }
+  c.hallQueue = [];
+  for (let k = 0; k < 10; k++) { const q = place(mid + [0, .2, -.15][k % 3], 8 + k * 1.5, 'stand', 0, -1, { hall: true }); q.yaw = Math.atan2(c.clerk.x - q.x, c.clerk.z - q.z); c.hallQueue.push(q); }
+}
+
+// The old firing range is gone from the court, and there are benches to watch from.
+function courtside(c, p, clear) {
+  const { w, d } = frame(p), place = placer(p);
+  p.range = false;
+  clear(p.x0, p.z0, p.x1, p.z1);
+  for (const x of [6, w - 14]) for (const k of [1.5, 4, 6.5]) c.pois.push(place(x + k, d - 1.5, 'sit', 0, -1, { seat: true }));
+}
+
+// --- The buildings -----------------------------------------------------------------------------------------------------------------
+export const MILL = { hallchurch: church, bar: pub, rowhouse: walkup, school, kitchen, court };
+
+// One timber nave on a dark skirting under a steep roof of shingles, and the bell tower over the door. Pews down either side of the aisle, the
+// clerk's desk across the top of it, and beds behind that for whoever has nowhere else.
+function church(p, { b, pane, panel, top, lamps, w, bed }) {
+  const end = 28, mid = w >> 1;
+  b(0, 0, 0, w, 1, end + 1, M.WOOD_FLOOR);
+  b(1, 1, 1, w - 2, 10, end - 1, 0);
+  b(mid - 2, 0, 1, 5, 1, 31, M.WOOD_D);
+  for (const z of [0, end]) { b(0, 1, z, w, 10, 1, M.PLANK); b(0, 1, z, w, 2, 1, M.WOOD_D); }
+  // Four tall windows down each side, evenly between the posts.
+  for (const x of [0, w - 1]) { b(x, 1, 1, 1, 10, end - 1, M.PLANK); b(x, 1, 1, 1, 2, end - 1, M.WOOD_D); for (const z of [4, 10, 16, 22]) pane(x, z, 3, 1, 4, 5); }
+  for (const x of [4, 16]) pane(x, end, 3, 0, 4, 5);
+  for (let i = 0; i <= mid; i++) {
+    const y = 11 + i, length = i < 8 ? 30 : 25;
+    for (const z of [0, end]) b(i, y, z, w - 2 * i, 1, 1, M.PLANK);
+    for (const x of i === mid ? [i] : [i, w - 1 - i]) { b(x, y, 0, 1, 1, length, i === mid ? M.WOOD_D : M.SHINGLE_R); if (i) b(x, y - 1, 0, 1, 1, length, M.SHINGLE_R); }
+  }
+  for (const z of [2, 8, 14, 20, 26]) {
+    b(1, 9, z, w - 2, 1, 1, M.WOOD_D);
+    for (const x of [1, w - 2]) b(x, 1, z, 1, 8, 1, M.LOG);
+    lamps(2, 8, z, w - 4, 1, 2, 1);
+  }
+  // The way in goes through under the tower.
+  b(9, 1, 25, 5, 23, 6, 0);
+  for (const x of [8, 14]) { b(x, 1, 25, 1, 17, 6, M.PLANK); for (const z of [25, 30]) b(x, 1, z, 1, 26, 1, M.LOG); }
+  for (const z of [25, 30]) b(9, 7, z, 5, 10, 1, M.PLANK);
+  b(9, 7, 26, 5, 1, 4, M.WOOD_D); lamps(9, 6, 26, 5, 4);
+  pane(10, 30, 3, 0, 10, 5);
+  for (const y of [17, 27]) b(8, y, 25, 7, 1, 6, M.WOOD_D);
+  // The bell, hung from a yoke across the open top.
+  b(9, 26, 28, 5, 1, 1, M.IRON); b(11, 25, 28, 1, 1, 1, M.COPPER); b(10, 23, 27, 3, 2, 3, M.COPPER);
+  b(9, 22, 27, 5, 1, 3, M.COPPER); b(10, 22, 26, 3, 1, 5, M.COPPER); b(11, 21, 28, 1, 1, 1, M.IRON);
+  for (let i = 0; i < 4; i++) b(7 + i, 28 + i, 24 + i, 9 - 2 * i, 1, 8 - 2 * i, i === 3 ? M.WOOD_D : M.SHINGLE_R);
+  b(11, 32, 27, 1, 5, 1, M.IRON); b(10, 35, 27, 3, 1, 1, M.IRON);
+  // Its colours either side of the door, and sandbags well clear of the way in.
+  for (const x of [2, 19]) { b(x, 7, 29, 2, 5, 1, M.AWN_R); b(x, 12, 29, 2, 2, 1, M.AWN_G); b(x, 14, 29, 2, 1, 1, M.WOOD_D); }
+  for (const x of [1, 15]) { b(x, 1, 30, 7, 1, 2, M.SANDBAG); b(x + 1, 2, 30, 5, 1, 1, M.SANDBAG); }
+  for (const x of [3, 14]) for (const z of PEWS) {
+    b(x, 1, z, 6, 1, 2, M.WOOD); b(x, 2, z + 1, 6, 1, 1, M.WOOD);
+    top(x, 1, z, 6, 1, pewSeat); top(x, 2, z + 1, 6, 1, pewSeat);
+    panel(x, 1, z + 1, 6, 2, pew); panel(x + 5, 2, z + 1, 6, 1, pew, 2); panel(x + 5, 1, z, 6, 1, pew, 2);
+    panel(x, 1, z, 2, 1, pew, 3); panel(x, 2, z + 1, 1, 1, pew, 3);
+    panel(x + 5, 1, z + 1, 2, 1, pew, 1); panel(x + 5, 2, z + 1, 1, 1, pew, 1);
+  }
+  for (const x of [3, 6, 15, 18]) bed(x, 1);
+  b(mid - 2, 1, DESK, 5, 1, 1, M.WOOD);
+  pane(mid - 2, 0, 5, 0, 5, 4);
+  b(mid - 2, 1, 1, 5, 3, 1, M.WOOD_D); panel(mid - 2, 1, 1, 5, 3, stock('books', mid));
+}
+
+// The free-throw lanes painted back in.
+function court(p, { b, w, d }) {
+  const mid = (d >> 1) - 1;
+  for (const a of [1, w - 7]) { for (const k of [mid - 3, mid + 3]) b(a, 0, k, 6, 1, 1, M.LINE_W); b(a === 1 ? 6 : a, 0, mid - 3, 1, 1, 7, M.LINE_W); }
+  for (const a of [6, w - 14]) { b(a, 1, d - 2, 8, 1, 1, M.WOOD); b(a, 1, d - 1, 8, 2, 1, M.WOOD_D); }
+}

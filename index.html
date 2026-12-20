@@ -42,10 +42,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .menu-title h1 { font-family: var(--title); white-space: nowrap; flex: none; margin: 0; color: var(--ink); font-size: 38px; font-weight: 700; line-height: 1; letter-spacing: .035em; }
 /* The first A is a spade, cut to the same height and weight as the letters round it. */
 .menu-title h1 .logo-a svg { height: .7em; width: auto; margin: 0 .03em; vertical-align: baseline; display: inline-block; }
-#menu { transition: opacity 1.4s ease; }
-#menu.wait { opacity: 0; pointer-events: none; transition: none; }
+/* Faded in one by one, never the menu round them: inside anything part see-through a button has nothing behind it to blur, and the blur
+   would jump in at the very end. */
+#menu .menu-title, #menu #menu-version { transition: opacity 1.4s ease; }
+#menu.wait { pointer-events: none; }
+#menu.wait .menu-title, #menu.wait .menu-list button, #menu.wait #menu-version { opacity: 0; transition: none; }
 #menu .menu-list { gap: 6px; width: 224px; }
-#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: rgba(14,14,13,.62); border: 1px solid rgba(233,228,216,.16); backdrop-filter: blur(6px); transition: color .12s, background .12s, border-color .12s; }
+#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: rgba(14,14,13,.62); border: 1px solid rgba(233,228,216,.16); backdrop-filter: blur(6px); transition: color .12s, background .12s, border-color .12s, opacity 1.4s ease; }
 #menu .menu-list button:hover, #menu .menu-list button:focus-visible { color: var(--amber); background: rgba(42,17,15,.78); border-color: var(--amber); transform: none; outline: none; }
 #menu .menu-list button[disabled] { display: none; }
 .menu-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -218,12 +221,11 @@ select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); 
 .trk.op.lost b { color: #ff7a6a; }
 #right-col { position: absolute; right: 22px; top: 256px; width: 270px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 /* Out of the way until there is something to see: these sink back when nothing in them has changed for a few seconds. */
-#vitals, #weapon-box, #status, #tracker, #hotbar { transition: opacity .9s ease; }
+#vitals, #weapon-box, #status, #hotbar { transition: opacity .9s ease; }
 #vitals.idle { opacity: .18; }
 #weapon-box.idle { opacity: .28; }
 #weapon-box.idle #hotbar { opacity: 0; }
 #status.idle { opacity: .4; }
-#tracker.idle { opacity: 0; }
 #hud.no-map #minimap { display: none; }
 /* F1: nothing on screen but the world and what you are holding. The screen fade and a scope still show. */
 #hud.hud-off > :not(#sleep-veil):not(#scope):not(#overhead) { visibility: hidden !important; }
@@ -737,10 +739,10 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 /* Starting up: the name and the mark, and a bar. No words. */
 #load-brand { display: none; margin: 0 0 18px; }
 #loading.boot #load-brand { display: flex; }
+/* The spade turns like a coin. Only its transform moves, so it keeps turning while the game is busy loading. */
+#load-brand .logo-a { display: inline-block; will-change: transform; animation: spade-spin 2.4s linear infinite; }
+@keyframes spade-spin { to { transform: rotateY(360deg); } }
 #loading.boot #load-title, #loading.boot #load-sub { display: none; }
-/* After the first load: the mark, and one click to wake the sound up before the menu fades in. */
-#boot-veil { position: fixed; inset: 0; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; background: #000; cursor: pointer; opacity: 1; transition: opacity 1.6s ease; }
-#boot-veil.on { display: flex; }
 /* Black over the title screen until the view behind it has been built, then a slow fade up into it. */
 #menu-veil { position: fixed; inset: 0; z-index: 99; background: #000; opacity: 0; pointer-events: none; }
 /* The title screen's buttons sit over the black while the view behind them builds: the menu is there at once, and the city fades in under it. */
@@ -748,9 +750,6 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 #menu-veil.on { opacity: 1; pointer-events: auto; }
 #menu-veil.out { opacity: 0; pointer-events: none; transition: opacity 2.2s ease; }
 #menu-veil.dim { opacity: 1; pointer-events: none; transition: opacity 2.4s ease; }
-#boot-veil.out { opacity: 0; pointer-events: none; }
-#boot-veil .menu-title { margin: 0 0 26px; }
-#boot-veil .click { color: var(--dim); font-size: 15px; letter-spacing: .04em; }
 #death { flex-direction: column; align-items: center; justify-content: center; }
 /* The veil comes down slowly, darkest where the words are, so they read over a lit street or a blaze as well as the dark. */
 #death::before { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(ellipse 60% 55% at center, rgba(14,3,3,.8), rgba(0,0,0,.93) 78%); }
@@ -868,6 +867,9 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
       <div class="ng-label" id="camp-label">Where you start</div>
       <div class="camp-grid" id="camp-grid"></div>
       <div class="camp-blurb" id="camp-blurb"></div>
+      <div class="ng-label">Settlements</div>
+      <div class="camp-grid" id="prov-grid"><button class="camp" data-prov="old">Current</button><button class="camp" data-prov="new">New (test)</button></div>
+      <div class="camp-blurb" id="prov-blurb"></div>
     </div>
     <div class="panel-foot"><button class="btn" id="ng-back">Back</button><button class="btn" id="ng-continue" style="display:none">Continue sandbox</button><button class="btn primary" id="ng-start">Enter the city</button></div>
   </div>
@@ -1059,14 +1061,13 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 </div>
 
 <div id="loading" class="screen on boot">
-  <div id="load-brand" class="menu-title"><h1 aria-label="Spadeheart">SP<span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg></span>DEHEART</h1></div>
+  <div id="load-brand" class="menu-title"><h1 aria-label="Spadeheart"><span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg></span></h1></div>
   <div id="load-title"></div>
   <div id="load-bar"><i></i></div>
   <div id="load-sub"></div>
 </div>
 
 <div id="menu-veil"></div>
-<div id="boot-veil"><div class="menu-title"><h1 aria-label="Spadeheart">SP<span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg></span>DEHEART</h1></div><div class="click">Click to start</div></div>
 
 <div id="error" class="screen"><h2>The game could not start</h2><pre id="error-text"></pre></div>
 

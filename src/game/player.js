@@ -9,6 +9,8 @@ const R = .34;
 const HEIGHT = 2.72, CROUCH_H = 1.8;
 const EYE = 2.45, CROUCH_EYE = 1.5;
 const rand = Math.random;
+// How big a hole a round leaves in what it hits: a pellet's small, a heavy rifle's big.
+const bulletHole = (it) => (it.pellets ? .62 : Math.min(1.15, Math.max(.85, .8 + it.dmg / 250)));
 const STEP_SURFACES = new Map();
 for (const id of [M.WOOD_FLOOR, M.PLANK, M.WOOD, M.WOOD_D, M.BLOCK_WOOD, M.LOG, M.TRUNK, M.CRATE, M.CRATE_OPEN]) STEP_SURFACES.set(id, 'step_wood');
 for (const id of [M.GRASS, M.GRASS2, M.GRASS_DRY, M.LEAF, M.LEAF2, M.LEAF3, M.HAY, M.REED]) STEP_SURFACES.set(id, 'step_leaves');
@@ -305,7 +307,7 @@ export class Player {
       if (it.cure) this.infection = Math.max(0, this.infection - it.cure);
       if (it.stim) this.stim = it.stim;
       this.remove(id, 1);
-      this.g.audio.simple('pickup');
+      this.g.audio.simple(it.type === 'med' ? 'heal' : 'pickup');
       return true;
     }
     if (it.type === 'gun' || it.type === 'melee' || it.type === 'throw' || it.type === 'block') {
@@ -941,10 +943,13 @@ export class Player {
       g.particles.debris(hit.x, hit.y, hit.z, hit.id, 2, 2.4);
       g.particles.dust(px, py, pz, 1, .5);
       g.audio.simple('block', px, py, pz);
+      let broke = 0;
       if (it.blockDmg) {
-        const broke = w.hit(hit.x, hit.y, hit.z, it.blockDmg * (g.campWall(hit.x, hit.y, hit.z) ? .3 : 1));
+        broke = w.hit(hit.x, hit.y, hit.z, it.blockDmg * (g.campWall(hit.x, hit.y, hit.z) ? .3 : 1));
         if (broke) { g.onVoxelBroken(hit.x, hit.y, hit.z, broke); }
       }
+      // The hole it leaves, if the block is still there: a pellet's is small, a heavy rifle's big.
+      if (!broke && g.decals) g.decals.add(hit.x, hit.y, hit.z, hit.id, hit.nx, hit.ny, hit.nz, px, py, pz, bulletHole(it));
     }
     if (tracer) g.particles.tracer(mx, my, mz, o[0] + dx * endT, o[1] + dy * endT, o[2] + dz * endT);
     return any;

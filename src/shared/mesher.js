@@ -1,7 +1,8 @@
 // Greedy voxel mesher with per-vertex ambient occlusion and a coarse sky-visibility term.
 // Vertex layout (8 bytes): x,y,z,normal | id,ao,sky,lift (bit 0 on a grass block's top edge: the shader raises it in the wind;
-// bit 1 on leaves meshed for distance, which hold still)
-import { CS, WX, WZ, STREET_Y, G } from './constants.js';
+// bit 1 on distant leaves, bits 4-7 for crown height or natural log axis).
+import { CS, CW, WX, WZ, STREET_Y, G } from './constants.js';
+import { cutWood } from './stumps.js';
 import { FLAGS, F_GLASS, F_LEAF, F_CLOTH, F_FLAG, F_MOVER, M, PANE } from './materials.js';
 
 const P = CS + 2;
@@ -23,12 +24,13 @@ TREE_LEAF[M.LEAF] = TREE_LEAF[M.LEAF2] = TREE_LEAF[M.LEAF3] = 1;
 const WAVE = new Uint8Array(256);
 WAVE[M.GRASS] = WAVE[M.GRASS2] = WAVE[M.GRASS_DRY] = 1;
 
-export function makeMesher(L) {
+export function makeMesher(L, stumpKind) {
   const { height, terr, lot, edge, ground } = L;
   const mask = new Int32Array(CS * CS);
   const opaque = { buf: new Uint8Array(1 << 21), n: 0 };
   const glass = { buf: new Uint8Array(1 << 19), n: 0 };
   const topCache = new Uint8Array(46 * 46);
+  const woodAxes = new Uint8Array(CS * CS * CS);
 
   const topAt = (ox, oz, x, z) => topCache[(x + 7) + (z + 7) * 46];
 
@@ -54,7 +56,7 @@ export function makeMesher(L) {
     return 0;
   };
   // dry: the face looks out into a pane of glass (a window sill, the frame round it), so no rain reaches it whatever is beyond.
-  function quad(t, x, y, z, ax, du, dv, n, id, ao, sky, dry = 0) {
+  function quad(t, x, y, z, ax, du, dv, n, id, ao, sky, dry = 0, canopyBase = null, woodAxis = 0) {
     grow(t, 32);
     const b = t.buf;
     let i = t.n;
@@ -68,7 +70,8 @@ export function makeMesher(L) {
     const cloth = !hold && (FLAGS[id] & F_CLOTH);
     const emit = (px, py, pz, a) => {
       b[i++] = px; b[i++] = py; b[i++] = pz; b[i++] = ni;
-      b[i++] = id; b[i++] = a; b[i++] = sky; b[i++] = (wave && py === topY ? 1 : 0) | hold | (cloth ? pinned(px, py, pz) : 0) | (dry ? 8 : 0);
+      const detail = canopyBase === null ? woodAxis : Math.min(15, py - canopyBase);
+      b[i++] = id; b[i++] = a; b[i++] = sky; b[i++] = (wave && py === topY ? 1 : 0) | hold | (cloth ? pinned(px, py, pz) : 0) | (dry ? 8 : 0) | (detail << 4);
     };
     if (flip) {
       emit(x + ux, y + uy, z + uz, a1);
@@ -90,6 +93,20 @@ export function makeMesher(L) {
     glass.n = 0;
     still = lod ? 1 : 0;
     const ox = cx * CS, oy = cy * CS, oz = cz * CS;
+    // LOG also builds gates and houses. Only mark the actual stump plots.
+    if (stumpKind !== undefined) {
+      const col = cx + cz * CW, { binStart, binData, props } = L;
+      woodAxes.fill(0);
+      for (let i = binStart[col]; i < binStart[col + 1]; i++) {
+        const k = binData[i];
+        if (props[k] !== stumpKind) continue;
+        cutWood(props[k+1], props[k+2], props[k+3], terr, (x, y, z, axis) => {
+          x -= ox; y -= oy; z -= oz;
+          if (x >= 0 && x < CS && y >= 0 && y < CS && z >= 0 && z < CS)
+            woodAxes[x + CS * (y + CS * z)] = axis;
+        });
+      }
+    }
     for (let z = -7; z < 39; z++) for (let x = -7; x < 39; x++) {
       const wx = ox + x, wz = oz + z;
       let t = 0;
@@ -198,6 +215,7 @@ export function makeMesher(L) {
               if (wy >= topAt(ox, oz, sx - 2, sz - 2)) open++;
               if (wy >= topAt(ox, oz, sx + 2, sz + 2)) open++;
               v = id | ((lip ? 255 : a0 | (a1 << 2) | (a2 << 4) | (a3 << 6)) << 8) | (open << 16) | (nbG && !selfG ? 1 << 20 : 0);
+              if (id === M.LOG) v |= woodAxes[x + CS * (y + CS * z)] << 21;
               any = true;
             }
           }
@@ -228,7 +246,14 @@ export function makeMesher(L) {
           if (nz > 0) z += 1;
           const id = v & 255, ao = (v >> 8) & 255, sky = (v >> 16) & 15;
           const target = (!lod && (FLAGS[id] & F_GLASS)) ? glass : opaque;
-          quad(target, x, y, z, ax, w, h, a, id, ao, Math.round(sky / 8 * 255), (v >> 20) & 1);
+          // The first two cells above soil also use leaf IDs for planted crops.
+          let canopyBase = null;
+          if (ground && TREE_LEAF[id]) {
+            const column = (oz + z - Math.max(0, nz)) * WX + ox + x - Math.max(0, nx);
+            const base = STREET_Y + terr[column] - oy;
+            if (y - Math.max(0, ny) >= base + 2) canopyBase = base;
+          }
+          quad(target, x, y, z, ax, w, h, a, id, ao, Math.round(sky / 8 * 255), (v >> 20) & 1, canopyBase, (v >> 21) & 3);
           i += w;
         }
       }

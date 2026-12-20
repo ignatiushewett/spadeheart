@@ -72,6 +72,9 @@
  "pickup": [
   "sfx/canvas_bag.ogg"
  ],
+ "heal": [
+  "sfx/heal.ogg"
+ ],
  "flesh": [
   "sfx/punch_1.ogg",
   "sfx/punch_2.ogg"

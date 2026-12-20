@@ -150,6 +150,7 @@ export class CampSim {
         if (d >= -1 && d <= 0) H.damage(q, 999, false, H.px[q], H.py[q], H.pz[q], false);
       });
       for (let k = 0; k < h.cells.length; k += 4) if (!W.get(h.cells[k], h.cells[k + 1], h.cells[k + 2])) W.set(h.cells[k], h.cells[k + 1], h.cells[k + 2], h.cells[k + 3]);
+      g.litter.clearBox(h.x - 8, h.z - 8, h.x + 8, h.z + 8);
       holes.splice(i, 1);
       H.nearDirty = true;
       if (Math.hypot(P.x - h.x, P.z - h.z) < 60) g.ui.toast(`${c.name} has boarded up the hole in its wall.`);
@@ -1435,7 +1436,7 @@ export class CampSim {
         if (s.breaches.some((b) => b.side === side) || (!late && (!h || h.n < 3))) continue;
         const horiz = side === 'N' || side === 'S', lo = (horiz ? c.x0 : c.z0) + 12, hi = (horiz ? c.x1 : c.z1) - 12;
         const t = h && h.n ? h.sum / h.n : lo + rand() * (hi - lo);
-        this.carve(c, s, side, Math.floor(Math.max(lo, Math.min(hi, t))), true);
+        this.carve(c, s, side, Math.floor(Math.max(lo, Math.min(hi, t))), true, true);
         break;
       }
     }
@@ -1455,19 +1456,24 @@ export class CampSim {
       const at = Math.floor(Math.max(lo, Math.min(hi, t))), wide = 2 + Math.floor(rand() * 4);
       const y0 = rand() < .5 ? STREET_Y : STREET_Y + 1 + Math.floor(rand() * c.hc), y1 = STREET_Y + c.hc + 2;
       const ix = side === 'W' ? 1 : side === 'E' ? -1 : 0, iz = side === 'N' ? 1 : side === 'S' ? -1 : 0;
-      const bx = side === 'W' ? c.x0 : side === 'E' ? c.x1 - 1 : at, bz = side === 'N' ? c.z0 : side === 'S' ? c.z1 - 1 : at;
-      let gone = 0, sample = 0;
-      for (let d = -1; d < 4; d++) for (let a = 0; a < wide; a++) for (let y = y0; y <= y1; y++) {
+      const bx = side === 'W' ? c.x0 : side === 'E' ? c.x1 : at, bz = side === 'N' ? c.z0 : side === 'S' ? c.z1 : at;
+      // From the coping, a block out from the wall, to the inner edge of the walkway.
+      const gone = [];
+      for (let d = -1; d < 5; d++) for (let a = 0; a < wide; a++) for (let y = y0; y <= y1; y++) {
         const x = bx + ix * d + (horiz ? a : 0), z = bz + iz * d + (horiz ? 0 : a), id = W.get(x, y, z);
         if (!id || HP[id] === 255) continue;
-        if (W.set(x, y, z, 0)) { gone++; sample = id; }
+        if (W.set(x, y, z, 0)) gone.push(x, y, z, id);
       }
-      if (!gone) continue;
+      if (!gone.length) continue;
+      // In, the way they are pushing it, or now and then back out over them.
+      const over = rand() < .8 ? 1 : -1;
+      g.tornDown(gone, ix * over, iz * over);
+      g.tornRubble(gone, ix * over, iz * over);
       W.queueFloatCheck(bx, y1, bz);
-      W.floatQueue.push(bx + ix * 4, y0 + 2, bz + iz * 4, 1);
+      W.floatQueue.push(bx + ix * 5, y0 + 2, bz + iz * 5, 1);
       this.crush(c, bx, bz, wide + 3);
       if (Math.hypot(bx - P.x, bz - P.z) < 130) {
-        g.particles.debris(bx, y0 + 2, bz, sample, 5, 7);
+        g.particles.debris(bx, y0 + 2, bz, gone[3], 5, 7);
         g.particles.dust(bx, y0 + 2, bz, 5, 3);
         if (rand() < .3) g.audio.collapse(bx, y0 + 2, bz, .3);
       }
@@ -1526,6 +1532,10 @@ export class CampSim {
       const out = W.explode(x, y, z, r, 34);
       if (!out.length) continue;
       if (mend) for (let k = 0; k < out.length; k += 4) this.noteBroken(out[k], out[k + 1], out[k + 2], out[k + 3]);
+      // Any way it likes; and once nobody is coming back to clear up, the lumps of it are left lying as well.
+      const way = rand() * 6.283, wx = Math.cos(way), wz = Math.sin(way);
+      g.tornDown(out, wx, wz);
+      if (!mend) g.tornRubble(out, wx, wz, .14);
       if (edge === 0 && y > STREET_Y + 4) this.crush(c, x, z, r + 2);
       if (Math.hypot(x - P.x, z - P.z) < 110) {
         g.particles.debris(x, y, z, out[3], 3, 6, true);
@@ -1633,8 +1643,8 @@ export class CampSim {
     return null;
   }
 
-  // Punch a real hole in the wall.
-  carve(c, s, side, tc, silent = false) {
+  // Punch a real hole in the wall. silent: nobody is told. seen: it happens in front of whoever is there, so it is seen to come down.
+  carve(c, s, side, tc, silent = false, seen = !silent) {
     // One hole to a side, so never more than four. Once a side has given way the crowd uses that.
     if (s.breaches.some((b) => b.side === side)) return false;
     s.wear = Math.min(1, (s.wear || 0) + .07);
@@ -1682,7 +1692,8 @@ export class CampSim {
     for (const gate of st.gates) {
       if (gate.def.side === side && Math.abs(gate.def.tc - tc) < 9) gate.broken = true;
     }
-    s.breaches.push({ side, tc, x: midX, z: midZ, cells, t: 0 });
+    const breach = { side, tc, x: midX, z: midZ, cells, t: 0 };
+    s.breaches.push(breach);
     this.openTally(s).breaches++;
     this.ledger(s).breaches++;
     s.wall = Math.max(0, Math.min(s.wall, 100 - 24 * s.breaches.length));
@@ -1698,6 +1709,11 @@ export class CampSim {
       this.radio(c, tb >= 1 ? this.radioSwear(c, s, pickFrom([`They're in! ${cap(name)} wall, they're coming through!`, `${cap(name)} side's open! Get bodies over there, now!`, `We've got a hole on the ${name}! They're pouring in!`, `${cap(name)} wall's gone! Somebody plug it!`, `${cap(name)} wall's fucked, they're through!`]))
         : `They are through the ${name} wall! Breach on the ${name} side!`);
       if (g.player.sanctuary && g.horde.campAt(g.player.x, g.player.z) && g.horde.inCamp(g.player.x, g.player.z)?.id === c.id) g.ui.banner('The wall is breached', `The ${name} side has given way.`);
+    }
+    if (seen) {
+      const dx = horiz ? 0 : inward, dz = horiz ? inward : 0;
+      g.tornDown(cells, dx, dz);
+      breach.lumps = g.tornRubble(cells, dx, dz);
     }
     g.horde.nearDirty = true;
     return true;
@@ -1820,6 +1836,11 @@ export class CampSim {
     // Whoever is still standing in the gap when it closes is not getting out of it.
     H.forRadius(b.x, b.z, 8, (q) => { H.damage(q, 999, false, H.px[q], H.py[q], H.pz[q], false); });
     for (let k = 0; k < b.cells.length; k += 4) W.set(b.cells[k], b.cells[k + 1], b.cells[k + 2], b.cells[k + 3]);
+    // And what came down is cleared away: the lumps of it, and all the bits.
+    const L = b.lumps || [];
+    for (let k = 0; k < L.length; k += 4) if (W.get(L[k], L[k + 1], L[k + 2]) === L[k + 3]) W.set(L[k], L[k + 1], L[k + 2], 0);
+    const flat = b.side === 'N' || b.side === 'S';
+    g.litter.clearBox(b.x - (flat ? 16 : 11), b.z - (flat ? 11 : 16), b.x + (flat ? 16 : 11), b.z + (flat ? 11 : 16));
     s.breaches.splice(s.breaches.indexOf(b), 1);
     // That stretch has been leaned on all this time. Fresh timber buys it a moment, or the hole would be back the second it shut.
     for (const key in s.segs) if (s.segs[key].side === b.side) s.segs[key].p *= .4;
@@ -1907,6 +1928,7 @@ export class CampSim {
     }
     // Nothing left to do there: on to the next place.
     if (!near || !B.some((v, k) => k % 4 === 0 && Math.abs(v - tx) <= 6 && Math.abs(B[k + 2] - tz) <= 6)) {
+      g.litter.clearBox(tx - 7, tz - 7, tx + 7, tz + 7);   // swept up before they go
       g.npcs.releaseWork(c, tx, tz);
       s.patchAt = B.length ? [B[B.length - 4], B[B.length - 2]] : null;
       s.crewT = 0;

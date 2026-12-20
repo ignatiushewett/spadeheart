@@ -35,7 +35,7 @@ const VOWELS = {
 };
 
 // How loud each recording sits against the rest, every one of them having been levelled to the same peak when it loaded.
-const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .44, pickup: .55, flesh: .85 };
+const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .44, pickup: .55, heal: .5, flesh: .85 };
 
 // Match the loudest 100 ms of each take. A single sharp transient and a long
 // dense report can have identical peaks but very different perceived levels.
@@ -59,7 +59,7 @@ function balanceReport(buf, weight, recorded = false) {
 const FALLBACK = { reload_pistol: 'reload', reload_rifle: 'reload', reload_lmg: 'reload', shell: 'reload', round: 'click', cylinder_open: 'reload', cylinder_close: 'reload', bolt: 'pump', bolt_open: 'click' };
 
 // Interface sounds: heard as they are whatever else is going on (see uiOut).
-const UI_SOUNDS = new Set(['ui', 'uiOver', 'uiConfirm', 'uiOpen', 'uiClose', 'coin', 'bonk', 'beep', 'pickup', 'crate', 'static', 'sent']);
+const UI_SOUNDS = new Set(['ui', 'uiOver', 'uiConfirm', 'uiOpen', 'uiClose', 'coin', 'bonk', 'beep', 'pickup', 'heal', 'crate', 'static', 'sent']);
 
 export class Audio2 {
   constructor() {
@@ -179,7 +179,8 @@ export class Audio2 {
       // thunder is left to roll as long as it does.
       // Reviewed clips already have their intended balance and timing. Splitting
       // on transients would turn one reload into several unrelated clicks.
-      const cut = bed || this.premixed.has(kind) ? bufs : bufs.flatMap((b) => kind === 'thunder' ? [this.level(b)] : this.shots(b, GUNS[kind] ? 1.15 : 1.4).slice(0, 10));
+      const whole = kind === 'thunder' || kind === 'heal';
+      const cut = bed || this.premixed.has(kind) ? bufs : bufs.flatMap((b) => whole ? [this.level(b)] : this.shots(b, GUNS[kind] ? 1.15 : 1.4).slice(0, 10));
       if (!cut.length) continue;
       if (GUNS[kind]) {
         (this.sampled || (this.sampled = {}))[kind] = true;
@@ -692,8 +693,26 @@ export class Audio2 {
     setTimeout(() => { if (this.ctx) { this.noiseBurst(o2, .6, 'lowpass', 440, 70, 1.4, 1.8, .004); this.tone(o2, .55, 'sine', 78, 38, .9); } }, secs * 1000);
   }
 
+  // A vendor's shutter: the gate's sound made small. The slats rattle over the roller while it moves, then it lands on the counter with a
+  // clang, or knocks up into its box.
+  shutterRoll(x, y, z, secs, closing) {
+    if (!this.ctx) return;
+    const s = this.spatial(x, y, z, 24);
+    if (s.gain < .01) return;
+    const o = this.out(s.gain * 1.2, s.pan, .2);
+    this.noiseBurst(o, secs, 'bandpass', closing ? 1500 : 1000, closing ? 1000 : 1500, .9, .4, Math.min(.2, secs * .3));
+    const n = Math.floor(secs / .08);
+    for (let k = 0; k < n; k++) setTimeout(() => { if (this.ctx) this.noiseBurst(o, .03, 'bandpass', 2600 + rand() * 900, 1800, 4, .3 + rand() * .2); }, k * 80 + rand() * 20);
+    setTimeout(() => {
+      if (!this.ctx) return;
+      this.noiseBurst(o, closing ? .28 : .12, 'lowpass', closing ? 1500 : 900, 160, 1.2, closing ? 1.1 : .5, .003);
+      this.tone(o, closing ? .3 : .1, 'triangle', closing ? 210 : 150, closing ? 120 : 90, closing ? .4 : .2);
+    }, secs * 1000);
+  }
+
   simple(kind, x, y, z, duration = 0) {
     if (!this.ctx) return;
+    if (kind === 'heal' && !this.samples?.heal?.length) kind = 'pickup';
     const s = x === undefined ? { gain: 1, pan: 0 } : this.spatial(x, y, z, 20);
     if (s.gain < .01) return;
     const ui = x === undefined && UI_SOUNDS.has(kind);

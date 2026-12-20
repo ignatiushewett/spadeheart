@@ -1,5 +1,9 @@
 # Sounds
 
+## Healing
+
+`sfx/heal.ogg` is `Audio/cloth1.ogg` from [Kenney's RPG Audio](https://kenney.nl/assets/rpg-audio), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The game plays the complete recording with level adjustment.
+
 ## Infected voices and crowds
 
 The five `sfx/infected_*.wav` files use CC0 performances from [artisticdude](https://opengameart.org/content/zombies-sound-pack) and [EmoPreben](https://opengameart.org/content/zombie-moans-01-by-emopreben). Edits include timing, pitch, EQ, layering, stereo placement and echoes. The game spatialises each voice or group at its world position.
