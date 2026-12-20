@@ -866,9 +866,6 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     westway: stampLine(WESTWAY, HW),
     page: stampLine([[408, 1800], [653, 1830], [880, 1990]], 10, { line: false, wind: true }),
     arnhem: stampLine([[2190, 3530], [2180, 3700], [2200, 3900], [2500, 3920], [3820, 3890]], 10, { line: false, wind: true }),
-    // The two country roads come out somewhere: past the ranger station and down into Dayton, and up the shore into Severn Bay.
-    trinityEast: stampLine([[3690, 1780], [3730, 1818], [3800, 1836], [3950, 1826], [4060, 1807], [4276, 1807]], 10, { line: false }),
-    arnhemEast: stampLine([[3820, 3890], [3950, 3862], [4030, 3790], [4068, 3700], [4070, 3640]], 10, { line: false }),
   };
   // In a town the highway is the main street, so nothing is laid there: these are the streets that carry each one through, from where it
   // comes in to where it goes out, for the map. With them the highways make rings: round Albion and across it, down through Esperance or
@@ -879,7 +876,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     ['albion', 16, [[222, 525], [800, 525], [800, 792], [1495, 792], [1495, 1060], [2201, 1060], [2201, 971], [2410, 971]]],
     ['dayton', 16, [[4210, 300], [4210, 1695], [4600, 1695], [4600, 1900]]], ['severn', 16, [[4320, 2700], [4320, 3200], [3740, 3200]]],
     ['esperance', 16, [[760, 2900], [760, 3544]]], ['weston', 16, [[2330, 2310], [2330, 2700]]], ['tunnel', 16, [[2515, 1950], [2512, 2200]]],
-    ['strandNorth', 14, [[4320, 2905], [4514, 2905]]], ['strandSouth', 14, [[4320, 3200], [4483, 3200]]], ['sunset', 10, [[4276, 1807], [4600, 1807]]], ['marina', 10, [[4070, 3640], [4070, 3488], [4320, 3488], [4320, 3200]]],
+    ['strandNorth', 14, [[4320, 2905], [4514, 2905]]], ['strandSouth', 14, [[4320, 3200], [4483, 3200]]],
   ];
   const OCEAN_DRIVE = stampLine(px([[1086, 845], [1102, 915], [1125, 1000], [1144, 1065]]), 14, { walk: true, bridge: false });
   // Two causeways out across the lagoon to the Strand: from the mainland's last street, over the water, to Ocean Drive.
@@ -2249,7 +2246,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     props: propArr, binStart, binData, broadway: [], describe, areaOf, densityAt, forestAt, gx, townAt: (x, z) => townId[cellOf(x, z)] > 0, elevAt: elev0, trinityAt: trinityK, cropAt: (x, z) => { const c = fieldCell(x, z); return c === 7 ? 0 : c; }, coastAt: (z) => coastX[Math.max(0, Math.min(WZ - 1, z | 0))], mountain: MT,
     towns: TOWNS.map((t) => ({ key: t.key, name: t.name, x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1 })),
     // For the map: the highways as lines, and every street in town by name.
-    yards: farms.map((f) => f.yard), highways: Object.entries(highways).map(([key, pts]) => ({ key, pts, w: /^(trinity|page|arnhem)/.test(key) ? 10 : key.startsWith('cause') ? 14 : HW })).concat({ key: 'drive', pts: OCEAN_DRIVE, w: 14 }, THROUGH.map(([key, w, pts]) => ({ key: `through-${key}`, pts, w, through: true }))),
+    yards: farms.map((f) => f.yard), highways: Object.entries(highways).map(([key, pts]) => ({ key, pts, w: ['trinity', 'page', 'arnhem'].includes(key) ? 10 : key.startsWith('cause') ? 14 : HW })).concat({ key: 'drive', pts: OCEAN_DRIVE, w: 14 }, THROUGH.map(([key, w, pts]) => ({ key: `through-${key}`, pts, w, through: true }))),
     streets: TOWNS.flatMap((t) => (t.segs || []).map((s) => ({ v: s.v, p: s.p, a0: s.a0, a1: s.a1, w: s.w, name: s.name }))),
     pleasurePier: PLEASURE, timings: TM, gone: ghostSites, trimmed,
     spawn: { x: camps[0].cx, z: camps[0].cz, y: STREET_Y + 1 },

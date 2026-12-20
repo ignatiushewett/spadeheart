@@ -13,7 +13,7 @@ export const TAC = {
   // walls) is paler than the ground, not brighter in colour.
   land: '#62776a', wood: '#437059', park: '#4f815f', field: ['#75855e', '#63805f', '#88845d', '#567860'], hedge: 'rgba(32,50,36,.44)', lane: '#9a9e8a', yard: '#858778', track: '#79806e', rock: '#748083', sand: '#9d9577',
   town: '#69777e', deckwood: '#978c78', contour: 'rgba(226,236,230,.15)', contourMain: 'rgba(226,236,230,.27)',
-  street: '#9eabb1', road: '#adbabf', avenue: '#c2cdd0', highway: '#6c92c0', highwayEdge: '#385072', roadEdge: '#65727a',
+  street: '#9eabb1', road: '#adbabf', avenue: '#c2cdd0', highway: '#c2cdd0', highwayEdge: '#5c696f', roadEdge: '#65727a',
   roof: ['#808c92', '#8c989e', '#9ca8ae', '#b2bdc2'], roofEdge: 'rgba(64,76,84,.55)', shadow: 'rgba(36,46,54,.3)',
   canopy: '#3e6b53', tree: ['#416f57', '#39664f', '#4a785e'], pine: '#335c47', treeEdge: 'rgba(20,42,34,.24)', treeShade: 'rgba(20,40,34,.17)',
   camp: '#5b6a71', campRoof: '#93a1a7', campStall: '#74838a', campHall: '#c3cdd0', campWall: '#dfe7e8', campWallEdge: 'rgba(34,44,52,.7)', campGreen: '#548362',
