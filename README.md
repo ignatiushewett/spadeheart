@@ -8,4 +8,4 @@ Or download repository (Windows, needs [Node.js](https://nodejs.org)):
 
 `Spadeheart.exe` - Run in window
 
-<img src="previews/shmap.png" alt="Map of Ballarat" width='650'>
+<img src="previews/shmap.png" alt="Map of Ballarat">
