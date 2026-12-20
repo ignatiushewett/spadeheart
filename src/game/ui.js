@@ -2848,16 +2848,16 @@ export class UI {
     while (this.floaters.length >= 10) this.floaters.shift().el.remove();
     const el = document.createElement('div');
     el.className = 'floater';
-    // The words come up a letter at a time, as they are said, with the same blips as someone talking to you, softer and from where
-    // they are standing. What is still to come takes its place already, unseen, so the line does not shift about as it fills in.
+    // The words come up a letter at a time, as they are said, with a recorded line from where they are standing, or failing that the same
+    // blips as someone talking to you, softer. What is still to come takes its place already, unseen, so the line does not shift about as it fills in.
     const shown = document.createElement('span'), rest = document.createElement('span');
     rest.style.visibility = 'hidden';
-    const said = voiced || n === this.dlgNpc ? text.length : 0;
+    const said = voiced || n === this.dlgNpc ? text.length : 0, recorded = !said && !!this.g.campAudio?.voices.bark(this.g, n);
     shown.textContent = text.slice(0, said); rest.textContent = text.slice(said);
     el.append(shown, rest);
     host.appendChild(el);
     // Up at least as long as it takes them to say it.
-    this.floaters.push({ n, el, shown, rest, t: Math.max(seconds + text.length * .025, text.length * .042 + 1), los: 0, seen: true, text, said, sayT: 0 });
+    this.floaters.push({ n, el, shown, rest, t: Math.max(seconds + text.length * .025, text.length * .042 + 1), los: 0, seen: true, text, said, sayT: 0, recorded });
   }
 
   updateFloaters(dt) {
@@ -2875,7 +2875,7 @@ export class UI {
           const pause = ch === '.' || ch === '?' || ch === '!';
           f.sayT += n.self ? (pause ? PLAYER_PAUSE_MS : PLAYER_LETTER_MS) / 1000 : (pause ? .25 : .036);
           f.sinceSyl = (f.sinceSyl || 0) + 1;
-          if (near && f.sinceSyl >= 3 && this.sylStart(f.text, f.said, 0, 1)) { f.sinceSyl = 0; g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z, ch, n.self); }
+          if (near && !f.recorded && f.sinceSyl >= 3 && this.sylStart(f.text, f.said, 0, 1)) { f.sinceSyl = 0; g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z, ch, n.self); }
         }
         f.shown.textContent = f.text.slice(0, f.said); f.rest.textContent = f.text.slice(f.said);
       }

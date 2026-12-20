@@ -3,8 +3,8 @@
 // campaudio.js, audio.js, ui.js, main.js and index.html.
 //
 // Most of it is background, real conversation (voicelines.js): there are always people talking a little way off, never right beside you.
-// What they say is neither here nor there, but somebody always answers. And whoever you
-// start talking to says a line of it to you.
+// What they say is neither here nor there, but somebody always answers. Whoever you start
+// talking to says a line of it, and so does anyone with words over their head. The vendors have two of their own.
 import { lookOf } from './people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
@@ -12,6 +12,12 @@ import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 const OPEN = {}, REPLY = {};
 for (const sex of ['m', 'f']) { OPEN[sex] = [...SAYS, ...ASKS].filter((k) => k[0] === sex); REPLY[sex] = ANSWERS.filter((k) => k[0] === sex); }
 const speaker = (name) => (/^[mf]\d+_/.exec(name) || [''])[0];
+// Over the counter. Only a man was recorded asking.
+const VENDOR = { serve: { m: 'what_can_i_do' }, thanks: { m: 'thanks_so_much', f: 'f52_thank_you_very_much' } };
+const FILES = [...[...SAYS, ...ASKS, ...ANSWERS].map((k) => [k, `talk/${k}.mp3`]), ...['what_can_i_do', 'thanks_so_much'].map((k) => [k, `${k}.wav`])];
+const sexOf = (n) => { if (n.female === undefined) lookOf(n); return n.female ? 'f' : 'm'; };
+// Said over people's heads: this many at once, and how far off it is worth playing.
+const BARKS = ['bark', 'bark2', 'bark3'], EARSHOT = 44;
 // How far off the background talk is, in blocks, and how many pairs can be at it at once.
 const FROM = 10, TO = 36, CLOSE = 6, MOUTHS = ['talk', 'talk2'];
 // In a bar or a hall there are more of them, nearer to you, all talking over one another.
@@ -27,19 +33,21 @@ export class CampVoices {
     this.people = new WeakMap();
     this.rooms = new WeakMap();
     this.lately = [];
+    this.shop = null;
+    this.quiet = 0;
     this.chats = {};
   }
 
-  // The conversation was recorded at 16 kHz, so it is kept at that: a third of the memory.
+  // The conversation was recorded at 16 kHz, so it is kept at that: a third of the memory. The vendors are as they come.
   async load() {
     this.loading = true;
-    const a = this.camp.audio, low = typeof OfflineAudioContext === 'undefined' ? a.ctx : new OfflineAudioContext(1, 1, 16000), queue = [...SAYS, ...ASKS, ...ANSWERS];
+    const a = this.camp.audio, low = typeof OfflineAudioContext === 'undefined' ? a.ctx : new OfflineAudioContext(1, 1, 16000), queue = [...FILES];
     const one = async () => {
-      for (let name; (name = queue.shift());) {
+      for (let f; (f = queue.shift());) {
         try {
-          const r = await fetch(`sounds/sfx/voice/talk/${name}.mp3`);
-          if (r.ok) (a.samples ||= {})[`voice_${name}`] = [await low.decodeAudioData(await r.arrayBuffer())];
-        } catch (e) { console.warn('voice', name, e); }
+          const r = await fetch(`sounds/sfx/voice/${f[1]}`);
+          if (r.ok) (a.samples ||= {})[`voice_${f[0]}`] = [await (f[1].endsWith('.mp3') ? low : a.ctx).decodeAudioData(await r.arrayBuffer())];
+        } catch (e) { console.warn('voice', f[0], e); }
       }
     };
     await Promise.all(Array.from({ length: 6 }, one));
@@ -50,7 +58,7 @@ export class CampVoices {
 
   about(n) {
     let p = this.people.get(n);
-    if (!p) this.people.set(n, p = { rate: between(.96, 1.04), until: 0 });
+    if (!p) this.people.set(n, p = { rate: between(.96, 1.04), until: 0, near: -99, served: -999 });
     return p;
   }
 
@@ -61,31 +69,72 @@ export class CampVoices {
     if (n.barkT !== undefined) n.barkT = Math.max(n.barkT, seconds + 4);
   }
 
-  // You have just started talking to them: one line, any line, and only as you start. Gives how many seconds it lasts, or 0 for nothing.
-  answer(g, n) {
-    const camp = this.camp, ctx = camp.audio.ctx;
-    if (!ctx || g.settings?.voices === false || n.kid || n.x === undefined) return 0;
-    if (n.female === undefined) lookOf(n);
-    const t = ctx.currentTime, sex = n.female ? 'f' : 'm', samples = camp.audio.samples || {};
-    // Not the very short ones: an "oh, okay" is gone before you have noticed it.
-    const all = [...OPEN[sex], ...REPLY[sex]].filter((k) => samples[`voice_${k}`]?.[0].duration >= 1), fresh = all.filter((k) => !this.lately.includes(k));
-    const name = pick(fresh.length ? fresh : all), key = `voice_${name}`, rate = this.about(n).rate;
-    if (!samples[key]) return 0;
-    // Whatever they were saying to somebody else stops.
-    for (const v of camp.live) if (v.slot === 'voice' || (v.at === n && SLOTS.includes(v.slot))) camp.stop(v);
-    for (const slot of SLOTS) if (this.chats[slot]?.pair.includes(n)) { this.chats[slot] = null; camp.next[slot] = t + between(.8, 4); }
-    camp.next.voice = 0;
-    // They are right in front of you: well over the talk across the yard, as far as the recording can go without breaking up.
-    let peak = .4;
-    for (const x of samples[key][0].getChannelData?.(0) || []) if (x > peak) peak = x; else if (-x > peak) peak = -x;
-    if (!camp.emit('voice', key, n, 1.9, 0, rate, Math.min(2.8, 1.25 / peak))) return 0;
+  // Any line at all for this person, of at least or at most so many seconds, that nobody has said for a while.
+  any(n, min, max = 99) {
+    const samples = this.camp.audio.samples || {}, sex = sexOf(n);
+    const all = [...OPEN[sex], ...REPLY[sex]].filter((k) => { const b = samples[`voice_${k}`]?.[0]; return b && b.duration >= min && b.duration <= max; });
+    const fresh = all.filter((k) => !this.lately.includes(k));
+    return pick(fresh.length ? fresh : all);
+  }
+
+  said(name) {
     this.lately.push(name);
     if (this.lately.length > 60) this.lately.shift();
-    const seconds = samples[key][0].duration / rate;
+  }
+
+  // You have just started talking to them: one line, any line, and only as you start. Gives how many seconds it lasts, or 0 for nothing.
+  // Not the very short ones: an "oh, okay" is gone before you have noticed it.
+  answer(g, n) {
+    if (!this.camp.audio.ctx || g.settings?.voices === false || n.kid || n.x === undefined) return 0;
+    return this.tell(n, this.any(n, 1));
+  }
+
+  // Said to you, from right in front of you. Gives how many seconds it lasts, or 0 for nothing.
+  tell(n, name) {
+    const camp = this.camp, t = camp.audio.ctx.currentTime, key = `voice_${name}`, buf = camp.audio.samples?.[key]?.[0], rate = this.about(n).rate;
+    if (!name || !buf) return 0;
+    // Whatever they were saying to somebody else stops.
+    for (const v of camp.live) if (v.slot === 'voice' || (v.at === n && (SLOTS.includes(v.slot) || BARKS.includes(v.slot)))) camp.stop(v);
+    for (const slot of SLOTS) if (this.chats[slot]?.pair.includes(n)) { this.chats[slot] = null; camp.next[slot] = t + between(.8, 4); }
+    camp.next.voice = 0;
+    // Well over the talk across the yard, as far as the recording can go without breaking up.
+    let peak = .4;
+    for (const x of buf.getChannelData?.(0) || []) if (x > peak) peak = x; else if (-x > peak) peak = -x;
+    if (!camp.emit('voice', key, n, 1.9, 0, rate, Math.min(2.8, 1.25 / peak))) return 0;
+    this.said(name);
+    const seconds = buf.duration / rate;
     camp.spokenTo = t + seconds;
     for (const v of camp.live) camp.aim(v, t);
     this.speaking(n, t, seconds);
     return seconds;
+  }
+
+  // Words have come up over somebody's head: any line, in place of the blips. True if that is how they are heard (nothing, if they are
+  // saying something already or enough others are), false for the blips.
+  bark(g, n) {
+    const camp = this.camp, ctx = camp.audio.ctx;
+    if (!ctx || g.settings?.voices === false || n.kid || n.self || n.x === undefined) return false;
+    const t = ctx.currentTime, P = g.player, slot = BARKS.find((s) => !(camp.next[s] > t));
+    if (!slot || this.about(n).until > t || Math.hypot(n.x - P.x, n.z - P.z) > EARSHOT) return true;
+    const name = this.any(n, .5, 3), rate = this.about(n).rate;
+    if (name && camp.emit(slot, `voice_${name}`, n, 1.9, 0, rate)) { this.said(name); this.about(n).until = t + camp.audio.samples[`voice_${name}`][0].duration / rate; }
+    return true;
+  }
+
+  // At a stall: what they say as it opens, and when you go having bought or sold something.
+  trade(g, t) {
+    const P = g.player, shop = g.ui.modal === 'trade' ? g.ui.tradeNpc : null, was = this.shop;
+    if (shop === was) return;
+    this.shop = shop;
+    if (shop) { this.money = P.scrip; this.serve(shop, t, 60); }
+    else if (!was.dead && this.money !== P.scrip) this.tell(was, VENDOR.thanks[sexOf(was)]);
+  }
+
+  serve(n, t, gap) {
+    const me = this.about(n);
+    if (t - me.served < gap || !this.tell(n, VENDOR.serve[sexOf(n)])) return false;
+    me.served = t;
+    return true;
   }
 
   // The bar or the hall you are in, or just outside of.
@@ -104,7 +153,7 @@ export class CampVoices {
     return null;
   }
 
-  // A couple of times a second: who is about, and who of them gets talking.
+  // A couple of times a second: who is about, who of them gets talking, and which vendor sees you coming.
   look(g, t, idle) {
     const P = g.player, npcs = g.npcs;
     const uneasy = new Map(), cold = new Map();
@@ -118,11 +167,17 @@ export class CampVoices {
       return cold.get(id);
     };
     const about = [], inside = [], room = this.room(g);
+    let vendor = null;
     for (const n of npcs.list) {
       if (n.kid || n.state === 7 || !(n.camp >= 0) || n.kind === 'raider' || !idle(n)) continue;
       const dx = P.x - n.x, dz = P.z - n.z, d = Math.hypot(dx, dz);
       if (d > TO || Math.abs(P.y - n.y) > 8 || trouble(n.camp) || unwelcome(n.camp)) continue;
       const free = !n.inConvo && !(n.kind === 'resident' && n.speakT > 0) && this.about(n).until < t && n !== g.ui.dlgNpc && n !== g.ui.tradeNpc;
+      if (d < 8 && (n.kind === 'vendor' || n.kind === 'clerk')) {
+        const me = this.about(n), fresh = t - me.near > 20;
+        me.near = t;
+        if (free && fresh && Math.sin(n.yaw) * dx + Math.cos(n.yaw) * dz > 0) vendor = n;
+      }
       if (free && d > FROM) about.push(n);
       if (free && room && d > ROOM_FROM && within(room, n)) inside.push(n);
     }
@@ -133,6 +188,10 @@ export class CampVoices {
       const chat = room && this.pair(inside, t);
       if (chat) chat.close = ROOM_CLOSE;
       this.chats[slot] = chat || (ROOM.includes(slot) ? null : this.pair(about, t));
+    }
+    if (vendor && !g.ui.modal && !(this.quiet > t) && !(this.camp.next.voice > t) && Math.random() < .5 && this.serve(vendor, t, 240)) {
+      this.quiet = t + between(14, 30);
+      g.ui.floatSay(vendor, 'What can I do for you?', 1.4, true);
     }
   }
 

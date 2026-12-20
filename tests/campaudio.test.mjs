@@ -22,7 +22,7 @@ function rig() {
   const audio = new Audio2();
   Object.assign(audio, { ctx, master: node(), reverb: node(), samples: {} });
   const buf = { duration: 1 };
-  for (const k of ['guitar', 'hammer', 'saw', 'wrench', 'coin', 'gate_whistle', ...TALK.map((c) => 'voice_' + c)]) audio.samples[k] = [buf];
+  for (const k of ['guitar', 'hammer', 'saw', 'wrench', 'coin', 'gate_whistle', ...[...TALK, 'what_can_i_do', 'thanks_so_much'].map((c) => 'voice_' + c)]) audio.samples[k] = [buf];
   const camp = new CampAudio(audio);
   camp.voices.loading = true;
   return { audio, ctx, camp };
@@ -50,7 +50,7 @@ test('every line of conversation has its file, once, and is credited', async () 
   const files = (await readdir(new URL('talk/', dir))).map((f) => f.replace('.mp3', ''));
   assert.deepEqual(files.sort(), [...TALK].sort());
   assert.equal(new Set(TALK).size, TALK.length);
-  assert.deepEqual(await readdir(dir), ['talk'], 'and no other voices');
+  assert.deepEqual((await readdir(dir)).sort(), ['talk', 'thanks_so_much.wav', 'what_can_i_do.wav'], 'and only the vendors besides');
   assert.ok(TALK.every((name) => /^[mf]\d+_/.test(name)));
   assert.match(await readFile(new URL('../../CREDITS.md', dir), 'utf8'), /AMI Meeting Corpus.*CC BY 4\.0/);
 });
@@ -85,11 +85,38 @@ test('a bar or a hall is full of talk, several conversations over one another, a
   assert.ok(hall.near >= 2.5, 'not in your ear');
 });
 
+test('a vendor asks as the stall opens and says thanks if you bought something', () => {
+  for (const [female, said] of [[false, ['what_can_i_do', 'thanks_so_much']], [true, ['f52_thank_you_very_much']]]) for (const spend of [true, false]) {
+    const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 58, { kind: 'vendor', female });
+    step(camp, ctx, g, 1);
+    g.ui.modal = 'trade'; g.ui.tradeNpc = n; step(camp, ctx, g, 3);
+    if (spend) g.player.scrip--;
+    g.ui.modal = null; step(camp, ctx, g, 1);
+    assert.deepEqual(v.lately, spend ? said : said.slice(0, -1));
+  }
+});
+
+test('words over a head are heard as a recorded line, for anyone but a child or you', () => {
+  const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 55);
+  assert.equal(v.bark(g, n), true);
+  assert.equal([...camp.live].filter((l) => l.at === n).length, 1);
+  assert.ok(TALK.includes(v.lately[0]) && v.lately[0][0] === 'm');
+  assert.equal(v.bark(g, n), true);
+  assert.equal(v.lately.length, 1, 'not over themselves');
+  for (let i = 0; i < 6; i++) v.bark(g, g.person(22 + i, 55));
+  assert.equal(camp.live.size, 3, 'three at once');
+  ctx.currentTime += 9;
+  assert.equal(v.bark(g, g.person(20, 56, { kid: true })), false);
+  assert.equal(v.bark(g, g.person(20, 56, { self: true })), false);
+  g.settings.voices = false;
+  assert.equal(v.bark(g, n), false);
+});
+
 test('talking to someone gets one line in their own voice, at once, and cuts off what they were saying', () => {
   const { camp, ctx } = rig(), g = town(0), v = camp.voices, used = new Set();
   const a = g.person(20, 40), b = g.person(22, 41, { female: true }), kid = g.person(20, 41, { kid: true });
   g.npcs.list.push(a, b);
-  step(camp, ctx, g, 3);
+  for (let i = 0; i < 400 && !(Object.values(v.chats).some(Boolean) && [...camp.live].some((l) => l.at === a)); i++) step(camp, ctx, g, .1);
   const mid = [...camp.live].filter((l) => l.at === a);
   assert.ok(mid.length && Object.values(v.chats).some(Boolean), 'they were talking to each other');
   for (let i = 0; i < 40; i++) {

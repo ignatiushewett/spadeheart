@@ -96,6 +96,15 @@ Freesound recordings under [CC0 1.0](https://creativecommons.org/publicdomain/ze
 | cicada.wav | [dethrok · 272168](https://freesound.org/people/dethrok/sounds/272168/) | 0.65–6.25 |
 | gate_whistle.wav | [OwlStorm · 320140](https://freesound.org/people/OwlStorm/sounds/320140/) | 0–0.72, raised two semitones and boosted 6 dB |
 
+## Vendor voices
+
+Freesound recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), trimmed and level matched in 48 kHz mono.
+
+| File in `sfx/voice/` | Source |
+|---|---|
+| what_can_i_do.wav | [theuncertainman · 458074](https://freesound.org/people/theuncertainman/sounds/458074/) |
+| thanks_so_much.wav | [HorathDrak · 449166](https://freesound.org/people/HorathDrak/sounds/449166/) |
+
 ## Settlement voices, `sfx/voice/talk/`
 
 173 short lines from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/), by the AMI Consortium (University of Edinburgh and partners), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Taken from the headset recordings on [Hugging Face](https://huggingface.co/datasets/edinburghcstr/ami). Changed: cut to single lines, filtered, lightly denoised, level matched and encoded as 16 kHz mono mp3. Each file name starts with the speaker (m or f, and a number).

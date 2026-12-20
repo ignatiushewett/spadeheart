@@ -12,6 +12,8 @@ const carry = { guitar: [50, 160], hammer: [50, 150], saw: [50, 150], wrench: [3
   gate_whistle: [40, 0], voice: [16, 50], talk: [24, 60], talk2: [24, 60] };
 // The extra conversations in a bar or a hall: nearer to you, several at once, so each is a little quieter.
 for (const slot of ['talk3', 'talk4', 'talk5', 'talk6']) { volume[slot] = db(3); carry[slot] = [16, 44]; }
+// What is said over people's heads.
+for (const slot of ['bark', 'bark2', 'bark3']) { volume[slot] = db(5); carry[slot] = [16, 48]; }
 const FURTHEST = 160;
 const jitter = (min, extra) => min + Math.random() * extra;
 const calm = n => !n.dead && !n.flee && !n.alarmed && !n.threat && !n.fighting;
@@ -98,7 +100,7 @@ export class CampAudio {
     const voices = this.voices, talk = g.settings?.voices !== false;
     if (talk !== this.audio.recordedVoices) { this.audio.recordedVoices = talk; if (!talk) voices.clear(); }
     if (talk && !voices.loading) voices.load();
-    if (talk && P.alive) { voices.talk(g, t, calm); }
+    if (talk && P.alive) { voices.trade(g, t); voices.talk(g, t, calm); }
     for (const [slot, job] of this.sessions) {
       const { n, key, height } = job;
       const working = slot === 'tools' ? n.state === 6 && n.task === job.task && n.task?.kind === 'work'
