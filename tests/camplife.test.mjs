@@ -1,8 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NPCs } from '../src/game/npcs.js';
+import { Dialogue } from '../src/game/dialogue.js';
 import { civilianPhase, localExchange } from '../src/game/camplife.js';
 import { CAMP_TALK, CONVERSATIONS } from '../src/game/camplore.js';
+
+test('talk prompts reveal names per player after dialogue, except for leaders', () => {
+  const ai = scene();
+  const saved = [{ name: 'Lee Bell', personaSeed: 712, hp: 100 }];
+  ai.followersFromSave(saved);
+  const n = ai.followers[0], player = { dlg: { met: {} } }, guest = { dlg: { met: {} } };
+  const dialogue = new Dialogue({ player });
+  n.kind = 'wanderer';
+  assert.equal(n.promptLabel(player), 'Talk');
+  dialogue.greeting(n);
+  assert.equal(n.promptLabel(player), 'Talk to Lee Bell');
+  assert.equal(n.promptLabel(guest), 'Talk');
+  ai.followersFromSave(saved);
+  assert.equal(ai.followers[0].promptLabel(player), 'Talk to Lee Bell');
+  n.loreId = 'testMerchant';
+  n.role = 'arms';
+  assert.equal(n.promptLabel(player), 'Talk');
+  dialogue.greeting(n);
+  assert.equal(n.promptLabel(player), 'Trade with Lee Bell');
+  n.role = null;
+  n.kind = 'boss';
+  assert.equal(n.promptLabel(guest), 'Talk to Lee Bell');
+});
 
 function resident(kind, x = 0) {
   return { name: 'Lee Bell', camp: 0, kind: 'resident', x, y: 0, z: 0, phase: 0, variant: 0,

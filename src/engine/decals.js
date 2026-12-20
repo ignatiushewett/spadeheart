@@ -16,7 +16,7 @@ KIND[0] = 0;
 for (let id = 1; id < 256; id++) if (FLAGS[id] & (F_GLASS | F_EMISSIVE | F_LEAF | F_CLOTH | F_MOVER)) KIND[id] = 0;
 const set = (k, names) => { for (const n of names) if (M[n]) KIND[M[n]] = k; };
 // The church's stained glass is glass, whatever the table says about it.
-set(0, ['CAR_GLASS', 'HEADLIGHT', 'TAILLIGHT', 'WIN_LIT', 'FIRE', 'LAMP', 'BEDROCK', 'STAINED']);
+set(0, ['CAR_GLASS', 'HEADLIGHT', 'TAILLIGHT', 'WIN_LIT', 'FIRE', 'LAMP', 'LAMP_AMBER', 'BEDROCK', 'STAINED']);
 set(2, ['WOOD_FLOOR', 'DOOR', 'WOOD', 'WOOD_D', 'PLANK', 'TANK', 'TRUNK', 'CRATE', 'CRATE_AMMO', 'TRUNK_LOOT', 'CRATE_OPEN', 'BLOCK_WOOD',
   'LOG', 'BARRICADE', 'BARRICADE2', 'CLAP_W', 'CLAP_B', 'CLAP_Y', 'CLAP_G', 'BARN_R']);
 set(3, ['CASTIRON', 'STEEL', 'STEEL_D', 'ALUM', 'COPPER', 'GOLD', 'IRON', 'SHELF', 'TAXI', 'CAR_W', 'CAR_K', 'CAR_R', 'CAR_B', 'CAR_S', 'BUS',

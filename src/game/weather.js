@@ -1,6 +1,10 @@
 // Weather: long spells of dry, drizzle and downpour, sliding into one another. Aimed at roughly
 // 60% dry, 25% light rain and 15% pouring across a long session. Wind and gusts rise with the rain.
+// Inside a downpour the thunder comes and goes. Mostly there is the odd bolt a long way off; then for a minute or so the storm is right
+// overhead, the flashes a few seconds apart and the thunder close behind them, and then it moves on.
 const rand = Math.random;
+const OVERHEAD = [45, 95], LULL = [60, 150];      // how long each lasts, in seconds
+const between = ([a, b]) => a + rand() * (b - a);
 
 export const SPELLS = {
   dry: { share: .57, min: 340, max: 740, target: 0 },
@@ -22,6 +26,16 @@ export class Weather {
     this.lightning = 0;
     this.boltT = 30;
     this.onThunder = null;
+    this.calmStorm();
+  }
+
+  // No storm about. The first one is not long coming once it is really pouring.
+  calmStorm() {
+    this.overhead = false;
+    this.stormT = 12 + rand() * 35;      // until it is overhead, or until it has moved on
+    this.stormLen = 1;
+    this.storm = 0;                      // how hard it is at it just now, 0 to 1
+    this.strokes = [];                   // the rest of the flash there is now: when, and how bright
   }
 
   nextSpell() {
@@ -48,6 +62,7 @@ export class Weather {
     this.wet = this.rain > .06 ? .35 + rand() * .55 : rand() < .3 ? rand() * .4 : 0;
     this.windA = rand() * 6.283;
     this.boltT = 12 + rand() * 40;
+    this.calmStorm();
   }
 
   // A fresh start: the first thing you see of the city is a dry morning.
@@ -57,6 +72,7 @@ export class Weather {
     this.rain = 0;
     this.wet = 0;
     this.lightning = 0;
+    this.calmStorm();
   }
 
   update(dt) {
@@ -78,23 +94,49 @@ export class Weather {
     this.windA += (Math.sin(t * .013) * .05 + (rand() - .5) * .02) * dt;
     this.gust = .55 + .45 * Math.sin(t * .31) * Math.sin(t * .087 + 2);
     // Rain always comes with some wind behind it.
-    const blow = (.12 + Math.min(1, this.rain * 6) * .3 + this.rain * .85) * (.7 + this.gust * .6);
+    const blow = (.12 + Math.min(1, this.rain * 6) * .3 + this.rain * .85) * (.7 + this.gust * .6) * (1 + this.storm * .3);
     this.windX = Math.cos(this.windA) * blow;
     this.windZ = Math.sin(this.windA) * blow;
+    this.thunderstorm(dt);
+  }
+
+  thunderstorm(dt) {
     this.lightning = Math.max(0, this.lightning - dt * 5.5);
-    if (this.rain > .62) {
-      this.boltT -= dt;
-      if (this.boltT <= 0) {
-        this.boltT = 22 + rand() * 70;
-        this.lightning = .6 + rand() * .4;
-        if (this.onThunder) this.onThunder(.6 + rand() * 3.4);
-      }
+    for (let i = this.strokes.length - 1; i >= 0; i--) {
+      const s = this.strokes[i];
+      if ((s.t -= dt) <= 0) { this.lightning = Math.max(this.lightning, s.k); this.strokes.splice(i, 1); }
     }
+    // Once it is overhead a lighter band of rain does not send it away.
+    const heavy = this.rain > (this.overhead ? .45 : .62);
+    if (heavy) {
+      if ((this.stormT -= dt) <= 0) {
+        this.overhead = !this.overhead;
+        this.stormT = this.stormLen = between(this.overhead ? OVERHEAD : LULL);
+        if (this.overhead) this.boltT = Math.min(this.boltT, 1 + rand() * 3);
+      }
+    } else if (this.overhead) { this.overhead = false; this.stormT = this.stormLen = between(LULL); }
+    // It builds, is at its worst in the middle, and goes off again.
+    const want = this.overhead ? .25 + .75 * Math.sin(Math.PI * Math.min(1, Math.max(0, this.stormT / this.stormLen))) : 0;
+    this.storm += (want - this.storm) * Math.min(1, dt / 5);
+    if (!heavy || (this.boltT -= dt) > 0) return;
+    const k = this.storm;
+    this.boltT = this.overhead ? Math.max(2.6, (10 - 6 * k) * (.5 + rand())) : 25 + rand() * 65;
+    // Some of it never leaves the cloud: a dull flicker, and nothing to hear.
+    if (this.overhead && rand() < .25) { this.flash(.28 + rand() * .2); return; }
+    this.flash(.6 + rand() * .4);
+    if (this.onThunder) this.onThunder(this.overhead ? .25 + (1 - k) * 1.6 + rand() * 1.5 : 1 + rand() * 3.2);
+  }
+
+  // A bolt is seldom one clean flash: it often comes again, dimmer, a moment later.
+  flash(k) {
+    this.lightning = Math.max(this.lightning, k);
+    if (rand() < .65) this.strokes.push({ t: .11 + rand() * .12, k: k * (.45 + rand() * .3) });
   }
 
   // The sky you left is the sky you come back to, puddles and all.
   toSave() {
-    return { spell: this.spell, timer: this.timer, rain: this.rain, wet: this.wet, time: this.time, windA: this.windA, boltT: this.boltT };
+    return { spell: this.spell, timer: this.timer, rain: this.rain, wet: this.wet, time: this.time, windA: this.windA, boltT: this.boltT,
+      overhead: this.overhead, stormT: this.stormT, stormLen: this.stormLen, storm: this.storm };
   }
 
   fromSave(d) {

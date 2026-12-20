@@ -2,7 +2,7 @@
 // planCamp turns a definition into plain data; stampCamp turns that data into voxels chunk by chunk.
 // Everything placed reserves its footprint first, so no two pieces of a camp can overlap.
 import { STREET_Y, WX, WZ, G } from './constants.js';
-import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, F_MOVER, isBed } from './materials.js';
+import { M, CLOTH_OF, FLAG_OF, FLAGS, F_CLOTH, F_LEAF, F_MOVER, isBed, isLamp } from './materials.js';
 import { h2, makeRng } from './rng.js';
 import { drawPart, refit } from './settlements.js';
 
@@ -136,7 +136,7 @@ const CAMP_STALLS = {
 // How big a stall is (half its length along the lane, its depth) and how far apart they stand. The Refuge's are bigger.
 const STALL_SIZE = { bryant: { half: 6, depth: 6, gap: 14 } };
 const STALL_STYLES = { general: ['awning', 'kiosk', 'tarp', 'awning'], arms: ['container', 'kiosk', 'container'], medic: ['awning', 'kiosk'], junk: ['tarp', 'container', 'tarp'], food: ['cart', 'awning', 'cart', 'kiosk'], builder: ['yard', 'tarp', 'yard'], mechanic: ['garage'] };
-const WARM = 0, FIRE = 1, COOL = 2;
+const WARM = 0, FIRE = 1, COOL = 2, AMBER = 4;
 const GATE_WINCH = 2;   // how far either side of a gate's middle its two winches stand, on the platform over it
 const WORK_KINDS = new Set(['work', 'shop', 'class', 'teach']);
 const MIN_W = { bus: 22, ambulance: 12 };
@@ -1569,7 +1569,7 @@ function wallVoxel(style, t, h, row, H) {
 // Every glowing block in the camp that no hand-placed light already covers gets a light of its own. The blocks are found by stamping the
 // whole camp once and noting where they went, so nothing that glows can be missed. One light per light-map cell is plenty.
 const GLOW = new Map([
-  [M.LAMP, { r: 14, k: 0, i: .7 }], [M.FIRE, { r: 14, k: 1, i: .7 }], [M.WIN_LIT, { r: 10, k: 0, i: .55 }],
+  [M.LAMP, { r: 14, k: 0, i: .7 }], [M.LAMP_AMBER, { r: 14, k: AMBER, i: .7 }], [M.FIRE, { r: 14, k: 1, i: .7 }], [M.WIN_LIT, { r: 10, k: 0, i: .55 }],
   [M.NEON_R, { r: 9, k: 3, i: .55 }], [M.NEON_P, { r: 9, k: 3, i: .55 }], [M.NEON_C, { r: 9, k: 2, i: .55 }], [M.NEON_Y, { r: 9, k: 1, i: .55 }], [M.NEON_G, { r: 9, k: 2, i: .55 }], [M.NEON_W, { r: 9, k: 2, i: .55 }],
 ]);
 // Whether a lamp hangs on an upper floor of one of the blocks, where the flat map of the lights cannot have it.
@@ -1594,10 +1594,10 @@ export function glowLights(c, ground) {
   stampCamp(c, {
     ox: c.x0 - 16, oy: 0, oz: c.z0 - 16, CS: 1 << 14, ground, car: () => {}, letterAt: () => false,
     put: (x, y, z, id) => {
-      if (id === M.LAMP && upper(x, y, z)) { room(x, y, z); return; }
+      if (isLamp(id) && upper(x, y, z)) { room(x, y, z); return; }
       note(x, z, id);
     },
-    box: (x0, y0, z0, x1, y1, z1, id) => { if (id === M.LAMP && upper(x0, y0, z0)) room((x0 + x1) / 2, y0, (z0 + z1) / 2); else if (GLOW.has(id)) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) note(x, z, id); },
+    box: (x0, y0, z0, x1, y1, z1, id) => { if (isLamp(id) && upper(x0, y0, z0)) room((x0 + x1) / 2, y0, (z0 + z1) / 2); else if (GLOW.has(id)) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) note(x, z, id); },
   });
   return [...cells.values()].filter((g) => !c.lights.some((l) => Math.hypot(l.x - g.x, l.z - g.z) < l.r * .45));
 }
@@ -1624,7 +1624,10 @@ export function alarmPostCells(x0, z0, x1, z1) {
 const WALL_EMBLEMS = false;
 
 export function stampCamp(c, ctx) {
-  const { box, put, ox, oy, oz, CS, ground, car, letterAt } = ctx;
+  const { ox, oy, oz, CS, ground, car, letterAt } = ctx;
+  // A settlement with amber lamps has them everywhere, whoever hung them.
+  const box = c.amber ? (a, b, e, f, g, i, id) => ctx.box(a, b, e, f, g, i, id === M.LAMP ? M.LAMP_AMBER : id) : ctx.box;
+  const put = c.amber ? (x, y, z, id) => ctx.put(x, y, z, id === M.LAMP ? M.LAMP_AMBER : id) : ctx.put;
   const { x0, x1, z0, z1, H, hc, wall } = c;
   const bitmap = E[c.emblem] || E.star;
   // The new settlements' walls have signs painted along the top (see providence.js), so the concrete there is laid all of one kind.

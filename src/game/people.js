@@ -39,3 +39,11 @@ export function lookOf(n) {
   }
   return n.look;
 }
+
+// Half of them go without their settlement's colours: no armband, and plain clothes where the place has clothes of its own. Always the same
+// ones, and never the watch, the leaders or a patrol, who have to be told apart.
+const COLOURS = new Set(['resident', 'vendor', 'named', 'wanderer']);
+export function plainly(n) {
+  if (n.plain === undefined) n.plain = COLOURS.has(n.kind) && ((hash(`${n.name}|${n.camp ?? ''}|colours`) >>> 17) & 1) === 1;
+  return n.plain;
+}

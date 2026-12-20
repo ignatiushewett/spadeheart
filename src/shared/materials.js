@@ -153,5 +153,8 @@ for (const k of ['CAR_W', 'LOG', 'RUST', 'STEEL', 'STEEL_D', 'TAXI', 'WOOD_D', '
   FLAGS[id] = FLAGS[src] | F_MOVER;
   MOVING[src] = id;
 }
+// Carver Yard's lamps: the same lamp, a shade warmer to look at, and its light a good deal more so.
+m('LAMP_AMBER', 0xffd28c, 2, F_EMISSIVE);
+export const isLamp = (id) => id === M.LAMP || id === M.LAMP_AMBER;
 export const isLoot = (id) => (FLAGS[id] & F_LOOT) !== 0;
 export const isBed = (id) => id === M.BEDROLL || id === M.MATTRESS || id === M.PILLOW || id === M.BLANKET_G || id === M.BLANKET_R || id === M.BLANKET_B || id === M.BLANKET_C;

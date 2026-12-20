@@ -35,7 +35,7 @@ const VOWELS = {
 };
 
 // How loud each recording sits against the rest, every one of them having been levelled to the same peak when it loaded.
-const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .85, pickup: .9, heal: .8, flesh: .85 };
+const SAMPLE_GAIN = { cylinder_close: .85, crossbow: .92, gate: .53, beep: .72, sent: .64, static: .35, coin: .85, pickup: .9, heal: .8, glass: 1.25, glass_hit: 1.25, flesh: .85 };
 
 // Match the loudest 100 ms of each take. A single sharp transient and a long
 // dense report can have identical peaks but very different perceived levels.
@@ -69,6 +69,8 @@ export class Audio2 {
     this.ambientTimer = 20;
     this.bank = {};
     this.lastTake = new Map();
+    // On trial (campvoices.js): real voices in the settlements, with the made-up chatter turned down to leave them room.
+    this.recordedVoices = false;
   }
 
   init() {
@@ -160,7 +162,9 @@ export class Audio2 {
     try { const r = await fetch('sounds/manifest.json', { cache: 'no-store' }); if (!r.ok) return; list = await r.json(); } catch (e) { return; }
     this.samples = this.samples || {};
     this.premixed = new Set(list._premixed || []);
-    for (const [kind, files] of Object.entries(list)) {
+    // Load footsteps first. Don't hold an entire material behind unrelated long recordings.
+    const priority = key => key.startsWith('step_') ? 0 : key === 'wet_step' ? 1 : 2;
+    for (const [kind, files] of Object.entries(list).sort(([a], [b]) => priority(a) - priority(b))) {
       if (kind.startsWith('_') || !Array.isArray(files)) continue;
       // Records are long: streamed off the disc as they play, never decoded whole.
       if (kind === 'records') { if (this.station && files.length) this.station.useRecords(files.map((f) => `sounds/${f}`)); continue; }
@@ -233,14 +237,17 @@ export class Audio2 {
     if (!bufs || !bufs.length) return false;
     const s = x === undefined ? { gain: 1, pan: 0 } : this.spatial(x, y, z, reach);
     if (s.gain < .01) return true;
-    const k = (SAMPLE_GAIN[kind] ?? 1) * gain;
+    const glass = kind === 'glass_hit' || kind === 'glass';
+    // Full close-up boost through four blocks, fading to the usual mix at twelve.
+    const proximity = glass && s.dist < 12 ? Math.min(1, (12 - s.dist) / 8) : 0;
+    const k = (SAMPLE_GAIN[kind] ?? 1) * gain * (1 + .8 * proximity);
     const mixed = this.premixed?.has(kind);
     const previous = mixed && bufs.length > 1 ? this.lastTake.get(kind) : undefined;
     let index = Math.floor(rand() * (bufs.length - (previous === undefined ? 0 : 1)));
     if (previous !== undefined && index >= previous) index++;
     if (mixed) this.lastTake.set(kind, index);
     const buf = bufs[index];
-    let rate = .97 + rand() * .06;
+    let rate = glass ? 1 : .97 + rand() * .06;
     if (mixed && duration) {
       // Allow the quiet tail of an insert to overlap the next one.
       const tail = kind === 'shell' ? .14 : 0;
@@ -250,12 +257,52 @@ export class Audio2 {
     return true;
   }
 
-  // A motorbike's engine: a ragged sawtooth at the firing rate with a square an octave down, a throb at a quarter of it, and a bit of
-  // mechanical rattle, driven hard through a low-pass that opens up with the throttle. It runs while someone is on the bike and is
-  // told every frame how hard; told nothing, it dies away on its own.
+  // The rider and passing bikes use the same pair of seamless engine recordings.
+  recordedEngine() {
+    if (!this.samples?.engine_idle?.length || !this.samples?.engine_drive?.length) return null;
+    const ctx = this.ctx, pan = ctx.createStereoPanner();
+    pan.connect(this.master);
+    const layers = ['engine_idle', 'engine_drive'].map(key => {
+      const level = ctx.createGain(), src = ctx.createBufferSource();
+      level.gain.value = 0;
+      src.buffer = this.samples[key][0];
+      src.loop = true;
+      src.connect(level); level.connect(pan);
+      src.start(0, rand() * src.buffer.duration);
+      return { level, src };
+    });
+    return { layers, pan };
+  }
+
+  tuneEngine(e, rev, load, x, y, z, rider) {
+    const t = this.ctx.currentTime, s = this.spatial(x, y, z, 23);
+    const mix = Math.min(1, rev * 1.4 + load * .26);
+    const volume = s.gain * (rider ? .84 : .65) * (.8 + load * .26 + rev * .23);
+    e.pan.pan.setTargetAtTime(s.pan, t, .045);
+    for (let i = 0; i < 2; i++) {
+      const { src, level } = e.layers[i];
+      src.playbackRate.setTargetAtTime(i ? .72 + rev * .83 : .96 + rev * .58, t, .06);
+      level.gain.cancelScheduledValues(t);
+      level.gain.setTargetAtTime(volume * Math.sqrt(i ? mix : 1 - mix), t, .065);
+      level.gain.setTargetAtTime(0, t + .35, .14);
+    }
+  }
+
+  fadeEngine(e) {
+    const t = this.ctx.currentTime;
+    for (const { src, level } of e.layers) {
+      level.gain.cancelScheduledValues(t);
+      level.gain.setTargetAtTime(0, t, .08);
+      src.stop(t + .55);
+    }
+  }
+
   engineStart(x, y, z) {
     if (!this.ctx) return;
     if (this.eng) this.engineStop(true);
+    this.eng = this.recordedEngine();
+    if (this.eng) { this.engineSet(0, 0, x, y, z); return; }
+    // Use the original engine until samples are available.
     const ctx = this.ctx;
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), throb = ctx.createOscillator();
     o1.type = 'sawtooth'; o2.type = 'square'; throb.type = 'square';
@@ -290,6 +337,8 @@ export class Audio2 {
     if (!this.ctx) return;
     const H = this.hums || (this.hums = new Map()), ctx = this.ctx, t = ctx.currentTime;
     let h = H.get(key);
+    if (!h && (h = this.recordedEngine())) H.set(key, h);
+    if (h?.layers) { this.tuneEngine(h, rev, rev, x, y, z, false); return; }
     if (!h) {
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
       o1.type = 'sawtooth'; o2.type = 'square';
@@ -318,6 +367,7 @@ export class Audio2 {
     for (const [k, h] of this.hums) {
       if (keys.has(k)) continue;
       this.hums.delete(k);
+      if (h.layers) { this.fadeEngine(h); continue; }
       h.lvl.gain.setTargetAtTime(0, t, .2);
       setTimeout(() => { try { h.o1.stop(); h.o2.stop(); } catch (_) { /* already stopped */ } h.out.disconnect(); }, 1200);
     }
@@ -326,6 +376,7 @@ export class Audio2 {
   engineSet(rev, load, x, y, z) {
     const e = this.eng;
     if (!e) return;
+    if (e.layers) { this.tuneEngine(e, rev, load, x, y, z, true); return; }
     const t = this.ctx.currentTime, s = this.spatial(x, y, z, 26);
     const fr = 34 + rev * 150;
     e.o1.frequency.setTargetAtTime(fr, t, .04);
@@ -342,6 +393,7 @@ export class Audio2 {
     const e = this.eng;
     if (!e) return;
     this.eng = null;
+    if (e.layers) { this.fadeEngine(e); return; }
     const t = this.ctx.currentTime;
     e.lvl.gain.cancelScheduledValues(t);
     e.lvl.gain.setTargetAtTime(0, t, now ? .02 : .12);
@@ -557,13 +609,13 @@ export class Audio2 {
   }
 
   // The same, overheard: quieter, duller, from where they stand, and gone in a few steps.
-  voiceAt(v, x, y, z, ch = 'a') {
+  voiceAt(v, x, y, z, ch = 'a', self = false) {
     if (!this.ctx) return;
     const s = this.spatial(x, y, z, 13);
     if (s.gain < .05) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 1600 + s.gain * 2000;
-    lp.connect(this.out(s.gain * 1.8, s.pan, .14));
+    lp.connect(this.out(s.gain * (self ? 1.8 : this.recordedVoices ? .8 : 1.15), s.pan, .14));
     this.syllable(lp, v, ch, .68);
   }
 
@@ -730,6 +782,7 @@ export class Audio2 {
       case 'flesh': { const o = d(.55, .05); this.noiseBurst(o, .11, 'lowpass', 1200, 170, 1.8, .95); this.tone(o, .1, 'sine', 160, 50, .6); break; }
       case 'head': { const o = d(.65, .08); this.noiseBurst(o, .17, 'bandpass', 1500, 260, 1.2, 1); this.tone(o, .1, 'square', 300, 70, .18); this.noiseBurst(o, .05, 'highpass', 3000, 1800, 1, .3); break; }
       case 'block': this.noiseBurst(d(.3, .12), .12, 'bandpass', 700 + rand() * 500, 300, 1.8, .8); break;
+      case 'glass_hit':
       case 'glass': {
         const o = d(.55, .3);
         this.noiseBurst(o, .34, 'highpass', 3800, 2600, 1, .55);
@@ -1148,14 +1201,13 @@ export class Audio2 {
     // Wind fills the empty city. It drops away when anything else is going on.
     const busy = Math.min(1, near * 1.2 + voices * .03);
     const out = 1 - roof * .7;
-    // Bring the wind back to its original level by the lightest part of a rain spell.
-    const windLevel = .4 + .6 * Math.min(1, rain / .14);
+    const windLevel = .79 * (.4 + .6 * Math.min(1, rain / .14));
     this.windGain.gain.setTargetAtTime((.08 + wind * .22 + Math.min(.18, height / 380)) * windLevel * out * (1 - busy * .35), t, 1.2);
     this.windFilter.frequency.setTargetAtTime(240 + wind * 620, t, 1.5);
     this.whistleGain.gain.setTargetAtTime(Math.max(0, wind - .25) * .085 * windLevel * out * (1 + rain * 1.4) * (.4 + .6 * Math.sin(t * .23) ** 2), t, 1);
     // In the rain the wind comes with it, rising and falling in gusts. It is weather, so being busy does not drown it out much; a roof does, a little.
     const swell = Math.max(0, gust) * (.75 + .25 * Math.sin(t * .9) * Math.sin(t * .37 + 1));
-    this.stormGain.gain.setTargetAtTime(Math.min(1, rain * 1.3) * (.08 + .2 * swell) * (1 - roof * .5) * (1 - busy * .2), t, .9);
+    this.stormGain.gain.setTargetAtTime(.79 * Math.min(1, rain * 1.3) * (.08 + .2 * swell) * (1 - roof * .5) * (1 - busy * .2), t, .9);
     this.stormFilter.frequency.setTargetAtTime(260 + 820 * swell * Math.min(1, rain * 1.2), t, 1.1);
     this.whistleFilter.frequency.setTargetAtTime(620 + 340 * Math.sin(t * .17), t, 1);
     // Rain, muffled by a roof.
@@ -1165,7 +1217,7 @@ export class Audio2 {
     this.insectGain.gain.setTargetAtTime(night * (1 - rain) * out * (1 - busy) * .34 * insects, t, 2);
     this.fireGain.gain.setTargetAtTime(fireDist < 40 ? .28 * (1 - fireDist / 40) : 0, t, .6);
     // Only a real crowd makes a murmur: a few people talking is just them.
-    this.murmurGain.gain.setTargetAtTime(Math.min(.12, Math.max(0, voices - 10) * .0026) * (1 - roof * .3) * (1 - near * .6), t, 1.5);
+    this.murmurGain.gain.setTargetAtTime(Math.min(.065, Math.max(0, voices - 10) * .0014) * (this.recordedVoices ? .6 : 1) * (1 - roof * .3) * (1 - near * .6), t, 1.5);
 
     // Out here, not much. Now and then, something a long way off.
     this.ambientTimer -= dt;

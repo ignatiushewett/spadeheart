@@ -1,29 +1,58 @@
-// The map, drawn the way a GPS unit or a phone's map app draws one: flat colour, smooth roads, clean building outlines and contour
-// lines, in a palette that sits between a light map and a dark one. It is worked out from the layout itself, so what it shows is what
+// The map, laid out the way a GPS unit or a phone's map app lays one out (flat colour, smooth roads, clean building outlines, contour
+// lines) but in the colours of the same country seen from above: dry grass, dark woods, gravel, tar and clay roofs, brown-green water. All
+// of it goes through the game's own colour grade first (film, below), so the map and the world look shot on the same stock. It is worked out from the layout itself, so what it shows is what
 // is there, and it is drawn in square tiles at four levels of detail, so it stays sharp however close in you look
 // (mapbake.js draws them, maptiles.js shows them). Past the edges of
 // the world the country, the sea and the roads carry on.
 import { WX, WZ, STREET_Y, G } from '../shared/constants.js';
-import { P, PROP_STRIDE } from '../shared/layout.js';
+import { P, PROP_STRIDE, STYLES } from '../shared/layout.js';
 import { h2 } from '../shared/rng.js';
 
-export const TAC = {
-  water: '#37566f', shallow: '#426681', shore: '#8da0a8',
-  // One family: greens and slates of nearly the same strength, so nothing shouts. What has to be found at a glance (roads, towns, settlement
-  // walls) is paler than the ground, not brighter in colour.
-  land: '#62776a', wood: '#437059', park: '#4f815f', field: ['#75855e', '#63805f', '#88845d', '#567860'], hedge: 'rgba(32,50,36,.44)', lane: '#9a9e8a', yard: '#858778', track: '#79806e', rock: '#748083', sand: '#9d9577',
-  town: '#69777e', deckwood: '#978c78', contour: 'rgba(226,236,230,.15)', contourMain: 'rgba(226,236,230,.27)',
-  street: '#9eabb1', road: '#adbabf', avenue: '#c2cdd0', highway: '#c2cdd0', highwayEdge: '#5c696f', roadEdge: '#65727a',
-  roof: ['#808c92', '#8c989e', '#9ca8ae', '#b2bdc2'], roofEdge: 'rgba(64,76,84,.55)', shadow: 'rgba(36,46,54,.3)',
-  canopy: '#3e6b53', tree: ['#416f57', '#39664f', '#4a785e'], pine: '#335c47', treeEdge: 'rgba(20,42,34,.24)', treeShade: 'rgba(20,40,34,.17)',
-  camp: '#5b6a71', campRoof: '#93a1a7', campStall: '#74838a', campHall: '#c3cdd0', campWall: '#dfe7e8', campWallEdge: 'rgba(34,44,52,.7)', campGreen: '#548362',
-};
-const CROP_TONE = [0, 1, 2, 3, 0, 1, 0];      // which green or straw each crop is
 const rgbOf = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const TONE = Object.fromEntries(['land', 'wood', 'canopy', 'park', 'track', 'rock', 'sand', 'town'].map((k) => [k, rgbOf(TAC[k])]));
-// Most roofs are plain slate. About one in five leans a little to blue and one in six a little to straw, at every height.
-const ROOFS = [[0, 0, 0], [-8, -1, 7], [8, 4, -9]].map((t) => TAC.roof.map((c) => `rgb(${rgbOf(c).map((v, k) => v + t[k]).join()})`));
-const tintOf = (q) => { const v = hash(q.x0 * 3 + 11, q.z0 * 5 + 7); return v < .2 ? 1 : v > .83 ? 2 : 0; };
+// The game's colour grade as far as hue goes (FINAL in engine/shaders.js): greens pushed to olive and dry yellow, blues turned to a dull
+// slate, a sallow warmth in the midtones, a little of the colour drained out. Then an overcast day over the lot: the colours pulled in
+// close to one cold grey-green, and everything a little darker but the pale things (roads, walls), which are what has to be read.
+function film(hex) {
+  let [r, g, b] = rgbOf(hex).map((v) => v / 255);
+  const light = () => r * .299 + g * .587 + b * .114;
+  const green = Math.min(1, Math.max(0, (g - Math.max(r, b)) * 5)), blue = Math.min(1, Math.max(0, (b - Math.max(r, g)) * 4)) * .42;
+  r += green * (g - r) * .45; b -= green * b * .12;
+  let L = light();
+  r += (L * .94 - r) * blue; g += (L - g) * blue; b += (L * 1.02 - b) * blue;
+  const t = Math.min(1, Math.max(0, (L - .1) / .6)), k = t * t * (3 - 2 * t);
+  r *= .965 + .05 * k; g *= 1.005 + .005 * k; b *= .98 - .02 * k;
+  L = light();
+  const p = Math.min(1, L * 1.25), dusk = [.91 + .06 * p, .995, 1.07 - .055 * p];      // colder in the shade than on the pale things
+  return '#' + [r, g, b].map((v, i) => Math.round(Math.min(1, Math.pow(Math.max(0, L + (v - L) * .52), 1.19) * dusk[i]) * 255).toString(16).padStart(2, '0')).join('');
+}
+export const TAC = {
+  water: '#34494f', shallow: '#4b6463', shore: '#a39c84',
+  // What has to be found at a glance (roads, towns, settlement walls) is paler than the ground, not brighter in colour.
+  land: '#727a58', wood: '#4f6443', park: '#63784c', field: ['#8b8c5b', '#6f7d4e', '#a2915f', '#5e6f48'], hedge: 'rgba(14,22,22,.42)', furrow: 'rgba(12,18,18,.12)', dry: '#8f8961', lane: '#aba384', yard: '#95896d', track: '#8f8768', rock: '#878379', sand: '#b8aa80',
+  town: '#727371', deckwood: '#96836a', contour: 'rgba(206,222,232,.09)', contourMain: 'rgba(206,222,232,.17)',
+  street: '#a0a1a0', road: '#b1b2b1', avenue: '#cbcccb', highway: '#cbcccb', highwayEdge: '#53534f', roadEdge: '#575753',
+  roofEdge: 'rgba(16,20,24,.42)', rim: 'rgba(214,226,236,.08)', shadow: 'rgba(8,12,16,.36)',
+  canopy: '#4a633d', tree: ['#4f6942', '#465f3a', '#5a7349'], pine: '#3e5537', treeEdge: 'rgba(10,18,16,.16)', treeShade: 'rgba(8,14,14,.2)',
+  camp: '#5d5d5a', campRoof: ['#93918b', '#80766b', '#858a8c', '#989282', '#76746f', '#7e6b61'], campStall: '#7a7771', campHall: '#c9c8c2', campWall: '#e4e3de', campWallEdge: 'rgba(12,16,20,.72)', campGreen: '#66804d',
+};
+for (const k in TAC) if (Array.isArray(TAC[k])) TAC[k] = TAC[k].map(film); else if (TAC[k][0] === '#') TAC[k] = film(TAC[k]);
+const CROP_TONE = [0, 1, 2, 3, 0, 1, 0];      // which green or straw each crop is
+const TONE = Object.fromEntries(['land', 'wood', 'canopy', 'park', 'track', 'rock', 'sand', 'town', 'dry'].map((k) => [k, rgbOf(TAC[k])]));
+// The roofs, from tar to whitewash, and which of them each kind of building is likely to have: clay and umber over the brick streets, pale
+// gravel over stone and concrete, slate over the glass. The taller it stands the paler it is.
+const ROOF = { tar: '#5d5e5f', gravel: '#838482', ash: '#979897', chalk: '#a8a9a7', sand: '#98917f', clay: '#82695e', umber: '#73675d', slate: '#697379', moss: '#717970' };
+const OVER = {
+  brick: 'clay clay umber tar gravel sand', brick2: 'umber clay tar gravel slate', brownstone: 'umber umber clay tar gravel', limestone: 'chalk ash gravel sand tar', castiron: 'slate gravel tar ash',
+  concrete: 'ash gravel chalk tar slate', glassB: 'slate ash tar chalk', glassT: 'slate chalk ash moss', glassK: 'tar slate gravel', deco: 'sand ash gravel umber',
+  projects: 'tar gravel clay', whitebrick: 'chalk ash gravel tar', granite: 'gravel ash slate', redstone: 'clay umber tar gravel', tenement: 'clay sand tar umber gravel', graystone: 'ash gravel chalk slate',
+  terracotta: 'clay clay sand umber', stucco: 'sand chalk gravel umber', stuccoB: 'slate ash gravel chalk', stuccoG: 'moss ash gravel tar',
+  clapW: 'slate gravel umber ash', clapB: 'slate slate gravel', clapY: 'clay umber sand', clapG: 'moss slate gravel', cottage: 'clay clay umber', cedar: 'umber gravel slate', manor: 'slate tar slate', manorB: 'slate tar umber',
+  barn: 'ash clay gravel', beachP: 'clay sand clay', beachT: 'slate sand ash', silo: 'chalk ash', warehouse: 'ash gravel chalk tar',
+};
+const ANY = 'gravel umber sand slate clay tar ash gravel moss'.split(' ');
+for (const k in OVER) OVER[k] = OVER[k].split(' ');
+const ROOFS = Object.fromEntries(Object.entries(ROOF).map(([k, hex]) => [k, [-6, 0, 7, 14].map((up) => `rgb(${rgbOf(film(hex)).map((v) => v + up).join()})`)]));
+const roofOf = (q, a) => { const set = OVER[STYLES[q.style]?.name] || ANY; return ROOFS[set[Math.floor(hash(q.x0 * 3 + 11, q.z0 * 5 + 7) * set.length)]][a]; };
 const ramp = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export const GUT = 3;
@@ -266,6 +295,17 @@ export class TacMap {
     for (const r of this.plots) if (near(r)) { some = true; for (const p of r[4] === 4 ? [paths[4]] : [paths[r[4]], all]) p.rect((r[0] - x0) * s, (r[1] - z0) * s, (r[2] - r[0]) * s, (r[3] - r[1]) * s); }
     if (!some) return;
     paths.forEach((p, k) => { x.fillStyle = tones[k]; x.fill(p); });
+    // The rows things were planted in, one way in some fields and across in the others.
+    if (s > .5) {
+      const p = new Path2D(), gap = 5;
+      for (const r of this.plots) {
+        if (r[4] > 3 || !near(r)) continue;
+        const [ax, az, bx, bz] = r;
+        if (r[4] & 1) for (let v = Math.ceil(ax / gap) * gap; v < bx; v += gap) { p.moveTo((v - x0) * s, (az - z0) * s); p.lineTo((v - x0) * s, (bz - z0) * s); }
+        else for (let v = Math.ceil(az / gap) * gap; v < bz; v += gap) { p.moveTo((ax - x0) * s, (v - z0) * s); p.lineTo((bx - x0) * s, (v - z0) * s); }
+      }
+      x.lineCap = 'butt'; x.lineWidth = Math.max(1, 1.5 * s); x.strokeStyle = TAC.furrow; x.stroke(p);
+    }
     for (const r of this.hedges) if (near(r)) { line.moveTo((r[0] - x0) * s, (r[1] - z0) * s); line.lineTo((r[2] - x0) * s, (r[3] - z0) * s); }
     x.save(); x.clip(all); x.lineCap = 'square'; x.lineWidth = Math.max(2, 2.4 * s); x.strokeStyle = TAC.hedge; x.stroke(line); x.restore();
   }
@@ -300,7 +340,9 @@ export class TacMap {
         else {
           const w = Math.min(1, L.forestAt(wx, wz) * .8 + L.trinityAt(wx, wz) * .35) + (noise(wx * .011, wz * .011) - .5) * .3 + (noise(wx * .05, wz * .05) - .5) * .16, k = ramp(.16, .92, w) * .45;
           if (!inW) leaf[o] = Math.min(1, L.forestAt(wx, wz) * .95);
-          c = [0, 1, 2].map((v) => TONE.land[v] + (TONE.wood[v] - TONE.land[v]) * k);
+          // Open ground is never one green: it has dried out to straw in patches.
+          const dry = ramp(.5, .82, noise(wx * .013 + 40, wz * .013) * .65 + noise(wx * .045, wz * .045 + 9) * .35) * .6;
+          c = [0, 1, 2].map((v) => { const open = TONE.land[v] + (TONE.dry[v] - TONE.land[v]) * dry; return open + (TONE.wood[v] - open) * k; });
         }
         for (let v = 0; v < 3; v++) pix[v][o] = c[v];
         alt[o] = Math.max(0, t);
@@ -387,7 +429,9 @@ export class TacMap {
     if (wet) {
       fill(wet, TAC.water);
       x.save(); x.clip(wet);
-      stroke(wet, TAC.shallow, Math.min(22 * s, k * EDGE * 1.6));
+      x.globalAlpha = .4;
+      for (const w of [1, .6, .28]) stroke(wet, TAC.shallow, Math.min(26 * s, k * EDGE * 1.6) * w);
+      x.globalAlpha = 1;
       x.restore();
       stroke(wet, TAC.shore, lv === 0 ? 1 : 1.4);
       yield;
@@ -501,7 +545,7 @@ export class TacMap {
         edge.moveTo(px(wx), pz(a0)); edge.lineTo(px(wx), pz(wz));
         wz--;
       }
-      drawn.push({ body, edge, col: ROOFS[tintOf(q)][a], drop: Math.min(7, 1 + fl * .45) * s });
+      drawn.push({ body, edge, col: roofOf(q, a), drop: Math.min(7, 1 + fl * .45) * s });
       if (++done % 24 === 0) yield;
     }
     if (lv > 0) {
@@ -512,11 +556,14 @@ export class TacMap {
     for (const { body, edge, col } of drawn) {
       x.fillStyle = col;
       x.fill(body);
-      if (edge) { x.strokeStyle = TAC.roofEdge; x.lineWidth = lv === 1 ? .6 : 1; x.stroke(edge); }
+      if (!edge) continue;
+      // Close in, the parapet round the roof catches the light.
+      if (lv > 1) { x.save(); x.clip(body); x.strokeStyle = TAC.rim; x.lineWidth = 2.4 * s; x.stroke(edge); x.restore(); }
+      x.strokeStyle = TAC.roofEdge; x.lineWidth = lv === 1 ? .6 : 1; x.stroke(edge);
     }
   }
 
-  // A settlement is drawn in the same greys as the towns, on darker ground and packed closer, and what marks it out is its wall: one clean
+  // A settlement is drawn in the same tones as the towns (board, tin, tarpaulin), on darker ground and packed closer, and what marks it out is its wall: one clean
   // pale line right round it. The hall is the palest thing inside.
   settlements(x, lv, x0, z0, b, s) {
     const px = (wx) => (wx - x0) * s, pz = (wz) => (wz - z0) * s;
@@ -529,7 +576,7 @@ export class TacMap {
         const kind = CAMP_KIND[p.t];
         if (!kind || (lv === 0 && kind !== 'roof')) continue;
         if (kind === 'small' && lv < 2) continue;
-        x.fillStyle = kind === 'green' ? TAC.campGreen : kind === 'small' ? TAC.campStall : TAC.campRoof;
+        x.fillStyle = kind === 'green' ? TAC.campGreen : kind === 'small' ? TAC.campStall : TAC.campRoof[Math.floor(hash(p.x0 * 7, p.z0 * 3 + 5) * TAC.campRoof.length)];
         x.fillRect(...rect(p));
         if (lv > 1 && kind === 'roof') x.strokeRect(...rect(p));
       }

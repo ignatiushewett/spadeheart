@@ -192,6 +192,7 @@ select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); 
 #loc { font-size: 15px; font-weight: 600; }
 /* A settlement's name reads a little differently from a district's: in the amber, spaced out. */
 #loc .settlement { color: #e8b04a; letter-spacing: .05em; }
+#loc .settlement canvas { display: block; margin: 0 auto; }
 #gate-note { display: none; width: fit-content; margin: 4px auto 0; padding: 2px 10px; font-size: 13px; font-weight: 600; color: #ffe7c2; background: rgba(140,70,20,.82); }
 #gate-note.on { display: block; animation: gate-in .25s ease-out; }
 #gate-note.open { background: rgba(40,90,50,.8); color: #e2f5e2; }
@@ -311,6 +312,7 @@ body.waking #hud > * { visibility: hidden; }
 #sleep-veil.on { opacity: 1; transition: opacity 1s ease-in; }
 #banner { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .6s; text-shadow: 0 2px 8px #000; width: 70vw; }
 #banner h2 { font-size: 34px; }
+#banner h2 canvas { display: block; margin: 0 auto; max-width: 100%; height: auto; filter: drop-shadow(0 2px 4px #000); }
 #banner p { margin: 4px 0 0; color: var(--dim); font-size: 15px; }
 #dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #dmg i { position: absolute; left: -70px; top: -220px; width: 140px; height: 54px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(216,50,40,.8), rgba(216,50,40,0) 70%); transform-origin: 70px 220px; animation: dmg .9s forwards; }
@@ -737,9 +739,18 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 /* Starting up: the name and the mark, and a bar. No words. */
 #load-brand { display: none; margin: 0 0 18px; }
 #loading.boot #load-brand { display: flex; }
-/* The spade turns like a coin. Only its transform moves, so it keeps turning while the game is busy loading. */
-#load-brand .logo-a { display: inline-block; will-change: transform; animation: spade-spin 2.4s linear infinite; }
+#loading.boot #load-bar i { background: var(--ink); }
+/* The mark turns like a coin, and shows the next suit on every face: spade, heart, club, diamond. It changes while it is edge on, so the
+   change is never seen. All four fill the same box, so nothing moves but the turn itself. Only transform and opacity move, so it keeps going while the game is busy
+   loading. */
+#load-brand .logo-a { display: inline-grid; will-change: transform; animation: spade-spin 2.4s linear infinite; }
+#load-brand .logo-a svg { grid-area: 1 / 1; opacity: 0; will-change: opacity; animation: suit-turn 4.8s step-end -.6s infinite; }
+#load-brand .logo-a svg:nth-child(2) { animation-delay: -4.2s; }
+#load-brand .logo-a svg:nth-child(3) { animation-delay: -3s; }
+#load-brand .logo-a svg:nth-child(4) { animation-delay: -1.8s; }
+#load-brand .logo-a .red { color: var(--red); }
 @keyframes spade-spin { to { transform: rotateY(360deg); } }
+@keyframes suit-turn { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
 #loading.boot #load-title, #loading.boot #load-sub { display: none; }
 /* Black over the title screen until the view behind it has been built, then a slow fade up into it. */
 #menu-veil { position: fixed; inset: 0; z-index: 99; background: #000; opacity: 0; pointer-events: none; }
@@ -908,6 +919,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
         <div class="row" data-hint="Everything you hear."><label>Master volume</label><input type="range" id="s-vol" data-k="volume" min="0" max="1" step="0.05"><output id="s-vol-o"></output></div>
         <div class="row" data-hint="The title-screen music, as a share of the master volume."><label>Music volume</label><input type="range" id="s-music" data-k="music" min="0" max="1" step="0.05"><output id="s-music-o"></output></div>
         <div class="row" data-hint="Silences settlement alarm sirens. You still get the warning on screen."><label>Mute siren</label><input type="checkbox" id="s-siren" data-k="muteSiren"><span></span></div>
+        <div class="row" data-hint="Real voices in the settlements: people talking across the yard, a hello as you walk up. On trial. Off puts the chatter back as it was."><label>Recorded voices</label><input type="checkbox" id="s-voices" data-k="voices"><span></span></div>
       </div>
       <div class="s-page" data-page="controls">
         <div class="row" data-hint="How far the view turns for a given mouse movement."><label>Mouse sensitivity</label><input type="range" id="s-sens" data-k="sens" min="0.3" max="3" step="0.05"><output id="s-sens-o"></output></div>
@@ -1059,7 +1071,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 </div>
 
 <div id="loading" class="screen on boot">
-  <div id="load-brand" class="menu-title"><h1 aria-label="Spadeheart"><span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg></span></h1></div>
+  <div id="load-brand" class="menu-title"><h1 aria-label="Spadeheart"><span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg><svg class="red" viewBox="0 0 10 12"><path fill="currentColor" d="M5 12L0 6.4V2.3L2.2 0H3.5L5 1.8L6.5 0H7.8L10 2.3V6.4Z"/></svg><svg viewBox="0 0 10 12"><path fill="currentColor" d="M3.9 0H6.1L7.8 1.7V3.7L7.1 4.5H8.3L10 6.2V8.1L8.4 9.7H6.8L5.9 9L6.9 12H3.1L4.1 9L3.2 9.7H1.6L0 8.1V6.2L1.7 4.5H2.9L2.2 3.7V1.7Z"/></svg><svg class="red" viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 6L5 12L0 6Z"/></svg></span></h1></div>
   <div id="load-title"></div>
   <div id="load-bar"><i></i></div>
   <div id="load-sub"></div>

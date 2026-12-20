@@ -16,6 +16,25 @@ for (const id of [M.WOOD_FLOOR, M.PLANK, M.WOOD, M.WOOD_D, M.BLOCK_WOOD, M.LOG, 
 for (const id of [M.GRASS, M.GRASS2, M.GRASS_DRY, M.LEAF, M.LEAF2, M.LEAF3, M.HAY, M.REED]) STEP_SURFACES.set(id, 'step_leaves');
 for (const id of [M.PATH, M.GRAVEL, M.ROOF_GRAVEL, M.RUBBLE, M.SAND]) STEP_SURFACES.set(id, 'step_gravel');
 for (const id of [M.SOIL, M.DIRT]) STEP_SURFACES.set(id, 'step_mud');
+
+// Same two noise scales and thresholds as the puddles in CHUNK_FS.
+// The shader's hash relies on single-precision rounding.
+function puddleHash(x, z) {
+  const f = Math.fround;
+  const a = f(x * f(.1031)), b = f(z * f(.1031));
+  const u = a - Math.floor(a), v = b - Math.floor(b);
+  const c = f(33.33);
+  const dot = f(f(f(u * f(v + c)) + f(v * f(u + c))) + f(u * f(u + c)));
+  const h = f(f(f(u + dot) + f(v + dot)) * f(u + dot));
+  return h - Math.floor(h);
+}
+const smooth = t => t * t * (3 - 2 * t);
+function puddleNoise(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = smooth(x - i), v = smooth(z - j);
+  const row = k => (1 - u) * puddleHash(i, k) + u * puddleHash(i + 1, k);
+  return (1 - v) * row(j) + v * row(j + 1);
+}
+
 // Full to empty in about three in-game days.
 const HUNGER_RATE = 100 / 4000;
 // Rest runs down while you are awake: a full night's sleep lasts about a day and a half before you are running on nothing.
@@ -557,9 +576,15 @@ export class Player {
 
   footstep() {
     const { audio, weather, world } = this.g;
-    if (weather.rain > .45 && this.skyVis > .5) return audio.simple('splash');
-    const floor = world.get(Math.floor(this.x), Math.floor(this.y - .05), Math.floor(this.z));
-    audio.simple(STEP_SURFACES.get(floor) || 'step_stone');
+    const x = Math.floor(this.x), z = Math.floor(this.z);
+    const surface = STEP_SURFACES.get(world.get(x, Math.floor(this.y - .05), z)) || 'step_stone';
+    audio.simple(surface);
+    const wet = Math.max(weather.wet || 0, (weather.rain || 0) * .6);
+    if (wet < .04 || this.roofed || this.skyVis <= .5) return;
+    const noise = .65 * puddleNoise(x / 6, z / 6) + .35 * puddleNoise(x / 1.9, z / 1.9);
+    const puddle = smooth(clamp((noise - .36) / .26, 0, 1));
+    const absorb = surface === 'step_leaves' ? .35 : surface === 'step_mud' || surface === 'step_gravel' ? .65 : 1;
+    audio.sample('wet_step', undefined, undefined, undefined, wet * absorb * (.24 + .56 * puddle), 20, .03);
   }
 
   moveAxis(axis, d) {
@@ -619,6 +644,16 @@ export class Player {
       }
     }
     if (axis === 0) this.vx = 0; else this.vz = 0;
+  }
+
+  // Shouldered a little way by somebody: as far as there is room for, and never off an edge.
+  shove(dx, dz) {
+    for (const [ax, az] of [[dx, 0], [0, dz]]) {
+      const x = this.x + ax, z = this.z + az;
+      if (this.collides(x, this.y, z, this.height)) continue;
+      if (this.onGround && !this.collides(x, this.y - 1.1, z, 1)) continue;
+      this.x = x; this.z = z;
+    }
   }
 
   // Down a step: onto it, the way you walk down stairs, not off it like a ledge. Falling the block took long enough for the head to still
@@ -1226,7 +1261,7 @@ export class Player {
       atHole = d < 3 || (f[0] * hx + f[2] * hz) / (d * fl) > .6;
     }
     const open = atHole && !br.busy;
-    if (n && n.kind !== 'raider' && !open) { this.interact = { kind: 'npc', npc: n, label: n.promptLabel() }; return; }
+    if (n && n.kind !== 'raider' && !open) { this.interact = { kind: 'npc', npc: n, label: n.promptLabel(this) }; return; }
     const dog = !open && g.dogs ? g.dogs.lookAt(o, f, Math.min(3.4, hit ? hit.dist : 3.4)) : null;
     if (dog) { this.interact = { kind: 'dog', dog, label: `Pet ${dog.name}` }; return; }
     const bike = !open && g.bikes ? g.bikes.lookAt(o, f, Math.min(3.8, hit ? hit.dist + .8 : 3.8)) : null;
@@ -1248,8 +1283,8 @@ export class Player {
         return;
       }
       // Only what is really a seat (a stool, a bench, a pew: somewhere the people here sit), and only when nobody is on it already.
-      const seat = g.seatAt(hit.x, hit.z);
-      if (seat && !seat.by && this.g.world.get(hit.x, hit.y + 1, hit.z) === 0) { this.interact = { kind: 'seat', label: 'Sit down', hit, seat }; return; }
+      const at = g.seatAt(hit);
+      if (at) { this.interact = { kind: 'seat', label: 'Sit down', hit, ...at }; return; }
     }
     // A fire somebody let go out, or the rain did.
     if (hit && hit.id === M.BURNT && hit.dist < 3.9) {

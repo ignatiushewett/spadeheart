@@ -6,7 +6,7 @@ import { HP, M } from '../shared/materials.js';
 import { alarmPostCells, flagCells } from '../shared/camps.js';
 import { LORE } from './camplore.js';
 import { CAMP_START, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from './items.js';
-import { refugeCandidates, sideOf } from './director.js';
+import { attackDir, drySides, refugeCandidates, sideOf } from './director.js';
 import { NIGHT_RADIUS } from './npcs.js';
 
 const rand = Math.random;
@@ -309,9 +309,9 @@ export class CampSim {
           const lasts = this.wallHp(c, own) / 40 * 1.3, open = own.breaches.length;
           const most = own.fatal ? 4 : Math.min(4, 1 + Math.floor(this.g.day / 4));
           if (open < most && own.waveStart / 15 > lasts && own.passWave > lasts * (open + 1)) {
-            const side = this.freeSide(own, Math.floor(((own.dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4), horiz = side === 'N' || side === 'S';
+            const side = this.freeSide(c, own, Math.floor(((own.dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4), horiz = side === 'N' || side === 'S';
             const lo = (horiz ? c.x0 : c.z0) + 12, hi = (horiz ? c.x1 : c.z1) - 12;
-            this.carve(c, own, side, Math.floor(lo + rand() * (hi - lo)));
+            if (side) this.carve(c, own, side, Math.floor(lo + rand() * (hi - lo)));
           }
           if (!deep && own.breaches.length) { wake('breach'); break; }
         }
@@ -1050,7 +1050,7 @@ export class CampSim {
     const major = !!opts.major;
     s.pool += size;
     s.wave = size;
-    s.dir = opts.dir ?? rand() * Math.PI * 2;
+    s.dir = opts.dir ?? attackDir(g.layout, c);
     s.drawing = true;
     s.quiet = 0;
     s.major = major;
@@ -1552,7 +1552,7 @@ export class CampSim {
     if (s.wall < 75 && !s.breaches.length) s.wallDebt = Math.ceil((100 - s.wall) / 28);
     while (s.wallDebt > 0) {
       s.wallDebt--;
-      const side = this.freeSide(s, Math.floor(rand() * 4));
+      const side = this.freeSide(c, s, Math.floor(rand() * 4));
       if (!side) { s.wallDebt = 0; break; }
       const horiz = side === 'N' || side === 'S';
       const lo = (horiz ? c.x0 : c.z0) + 12, hi = (horiz ? c.x1 : c.z1) - 12;
@@ -1635,10 +1635,11 @@ export class CampSim {
   }
 
   // The next side round from this one that has no hole in it yet. Null if they all do.
-  freeSide(s, from = 0) {
+  freeSide(c, s, from = 0) {
+    const dry = drySides(this.g.layout, c);
     for (let k = 0; k < 4; k++) {
       const side = 'NESW'[(from + k) % 4];
-      if (!s.breaches.some((b) => b.side === side)) return side;
+      if (dry.includes(side) && !s.breaches.some((b) => b.side === side)) return side;
     }
     return null;
   }
@@ -2017,7 +2018,7 @@ export class CampSim {
   // A big crew comes over the wall for what is in the stores. Nobody expects it to take the camp, least of all them.
   startRaid(id, size) {
     const g = this.g, c = g.layout.camps[id], s = this.state[id];
-    const dir = rand() * Math.PI * 2, side = 'NESW'[Math.floor(((dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4];
+    const dir = attackDir(g.layout, c), side = 'NESW'[Math.floor(((dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4];
     s.raid = { size, left: size, side, dir, t: 200 + rand() * 100, age: 0, pop0: s.folk + s.guards, spawned: false, shots: 0, blown: false, out: false, lost: 0, killed: 0, wrecked: 0, charges: [], chargeT: 12, newsT: 40, near: [], nearT: 0, in: false };
     this.openTally(s).raid = true;
     s.drawing = true;

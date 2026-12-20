@@ -19,6 +19,7 @@ export function refitCarver(c, clear) {
   const ox = c.cx - 176, oz = c.cz - 128;
   spread(c, clear, ox, oz, () => [0, 0]);
   c.maxY = Math.max(c.maxY, STREET_Y + 38);   // the cross on the church
+  c.amber = true;                             // and old amber bulbs in every lamp
   for (const p of c.parts) {
     const lx = p.x0 - ox, lz = p.z0 - oz;
     if (p.t === 'flag') {
@@ -76,7 +77,9 @@ function congregation(c, p) {
   c.spots.pulpit = place(6.5, 8, 'stand', 0, 1);
   c.spots.aisle = place(mid, 17, 'stand', 0, 1);
   c.hallPois = [];
-  for (const x of [3, 14]) for (const z of PEWS) for (const k of [.9, 2.5, 4.1]) if (h2(x + k * 10, z) % 5) hall(x + k, z + .5, 'sit', 0, -1, { seat: true });
+  // Most of the places on the pews are the congregation's. The rest are kept free, for you.
+  c.seats = [];
+  for (const x of [3, 14]) for (const z of PEWS) for (const k of [.9, 2.5, 4.1]) { if (h2(x + k * 10, z) % 5) hall(x + k, z + .5, 'sit', 0, -1, { seat: true }); else c.seats.push(place(x + k, z + .5, 'sit', 0, -1, { seat: true })); }
   for (const [x, z] of [[3.4, 8.1], [18.6, 8.1], [4, 26], [18.6, 26]]) { hall(x - .8, z, 'talk', 1, 0); hall(x + .8, z + .2, 'talk', -1, 0); }
   c.hallQueue = [];
   for (let k = 0; k < 10; k++) { const q = place(mid + [0, .2, -.15][k % 3], 8 + k * 1.5, 'stand', 0, -1, { hall: true }); q.yaw = Math.atan2(c.clerk.x - q.x, c.clerk.z - q.z); c.hallQueue.push(q); }
@@ -109,10 +112,16 @@ function church(p, { b, pane, panel, top, lamps, w, bed }) {
     for (const z of [0, end]) b(i, y, z, w - 2 * i, 1, 1, M.PLANK);
     for (const x of i === mid ? [i] : [i, w - 1 - i]) { b(x, y, 0, 1, 1, length, i === mid ? M.WOOD_D : M.SHINGLE_R); if (i) b(x, y - 1, 0, 1, 1, length, M.SHINGLE_R); }
   }
-  for (const z of [2, 8, 14, 20, 26]) {
-    b(1, 9, z, w - 2, 1, 1, M.WOOD_D);
-    for (const x of [1, w - 2]) b(x, 1, z, 1, 8, 1, M.LOG);
-    lamps(2, 8, z, w - 4, 1, 2, 1);
+  // High on the back wall, over the clerk: the cross, and a lamp hung above it from a beam up under the roof.
+  b(mid, 5, 1, 1, 9, 1, M.WOOD_D); b(mid - 2, 11, 1, 5, 1, 1, M.WOOD_D);
+  b(8, 17, 2, 7, 1, 1, M.WOOD_D); b(mid - 1, 16, 2, 3, 1, 1, M.LAMP);
+  for (const x of [1, w - 2]) b(x, 1, 2, 1, 10, 1, M.LOG);
+  for (const z of [8, 14, 20, 26]) {
+    // Up in the roof, clear of the view down the nave to the cross.
+    b(3, 12, z, w - 6, 1, 1, M.WOOD_D);
+    for (const x of [1, w - 2]) b(x, 1, z, 1, 10, 1, M.LOG);
+    // Two pairs do for the whole nave: over the clerk and the front pews, and over the back ones.
+    if (z === 8 || z === 20) lamps(2, 11, z, w - 4, 1, 2, 1);
   }
   // The way in goes through under the tower.
   b(9, 1, 25, 5, 23, 6, 0);

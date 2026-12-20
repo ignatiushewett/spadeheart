@@ -26,6 +26,7 @@ import { CampSim } from './game/campsim.js';
 import { Shutters } from './game/shutters.js';
 import { UI, LOOKS } from './game/ui.js';
 import { Audio2 } from './game/audio.js';
+import { CampAudio } from './game/campaudio.js';
 import { ViewModel, SKIN_TONES } from './game/viewmodel.js';
 import { START_CAMP, CITIZENSHIP, papersFor, ITEMS, rollLoot, rollZombieDrop, CAMP_START, randomName, SURVIVAL_TIERS } from './game/items.js';
 import { Weather } from './game/weather.js';
@@ -49,9 +50,9 @@ const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong t
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
 const CAMPS_V = new URLSearchParams(location.search).get('providence') === 'old' ? 6 : 7;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
                            // 6: windows in even bays, doors in a bay, a clear way round Carver Yard's church; 7: all seven as on trial)
-const MAP_V = 6;           // where the settlements stand (2: B.S.R.C., Fort Vigil, Providence and the Docks moved; 3: and again, with Triage; 4: Concord;
+const MAP_V = 7;           // where the settlements stand (2: B.S.R.C., Fort Vigil, Providence and the Docks moved; 3: and again, with Triage; 4: Concord;
                            // 5: two fewer, where only the ground they stood on changed: layout.gone; 6: no building has a part too thin for a
-                           // room, and the footprints that changed for it are layout.trimmed)
+                           // room, and the footprints that changed for it are layout.trimmed; 7: the Docks moved up the coast, out of Severn Bay)
 // The ground that changed when they moved: Albion, Severn Bay and Dayton, whose streets go round the walls inside them, the fields Providence
 // moved across, and Triage's old and new ground by Gibson. (Out west is WEST_AREA's.)
 const MAP_AREAS = [{ town: 'albion' }, { town: 'severn' }, { town: 'dayton' }, { town: 'weston' }, { x0: 1990, z0: 1950, x1: 2330, z1: 2320 }, { x0: 2380, z0: 3570, x1: 3400, z1: 3870 }, { x0: 2700, z0: 420, x1: 3060, z1: 1080 }];
@@ -202,12 +203,13 @@ class Game {
     this.cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.3 };
     this.fovSmooth = 1.3;
     this.audio = new Audio2();
+    this.campAudio = new CampAudio(this.audio);
     this.weather = new Weather();
     this.weather.onThunder = (delay) => this.audio.thunder(delay);
   }
 
   defaultSettings() {
-    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
+    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
       bob: 1, vmFov: 78, music: 1, vibrance: 1, grade: 0, gradeAmt: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 9 };
   }
 
@@ -499,6 +501,12 @@ class Game {
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
       this.locked = document.pointerLockElement === canvas;
+      // A lock requested before the fatal hit can finish after the unlock.
+      if (this.locked && !this.player.alive) {
+        this.locked = false;
+        document.exitPointerLock();
+        return;
+      }
       if (was && !this.locked && this.state === 'play' && !this.ui.modal && this.player.alive && !this.devOpen && !this.chatting) this.pause();
     });
     canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ui.modal) this.lock(); });
@@ -619,6 +627,8 @@ class Game {
   }
 
   lock() {
+    // Clicks during the fall reach the canvas before the death menu appears.
+    if (!this.player.alive) return;
     // Browsers refuse this without a recent click; the HUD then asks for one.
     const p = this.renderer.canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {});
@@ -802,8 +812,9 @@ class Game {
       // Onto the seat itself, facing the way it faces (the table, the fire, the counter), and it is yours until you get up.
       P.sitting = true;
       P.vx = P.vz = P.vy = 0;
-      P.x = it.hit.x + .5; P.z = it.hit.z + .5; P.y = it.hit.y + 1;
-      if (it.seat) { P.yaw = Math.PI - it.seat.yaw; it.seat.by = P; P.seatPoi = it.seat; }
+      const s = it.seat, within = (v) => Math.floor(v) + Math.max(.36, Math.min(.64, v - Math.floor(v)));
+      P.x = within(s.x); P.z = within(s.z); P.y = it.y;
+      P.yaw = Math.PI - s.yaw; s.by = P; P.seatPoi = s;
       this.ui.toast('You sit down for a while. Move to get up.');
     }
     else if (it.kind === 'loot') this.searchContainer(it.hit);
@@ -831,7 +842,7 @@ class Game {
     const key = x + z * WX + y * WX * WZ, cracks = this.freshCracks || (this.freshCracks = new Map());
     if ((FLAGS[id] & F_CRACK) && this.time - (cracks.get(key) ?? -9) < .35) {
       if (W.set(x, y, z, 0)) fx.glass(x, y, z, 5, 3);
-      this.audio.simple('glass', x, y, z);
+      this.audio.simple('glass_hit', x, y, z);
       this.horde.nearDirty = true;
       return;
     }
@@ -863,7 +874,7 @@ class Game {
         if (W.set(a, b, c, CRACKED[g])) cracks.set(a + c * WX + b * WX * WZ, this.time);
       }
     }
-    this.audio.simple('glass', x, y, z);
+    this.audio.simple('glass_hit', x, y, z);
     this.horde.nearDirty = true;
   }
 
@@ -1030,7 +1041,7 @@ class Game {
       if (dead) { for (const f of c.fires) if (!f.out) lights.push({ x: f.x, z: f.z, r: 22, k: 1, i: .8 }); continue; }
       const out = c.fires.filter((f) => f.out), gone = this.lightsGone;
       const drowned = (l) => (gone && gone.size && gone.has(`${Math.round(l.x * 2)},${Math.round(l.z * 2)}`)) || (l.k === 1 && out.some((f) => Math.hypot(l.x - f.x, l.z - f.z) < 7));
-      for (const l of c.lights) if (!drowned(l)) lights.push(l);
+      for (const l of c.lights) if (!drowned(l)) lights.push(c.amber && !l.k ? { ...l, k: 4 } : l);
       for (const l of c.glowLights || (c.glowLights = glowLights(c, this.layout.ground))) if (!drowned(l)) lights.push(l);
     }
     for (const s of this.layout.structs) {
@@ -1066,12 +1077,23 @@ class Game {
 
   // --- Destruction ----------------------------------------------------------------------------------
   // `hostile` means someone else threw it: no salvage, no kills on your tally, and nobody blames you.
-  // A real seat at this block, in whichever camp it is: one of the places the people there sit (benches, stools, pews), or nothing.
-  seatAt(x, z) {
+  // The nearest free seat to the block you are looking at, in whichever camp it is: one of the places the people there sit (stools, benches,
+  // pews), or nothing. Anywhere along a bench will do, its back as well, so long as the place is on the same piece of furniture.
+  seatAt({ x, y, z, id }) {
+    const W = this.world;
     for (const c of this.layout.camps) {
       if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
-      const hit = (p) => p.kind === 'sit' && p.seat && Math.floor(p.x) === x && Math.floor(p.z) === z;
-      return c.pois.find(hit) || (c.hallPois && c.hallPois.find(hit)) || null;
+      let best = null, near = 1.9;
+      for (const list of [c.pois, c.hallPois, c.seats]) for (const p of list || []) {
+        if (p.kind !== 'sit' || !p.seat) continue;
+        const px = Math.floor(p.x), pz = Math.floor(p.z), here = px === x && pz === z, d = here ? 0 : Math.hypot(p.x - x - .5, p.z - z - .5);
+        if (d >= near) continue;
+        const on = [y, y - 1].find((h) => W.get(px, h, pz) === id && !W.get(px, h + 1, pz));
+        if (on === undefined || (p.by && !here)) continue;
+        near = d; best = p.by ? null : { seat: p, y: on + 1 };
+        if (here) return best;
+      }
+      return best;
     }
     return null;
   }
@@ -2397,8 +2419,14 @@ class Game {
     const moved = (s.west || 0) !== WEST_V || (s.mapV || 1) < 4, A = WEST_AREA;
     // Where those two stood is town again. Whatever was dug or built inside their walls was in a camp that is not there. And where a
     // building lost a part too thin for a room (map 6), what was dug or built there was in a wall or a floor that is not there now.
-    const goneSince = [...((s.mapV || 1) < 5 ? this.layout.gone || [] : []), ...((s.mapV || 1) < 6 ? this.layout.trimmed || [] : [])];
+    // The Docks moved up the coast (map 7): the same for where they stood, and whatever was open ground where they stand now.
+    const goneSince = [...((s.mapV || 1) < 7 ? (this.layout.gone || []).filter((r) => (s.mapV || 1) < 5 || r.key === 'quayside') : []), ...((s.mapV || 1) < 6 ? this.layout.trimmed || [] : [])];
     for (const r of goneSince) edits = this.world.dropEditsIn(edits, r.x0, r.z0, r.x1, r.z1);
+    if ((s.mapV || 1) < 7) {
+      const c = this.layout.camps.find((k) => k.key === 'battery'), cs = s.camps && s.camps.state && s.camps.state[c.id];
+      edits = this.world.dropEditsIn(edits, c.x0 - 60, c.z0 - 60, c.x1 + 60, c.z1 + 60);
+      if (cs) { cs.breaches = []; cs.broken = null; }
+    }
     const areas = [A, ...MAP_AREAS.map((r) => (r.town ? this.layout.towns.find((t) => t.key === r.town) : r)).filter(Boolean)];
     if (moved) {
       // Whatever was dug or built there was in ground that is not where it was, and every wall that moved is a new wall.
@@ -2588,9 +2616,12 @@ class Game {
   onPlayerDeath() {
     const P = this.player;
     this.deathShown = false;
+    this.locked = false;
+    this.input.mouse = [false, false, false];
+    this.input.mouseDX = this.input.mouseDY = 0;
+    document.exitPointerLock();
     // In co-op you go down and come back up beside whoever is still standing.
     if (this.coop) { this.coop.onDeath(); return; }
-    document.exitPointerLock();
     const survival = P.loadout === 'survival';
     document.querySelector('#death h1').textContent = survival ? `${P.charName} is dead` : 'Overrun';
     // Gone for good in survival: the only way on is back to the menu.
@@ -2962,7 +2993,10 @@ class Game {
     // (The map, the inventory, the group and a conversation are looked at with the game still going on around you: those do not stop it.)
     // In co-op nothing stops it: the others are still playing.
     const live = !this.ui.modal || LIVE_MODALS.has(this.ui.modal) || (!!this.coop && this.state === 'play');
-    if (this.state !== 'play' || !live) this.audio.setAlarm(null, 0, true);
+    if (this.state !== 'play' || !live) {
+      this.audio.setAlarm(null, 0, true);
+      if (this.campAudio.live.size) this.campAudio.clear();
+    }
     if (this.state === 'loading') {
       this.updateLoading();
       this.drawScene(dt, true);
@@ -3331,6 +3365,7 @@ class Game {
     this.audio.setAlarm(siren && !this.settings.muteSiren ? siren : null, this.campSim.alarmLevel);
     this.stationMusic(siren);
     this.audio.tick(dt, this.audioState(night));
+    this.campAudio.update(this, night);
 
     const wasSwim = this.wasSwim;
     this.wasSwim = P.y + 1 < WATER_Y;
@@ -3604,7 +3639,7 @@ class Game {
           if (d < 16 && l.y > py - 1 && l.y < py + 5.5) near.push([d, l]);
         }
         near.sort((a, b) => a[0] - b[0]);
-        for (const [, l] of near.slice(0, 4)) this.queueLight(l.x, l.y - .6, l.z, 8, 2.4, 1.85, 1.15);
+        for (const [, l] of near.slice(0, 4)) this.queueLight(l.x, l.y - .6, l.z, 8, 2.4, c.amber ? 1.4 : 1.85, c.amber ? .6 : 1.15);
       }
       // The beacon lights its own pole. A light straight above a pole only grazes its sides, so the glow is set either side of it, just under the lamp.
       let beam = 0;

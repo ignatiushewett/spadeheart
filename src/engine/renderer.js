@@ -395,14 +395,14 @@ export class Renderer {
       if (part) gl.texSubImage3D(gl.TEXTURE_3D, 0, x, 0, z, w, r.h, d, gl.RG, gl.UNSIGNED_BYTE, buf);
       else gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, w, r.h, d, 0, gl.RG, gl.UNSIGNED_BYTE, buf);
     }
-    this.roomBox = r ? [r.x0, r.y0, r.z0, r.w, r.h, r.d] : null;
+    this.roomBox = r ? [r.x0, r.y0, r.z0, r.w, r.h, r.d, r.camp.amber ? 2 : 1] : null;
     gl.activeTexture(gl.TEXTURE0);
   }
 
   paintCityLights(lights) {
     const d = this.lightData, W = this.lightW, H = this.lightH;
     d.fill(0);
-    const COL = [[1, .74, .47], [1, .62, .32], [.8, .85, 1], [.85, .4, .5]];
+    const COL = [[1, .74, .47], [1, .62, .32], [.8, .85, 1], [.85, .4, .5], [1, .55, .22]];
     for (const l of lights) {
       const col = COL[l.k || 0];
       const R = l.r / 4, cx = l.x / 4, cz = l.z / 4;
@@ -646,7 +646,7 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE14);
       gl.bindTexture(gl.TEXTURE_3D, this.texRooms);
       gl.uniform1i(u.uRooms, 14);
-      gl.uniform4f(u.uRoomO, b ? b[0] : 0, b ? b[1] : 0, b ? b[2] : 0, b ? 1 : 0);
+      gl.uniform4f(u.uRoomO, b ? b[0] : 0, b ? b[1] : 0, b ? b[2] : 0, b ? b[6] : 0);
       gl.uniform3f(u.uRoomS, b ? b[3] : 1, b ? b[4] : 1, b ? b[5] : 1);
     }
     if (u.uFlood) {
@@ -956,21 +956,6 @@ export class Renderer {
         gl.drawElements(gl.TRIANGLES, c.gq * 6, gl.UNSIGNED_INT, c.oq * 6 * 4);
       }
       gl.colorMask(true, true, true, true);
-      // And the frames left standing with the glass shot out of them, which nothing else draws.
-      const left = this.paint.frames(gl);
-      if (left) {
-        this.ensureQuadIndex(left.quads);
-        gl.uniform1i(pf.u.uGlassPass, 3);
-        this.bindRainMap(pf); this.bindBlood(pf);
-        gl.bindVertexArray(left.vao);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.quadIndex);
-        for (const c of visible) {
-          const part = left.parts.get(this.paint.chunk(c.cx, c.cy, c.cz));
-          if (!part) continue;
-          gl.uniform3f(pf.u.uOrigin, c.cx * CS, c.cy * CS, c.cz * CS);
-          gl.drawElements(gl.TRIANGLES, part[1] * 6, gl.UNSIGNED_INT, part[0] * 6 * 4);
-        }
-      }
     }
 
     // Copy depth for soft particles and post effects.

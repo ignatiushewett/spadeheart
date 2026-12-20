@@ -3,12 +3,12 @@
 // the same for rooms, in three dimensions: how much lamplight there is in every block of air in the place, let out from each lamp under a
 // roof through the room it hangs in. Walls stop it; a little comes out at the windows. One settlement is held at a time, the one you are by.
 import { CD, CS, CW, STREET_Y } from '../shared/constants.js';
-import { FLAGS, F_GLASS, F_LEAF, M } from '../shared/materials.js';
+import { FLAGS, F_GLASS, F_LEAF, isLamp } from '../shared/materials.js';
 import { stampCamp, upstairs } from '../shared/camps.js';
 
 const REACH = 12, FAR = Math.ceil(REACH / .31), BIN = 16;   // how far a lamp carries; the same in half steps round corners; a stretch done again at a time
 const AIR = 0, GLASS = 1, SOLID = 2, LIT = 3;
-const kindOf = (id) => (!id || (FLAGS[id] & F_LEAF) ? AIR : id === M.LAMP ? LIT : FLAGS[id] & F_GLASS ? GLASS : SOLID);
+const kindOf = (id) => (!id || (FLAGS[id] & F_LEAF) ? AIR : isLamp(id) ? LIT : FLAGS[id] & F_GLASS ? GLASS : SOLID);
 
 export class RoomLight {
   constructor(c, ground, edits) {

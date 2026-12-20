@@ -232,13 +232,13 @@ export function plankEdge(c, w) {
   fill(c, '#513b2e', 0, 3, w, 1);
 }
 
-// A pew, in boards as long as it is: a worn rail along the top of it and a join between one board and the next.
+// A pew, in the same brown timber as the walls and posts round it and the same on every side: long boards a shade apart, and a rail along
+// the top that years of hands have worn a little paler.
 export function pew(c, w, h) {
-  fill(c, '#865a3b', 0, 0, w, h);
-  for (let y = 4; y < h; y += 4) fill(c, '#6c472e', 0, y, w, 1);
-  fill(c, '#9c6e4a', 0, 0, w, 1); fill(c, '#5d3e2a', 0, h - 1, w, 1);
+  for (let y = 0; y < h; y++) fill(c, ['#6d543a', '#6b5238', '#6e553b', '#6a5138'][y & 3], 0, y, w, 1);
+  fill(c, '#755b3f', 0, 0, w, 1);
 }
-export function pewSeat(c, w, h) { fill(c, '#90653f', 0, 0, w, h); fill(c, '#755033', 0, h >> 1, w, 1); }
+export function pewSeat(c, w, h) { for (let y = 0; y < h; y++) fill(c, y & 2 ? '#6f563b' : '#71583d', 0, y, w, 1); }
 
 // A tray of vegetables, one kind at one end of the counter and one at the other; a steel case with two catches.
 export const produce = (red) => (c, w, h) => {

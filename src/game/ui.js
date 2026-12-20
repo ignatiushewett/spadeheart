@@ -645,7 +645,13 @@ export class UI {
 
   banner(title, text) {
     const b = $('banner');
-    b.children[0].textContent = title;
+    const heading = b.children[0];
+    const camp = this.g.layout?.camps.find(c => c.name === title);
+    const tile = camp && settlementLabel(camp, getComputedStyle(heading).color, 34);
+    if (tile) {
+      tile.setAttribute('aria-label', title);
+      heading.replaceChildren(tile);
+    } else heading.textContent = title;
     b.children[1].textContent = text || '';
     b.style.opacity = 1;
     this.bannerOn = true;
@@ -784,7 +790,7 @@ export class UI {
   // The map keeps its own colours at every hour and in all weathers. After dark it comes down a little, the way a GPS screen does, so
   // that it does not glare in the corner.
   mapGrade() {
-    const night = Math.min(1, this.g.renderer.sky.night || 0), v = 255 * (1 - night * .26), col = `rgb(${Math.round(v * .96)},${Math.round(v * .98)},${Math.round(v)})`;
+    const night = Math.min(1, this.g.renderer.sky.night || 0), v = 255 * (1 - night * .26), col = `rgb(${Math.round(v)},${Math.round(v * .995)},${Math.round(v * .98)})`;
     if (col === this.gradeCol) return;
     this.gradeCol = col;
     $('mm-grade').style.background = col;
@@ -870,12 +876,24 @@ export class UI {
       hb.innerHTML = list.map((id, k) => `<div class="${id === P.weapon ? 'on' : ''}" title="${ITEMS[id].type === 'block' ? 'Building' : ITEMS[id].name}"><i>${k < 9 ? k + 1 : ''}</i>${ITEMS[id].type === 'block' ? WHITE_BLOCK : glyphFor(id)}</div>`).join('');
     }
     const loc = g.layout.describe(P.x, P.z);
-    // Under the compass is always where you are: the district out in the city, and inside a wall the settlement's name, set apart from it.
+    // Below the minimap, switch from district text to the settlement's lettering at the wall.
     const inWall = loc.cross === 'Inside the wall' || g.horde.inCamp(P.x, P.z, 0);
     const campHere = inWall ? g.horde.inCamp(P.x, P.z, 2) : null;
-    const locHtml = campHere ? `<span class="settlement">${campHere.name}</span>` : loc.district;
     const locEl = $('loc');
-    if (locEl.dataset.v !== locHtml) { locEl.dataset.v = locHtml; locEl.innerHTML = locHtml; }
+    const locationKey = campHere ? `camp:${campHere.key}:${campHere.name}` : loc.district;
+    if (locEl.dataset.v !== locationKey) {
+      locEl.dataset.v = locationKey;
+      if (campHere) {
+        const label = document.createElement('span');
+        label.className = 'settlement';
+        locEl.replaceChildren(label);
+        const tile = settlementLabel(campHere, getComputedStyle(label).color);
+        if (tile) {
+          tile.setAttribute('aria-label', campHere.name);
+          label.append(tile);
+        } else label.textContent = campHere.name;
+      } else locEl.textContent = loc.district;
+    }
     // No day counter, unless an operation is on. Then it is that operation's count.
     let status = `<div><b class="spades">${SP} ${fmt(P.scrip)}</b></div><div><b>${clockOf(g.tod)}</b></div>`;
     // The faction you are standing in, or the one you belong to. Anyone who lives there knows when an operation is on, whether or not they are in it.
@@ -1142,7 +1160,8 @@ export class UI {
         tags.push({ px, text: `${dist}m`, fill: `rgba(255,150,130,${a})`, under: false });
       }
     }
-    // Your settlement, the one you were last in or call home, when you are not inside it: a yellow square, its name, and how far.
+    // Your settlement, the one you were last in or call home, when you are not inside it: a yellow square, its name in its own lettering
+    // and colour as on the map, and how far.
     const homeId = g.campSim.lastCamp >= 0 ? g.campSim.lastCamp : P.home, home = homeId >= 0 ? g.layout.camps[homeId] : null;
     if (home && !g.horde.inCamp(P.x, P.z, 0)) {
       let r = Math.atan2(home.cx - P.x, -(home.cz - P.z)) - yaw;
@@ -1152,7 +1171,8 @@ export class UI {
         const px = W / 2 + r / fov * W / 2, dist = Math.round(Math.hypot(home.cx - P.x, home.cz - P.z));
         x.fillStyle = '#e8b04a'; x.fillRect(px - 6, 5, 12, 12);
         x.strokeStyle = 'rgba(20,14,6,.9)'; x.lineWidth = 2; x.strokeRect(px - 6, 5, 12, 12);
-        tags.push({ px, text: `${home.name}, ${dist}m`, fill: '#f0c870', under: false });
+        const tint = NAME_TINT[home.id], tile = settlementLabel(home, tint, 23);
+        tags.push({ px, tile, text: tile ? `${dist}m` : `${home.name}, ${dist}m`, fill: tint || '#f0c870', under: false });
       }
     }
     // Your companions: a green circle each, always, with their name, and how far once they are more than a few steps off.
@@ -1174,7 +1194,7 @@ export class UI {
     x.font = '600 21px Quantico, Bahnschrift, Segoe UI, sans-serif';
     const rows = [];
     const place = (t, from) => {
-      const w = x.measureText(t.text).width + 14, a = t.px - w / 2, b = t.px + w / 2;
+      const w = x.measureText(t.text).width + (t.tile ? t.tile.width + 4 : 0) + 14, a = t.px - w / 2, b = t.px + w / 2;
       let k = from;
       while (k < 5 && (rows[k] || []).some(([l, r]) => a < r && b > l)) k++;
       if (k >= 5) return;
@@ -1197,9 +1217,15 @@ export class UI {
     for (const t of tags) {
       if (t.row === undefined) continue;
       const y = LY + t.row * ROW;
-      x.strokeText(t.text, t.px, y);
+      let at = t.px;
+      if (t.tile) {
+        const gap = 4, left = Math.round(t.px - (t.tile.width + gap + x.measureText(t.text).width) / 2);
+        x.drawImage(t.tile, left, Math.round(y - t.tile.height / 2));
+        at += (t.tile.width + gap) / 2;
+      }
+      x.strokeText(t.text, at, y);
       x.fillStyle = t.fill;
-      x.fillText(t.text, t.px, y);
+      x.fillText(t.text, at, y);
     }
     x.fillStyle = '#c8453a';
     x.fillRect(W / 2 - 1, H - 20, 2, 18);
@@ -2043,6 +2069,7 @@ export class UI {
     this.dlgNpc = npc;
     document.body.classList.add('talking');
     this.open('dialog', false);
+    this.heard(npc);
     try {
       this.say(g.dialogue.greeting(npc));
       this.renderOptions();
@@ -2052,6 +2079,12 @@ export class UI {
       $('dlg-opts').innerHTML = '';
       this.optionButton('Leave', () => g.resume(), 'seen');
     }
+  }
+
+  // A recorded line from them, as you start talking. The blips of the words typing out wait until it is over.
+  heard(npc) {
+    const seconds = this.g.campAudio?.voices.answer(this.g, npc) || 0;
+    if (seconds) this.sylAt = performance.now() + seconds * 1000;
   }
 
   backToDialog() {
@@ -2805,7 +2838,8 @@ export class UI {
     return gap >= last * 1.25 || (/[aeiouy]/i.test(ch) && !/[aeiouy]/i.test(prev));
   }
 
-  floatSay(n, text, seconds = 3.6) {
+  // `voiced`: a recording is saying it, so the words are all there at once and there are no blips.
+  floatSay(n, text, seconds = 3.6, voiced = false) {
     if (!n) return;
     text = fillPlaces(this.g, text, n);
     const host = $('overhead');
@@ -2818,7 +2852,7 @@ export class UI {
     // they are standing. What is still to come takes its place already, unseen, so the line does not shift about as it fills in.
     const shown = document.createElement('span'), rest = document.createElement('span');
     rest.style.visibility = 'hidden';
-    const said = n === this.dlgNpc ? text.length : 0;
+    const said = voiced || n === this.dlgNpc ? text.length : 0;
     shown.textContent = text.slice(0, said); rest.textContent = text.slice(said);
     el.append(shown, rest);
     host.appendChild(el);
@@ -2835,13 +2869,13 @@ export class UI {
       f.t -= dt;
       if (f.t <= 0 || n.dead) { f.el.remove(); this.floaters.splice(i, 1); continue; }
       if (f.said < f.text.length && (f.sayT -= dt) <= 0) {
-        const near = Math.hypot(n.x - P.x, n.z - P.z) < 24;
+        const near = Math.hypot(n.x - P.x, n.z - P.z) < 23;
         while (f.said < f.text.length && f.sayT <= 0) {
           const ch = f.text[f.said++];
           const pause = ch === '.' || ch === '?' || ch === '!';
           f.sayT += n.self ? (pause ? PLAYER_PAUSE_MS : PLAYER_LETTER_MS) / 1000 : (pause ? .25 : .036);
           f.sinceSyl = (f.sinceSyl || 0) + 1;
-          if (near && f.sinceSyl >= 3 && this.sylStart(f.text, f.said, 0, 1)) { f.sinceSyl = 0; g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z, ch); }
+          if (near && f.sinceSyl >= 3 && this.sylStart(f.text, f.said, 0, 1)) { f.sinceSyl = 0; g.audio.voiceAt(this.voiceOf(n), n.x, n.y + 2.4, n.z, ch, n.self); }
         }
         f.shown.textContent = f.text.slice(0, f.said); f.rest.textContent = f.text.slice(f.said);
       }

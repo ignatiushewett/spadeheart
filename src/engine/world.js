@@ -69,7 +69,7 @@ export class World {
       ground: this.L.ground, lot: this.L.lot, edge: this.L.edge, height: this.L.height, mark: this.L.mark, terr: this.L.terr,
       buildings: this.L.buildings, structs: this.L.structs, chunkTop: this.L.chunkTop,
       // Workers only build the camps. People and paths stay on this side.
-      camps: this.L.camps.map((c) => ({ id: c.id, wall: c.wall, H: c.H, hc: c.hc, door: c.door, flag: c.flag, emblem: c.emblem, x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1, cx: c.cx, cz: c.cz, gates: c.gates, parts: c.parts })),
+      camps: this.L.camps.map((c) => ({ id: c.id, wall: c.wall, amber: c.amber, H: c.H, hc: c.hc, door: c.door, flag: c.flag, emblem: c.emblem, x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1, cx: c.cx, cz: c.cz, gates: c.gates, parts: c.parts })),
       props: this.L.props, binStart: this.L.binStart, binData: this.L.binData,
     };
     return new Promise((resolve) => {

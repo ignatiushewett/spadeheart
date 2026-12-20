@@ -3,6 +3,7 @@
 // coming in, then a while to bury people and count what is left. Every camp holds its own fate. It wins most of its
 // fights and looks fine for a long time, but each win costs it something that does not come back, and one evening
 // it stops winning. By then everyone can see it coming, and the people who can walk are already walking.
+import { G, WX, WZ } from '../shared/constants.js';
 import { CAMP_START, CITIZENSHIP } from './items.js';
 import { LORE } from './camplore.js';
 import { OP_NOTICE, OP_GAP } from './campsim.js';
@@ -37,6 +38,44 @@ const pickFrom = (a) => a[Math.floor(rand() * a.length)];
 
 export const SIDE_NAMES = ['north', 'east', 'south', 'west'];
 export const sideOf = (dir) => SIDE_NAMES[Math.floor(((dir + Math.PI * .25) / (Math.PI * 2)) * 4 + 4) % 4];
+
+// The sides of a settlement with ground outside them, as letters. The Docks stand with one wall in the sea, and nothing comes at them that way.
+const dry = new WeakMap();
+export function drySides(L, c) {
+  if (!L.ground) return 'NESW';
+  let out = dry.get(c);
+  if (out) return out;
+  const land = (x, z) => x >= 0 && z >= 0 && x < WX && z < WZ && L.ground[Math.floor(z) * WX + Math.floor(x)] !== G.WATER;
+  out = '';
+  for (const side of 'NESW') {
+    const across = side === 'N' || side === 'S';
+    let n = 0;
+    for (let k = 0; k < 20; k++) {
+      const t = (k + .5) / 20, off = 24 + (k % 3) * 16;
+      const x = across ? c.x0 + (c.x1 - c.x0) * t : side === 'E' ? c.x1 + off : c.x0 - off;
+      const z = across ? (side === 'S' ? c.z1 + off : c.z0 - off) : c.z0 + (c.z1 - c.z0) * t;
+      if (land(x, z)) n++;
+    }
+    if (n >= 10) out += side;
+  }
+  if (!out) out = 'NESW';
+  dry.set(c, out);
+  return out;
+}
+
+// Which way trouble comes from: any way at all, so long as there is ground that way to come over.
+export function attackDir(L, c) {
+  const sides = drySides(L, c), hx = (c.x1 - c.x0) / 2, hz = (c.z1 - c.z0) / 2;
+  let a = 0;
+  for (let k = 0; k < 24; k++) {
+    a = rand() * Math.PI * 2;
+    if (!sides.includes(sideOf(a)[0].toUpperCase())) continue;
+    const ux = Math.sin(a), uz = -Math.cos(a), d = Math.min(hx / (Math.abs(ux) + .001), hz / (Math.abs(uz) + .001)) + 58;
+    const x = Math.floor(c.cx + ux * d), z = Math.floor(c.cz + uz * d);
+    if (!L.ground || (x >= 0 && z >= 0 && x < WX && z < WZ && L.ground[z * WX + x] !== G.WATER)) break;
+  }
+  return a;
+}
 
 export class Director {
   constructor(game) {
@@ -198,7 +237,7 @@ export class Director {
       sim.radio(c, pickFrom(['Work crews finished the damaged stretch. It is stronger than it was.', 'The wall is patched. Good work, everyone.', 'Double layer on the bad section now. Let them try it again.']));
     } else {
       // Out through the gate, clear a few blocks, and back before they know what happened.
-      const a = rand() * Math.PI * 2, r = Math.max(c.x1 - c.x0, c.z1 - c.z0) / 2 + 110;
+      const a = attackDir(g.layout, c), r = Math.max(c.x1 - c.x0, c.z1 - c.z0) / 2 + 110;
       const x = c.cx + Math.sin(a) * r, z = c.cz - Math.cos(a) * r;
       const n = g.horde.thinAround(x, z, 90, .1 + rand() * .1);
       s.tally += n;
@@ -240,7 +279,7 @@ export class Director {
   omen(c, s, m) {
     const g = this.g, sim = g.campSim, now = g.day + g.tod;
     m.stage = 1;
-    m.dir = rand() * Math.PI * 2;
+    m.dir = attackDir(g.layout, c);
     m.fatal = m.next >= this.lastEvening(m) - .001;
     // The follow-up waves of an operation are its stragglers and second pushes: a good deal smaller than what opened it.
     m.size = Math.round(this.sizeFor(c, m.fatal) * (m.within && !m.fatal ? this.withinK(s, now) : 1));

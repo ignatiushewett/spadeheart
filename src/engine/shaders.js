@@ -534,7 +534,7 @@ float wallOutside(vec3 face,vec3 n,float fallback){
 #ifdef ROOM_LIGHT
 // How much lamplight there is in the air of the rooms of the settlement you are by, block by block (roomlight.js).
 uniform highp sampler3D uRooms;
-uniform vec4 uRoomO;   // its corner, and whether there is one
+uniform vec4 uRoomO;   // its corner, and whether there is one (2: one with amber lamps)
 uniform vec3 uRoomS;
 vec2 roomsAt(vec3 p){   // all of it, and what is from a lamp upstairs
   vec3 q=(p-uRoomO.xyz)/uRoomS;
@@ -549,7 +549,7 @@ vec3 roomLight(vec3 wp,vec3 n,float sky,float ao){
   float a=roomsAt(wp+n*.5).g*smoothstep(15.5,18.,wp.y);
   if(a<.004) return vec3(0.);
   float k=a*clamp(.8+(roomsAt(wp+n*1.5).g-a)*2.4,.5,1.2)*mix(1.,ao,.6);
-  return max(vec3(4.4,3.05,1.6)*k-dynLights(wp,n)-cityGlow(wp)*(1.-sky),0.);
+  return max((uRoomO.w>1.5?vec3(4.4,2.45,.95):vec3(4.4,3.05,1.6))*k-dynLights(wp,n)-cityGlow(wp)*(1.-sky),0.);
 }
 #endif
 // Ground under cover, but only just: a lamp arm, a sign, the lip of an awning, a doorway. Rain blows a block or two in under that,
@@ -617,13 +617,12 @@ void main(){
     outCol=vec4(0.);
     return;
   }
-  // A window with the glass shot out of it: the frame, and nothing between.
-  if(uGlassPass==3&&ink.a<.5) discard;
   if((flags&2)==0) col=mix(col,ink.rgb,ink.a);
 #endif
   col=blockTone(col,vp,sw,n,blockFootprint,vRest.y,flags);
   vec2 wc=abs(n.x)>.5?vec2(vp.z,vp.y):(abs(n.z)>.5?vec2(vp.x,vp.y):vp.xz);
-  if((flags&1)!=0&&vId==${M.LAMP}){
+  if((flags&1)!=0&&(vId==${M.LAMP}||vId==${M.LAMP_AMBER})){
+    bool amber=vId==${M.LAMP_AMBER};
     // A lamp: a diffuser lit from inside, white-hot at the middle of each face and warming to amber at its edge, in a thin dark frame.
     // No grime on it and no weather: it reads as the light, not as a yellow block.
     vec3 e=pow(pal.rgb,vec3(2.2));
@@ -631,9 +630,9 @@ void main(){
     vec2 fu=abs(n.x)>.5?f3.zy:abs(n.z)>.5?f3.xy:f3.xz;
     float r=max(abs(fu.x-.5),abs(fu.y-.5))*2.;
     float core=1.-smoothstep(.05,.9,r);
-    vec3 lc=mix(e*vec3(1.,.62,.3),vec3(1.,.84,.6),core)*(1.+core*1.4);
+    vec3 lc=mix(e*vec3(1.,.62,.3),amber?vec3(1.,.77,.48):vec3(1.,.84,.6),core)*(1.+core*(amber?1.2:1.4));
     lc*=mix(1.,.3,smoothstep(.84,.95,r));
-    outCol=vec4(lc*(1.6+uNightGlow*3.4),1.);
+    outCol=vec4(lc*(amber?1.5+uNightGlow*2.4:1.6+uNightGlow*3.4),1.);
     outCol.rgb=applyFog(outCol.rgb,vWorld);
     return;
   }
@@ -692,13 +691,17 @@ void main(){
     // the room is too small to make out, and it is the glass that glows.
     if(uRoomO.w>0.){
       float room=sqrt(max(max(roomAt(vWorld-n*1.5),roomAt(vWorld-n*2.5))-roomAt(vWorld+n*.5),0.))*mix(.15,1.,dark);
-      c+=vec3(1.,.62,.27)*room*(uGlassPass==1?mix(2.,.85,near):1.15);
+      c+=(uRoomO.w>1.5?vec3(1.,.52,.17):vec3(1.,.62,.27))*room*(uGlassPass==1?mix(2.,.85,near):1.15);
       if(uGlassPass==1) alpha*=1.-.4*room*near;
     }
 #endif
 #ifdef FACE_PAINT
     if(ink.a>0.){
-      c=mix(c,shade(ink.rgb,vWorld,n,skyE,ao,dist),ink.a);
+      // Carry the same rivulets and impact cracks across painted window details.
+      vec3 frame=shade(ink.rgb,vWorld,n,skyE,ao,dist);
+      frame=mix(frame,frame*.72+skyR*.48+cityLight(vWorld)*.38+vec3(.012),wet*.6);
+      frame=mix(frame,c,crk*ck);
+      c=mix(c,frame,ink.a);
       alpha=mix(alpha,1.,ink.a);
     }
 #endif
@@ -1629,6 +1632,15 @@ const vec3 PIVOTS[7]=vec3[7](vec3(0,1.35,0),vec3(0,2.1,0),vec3(-.54,2.02,0),vec3
 mat3 rotX(float a){ float c=cos(a),s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
 mat3 rotY(float a){ float c=cos(a),s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
 mat3 rotZ(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
+// Asleep: curled on one side with a hand by the face, half over onto the front with a knee drawn up, or on the back with a hand on the
+// belly; any of them on either side. How far over they are rolled, then for the limb on top and the one underneath: an arm's raise, its
+// lean toward the side they lie on and its elbow; a leg's hip, its lean and its knee.
+const float SL_ROLL[3]=float[3](1.2,1.75,.12);
+const vec3 SL_ARM[6]=vec3[6](vec3(-.82,.76,.27),vec3(-1.33,0.,1.75), vec3(-1.35,.97,.71),vec3(-2.6,-.1,.35), vec3(-.12,.57,.6),vec3(-.04,.2,.22));
+const vec3 SL_LEG[6]=vec3[6](vec3(-.95,.12,1.4),vec3(-.6,0.,1.05), vec3(-1.15,.34,1.5),vec3(-.06,0.,.18), vec3(-.45,-.4,1.),vec3(-.03,.09,.1));
+// The one they are in (key: which turn of the night it is): which pose, and which side (1 or -1).
+ivec2 sleepKind(float key){ float h=fract(sin(key*12.9898)*43758.5453); return ivec2(h<.5?0:h<.75?1:2,fract(h*17.)<.5?-1:1); }
+vec3 sleepLimb(int limb,ivec2 k){ bool under=(limb==3||limb==5)==(k.y>0); int i=k.x*2+(under?1:0); vec3 a=limb<4?SL_ARM[i]:SL_LEG[i]; a.y*=float(k.y); return a; }
 void main(){
   int raw=int(aBone.x+.5);
   int bone=raw%10;
@@ -1657,6 +1669,7 @@ void main(){
   else if(bone==6&&(flags&32)!=0) hide=true;
   if(vSlot==6&&(flags&1)==0) hide=true;            // hat
   if(vSlot==14&&(flags&4)==0) hide=true;           // backpack
+  if(state==7.&&human&&!dog&&(vSlot==6||vSlot==14)) hide=true;   // neither worn to bed
   if((extra&1)==1&&(bone==1||bone==6)) hide=true;  // head destroyed
   if(wpn>0&&wpn<15&&wpn!=weapon) hide=true;
   if(vSlot==15&&vFaction==0) hide=true;            // armband: camp members only
@@ -1714,6 +1727,10 @@ void main(){
   float sitF=human&&state==5.&&!firstBody?smoothstep(.35,.8,sitS):0., sitB=human&&state==5.&&!firstBody?smoothstep(.6,1.05,-sitS):0.;
   bool kneel=human&&abs(state-6.5)<.01;
   bool asleep=state==7.;
+  // They lie one way for a few minutes, then turn over, and take a couple of seconds about it.
+  float slT=uTime/170.+fract(pseed*3.77)*9., slK=floor(slT)+floor(pseed*61.), slB=asleep?smoothstep(0.,.016,fract(slT)):1.;
+  ivec2 slA=sleepKind(slK-1.), slN=sleepKind(slK);
+  float slRoll=mix(SL_ROLL[slA.x]*float(slA.y),SL_ROLL[slN.x]*float(slN.y),slB), slBreath=sin(uTime*1.05+pseed*3.);
   // Drill: 7.5 press-ups, 7.6 jumping jacks, all of a rank in time together (no seed in it).
   bool press=human&&abs(state-7.5)<.01, jacks=human&&abs(state-7.6)<.01;
   float rep=.5+.5*sin(uTime*3.4), jk=.5+.5*sin(uTime*4.6);
@@ -1754,7 +1771,7 @@ void main(){
       else if(sitting){ B=rotX(-1.32)*rotZ((limb==4?.1:-.1)*(firstBody?-1.35:1.)); joint=child?.3:1.15; if(strum&&limb==5) joint-=.1*play*pow(.5+.5*cw,4.); }
       // Legs trailing and kicking at nothing, each at its own speed.
       else if(falling){ B=rotX(.3+sin(uTime*(limb==4?6.3:7.9)+seed)*.42)*rotZ(limb==4?.2:-.2); joint=.5+sin(uTime*6.+seed+float(limb))*.28; }
-      else if(asleep){ B=rotX(limb==4?.08:-.08); joint=limb==4?.2:.34; }
+      else if(asleep){ vec3 a=mix(sleepLimb(limb,slA),sleepLimb(limb,slN),slB); B=rotX(a.x)*rotZ(a.y); joint=a.z; }
       // Down on one knee: the other foot planted in front, its thigh out level, the kneeling shin flat along the ground behind.
       else if(kneel){ if(limb==4){ B=rotX(-1.45); joint=1.5; } else { B=rotX(.12); joint=1.6; } }
       else if(chop&&!walking){ float st2=twoMelee?1.:.6; if(limb==4){ B=rotX((-.34*hit+.08*wind)*st2)*rotZ(.07); joint=(.3*hit+.04)*st2; } else { B=rotX((.24*hit-.04*wind)*st2)*rotZ(-.07); joint=(.1+.1*hit)*st2; } }
@@ -1784,7 +1801,6 @@ void main(){
       if(human){
         if(press) raise=-mix(1.12,1.32,rep);
         else if(jacks) raise=0.;
-        else if(asleep) raise=.0;
         else if(riding) raise=-1.48+sin(uTime*2.1+seed+float(limb))*.02;
         else if(sitting) raise=-.55-.5*sitF+.62*sitB;
         else if((state==3.||(aiming&&weapon>0&&weapon<8))&&!freeArm) raise=-1.5;
@@ -1819,7 +1835,6 @@ void main(){
         else if(chop) joint=limb==3?.9*wind+.15:(twoMelee?.9*wind+.3:1.1);
         else if(limb==3&&weapon>0) joint=0.;
         else if(aimArms&&!freeArm) joint=.12;
-        else if(asleep) joint=.1;
         else if(riding) joint=.9;
         else if(sitting) joint=mix(.75,1.5,sitF)*(1.-.85*sitB);
         else if(state==4.) joint=limb==2?.95+sin(uTime*3.3+seed)*.3:.22;
@@ -1862,6 +1877,7 @@ void main(){
         if(limb==2){ float ch=smoothstep(.25,.75,.5+.5*sin(uTime*1.3+pseed*3.)*sign(sin(uTime*.4+pseed))); raise=mix(-.229,-.253,ch); inward=mix(-.11,-.118,ch); joint=1.753; fz=mix(.394,.076,ch); }
         else { raise=-.2+.03*sm; inward=-.25; joint=mix(.85,1.47,sm); fz=mix(-.06,-.05,sm); }
       }
+      if(asleep){ vec3 a=mix(sleepLimb(limb,slA),sleepLimb(limb,slN),slB); raise=a.x; inward=a.y; joint=a.z; sway=0.; }
       B=rotX(raise+sway)*rotZ(inward);
     } else if(limb==1||limb==6){
       // People look around them. The infected just loll.
@@ -1874,6 +1890,8 @@ void main(){
       if(sitting&&!strum) nod-=.24*sitF;
       // Playing: mostly looking down at the neck, now and then up; the head going with the beat.
       if(strum){ float down=play*smoothstep(-.3,.3,sin(uTime*.23+pseed*4.)); look=mix(look*.6,-.36,down); nod+=.16*down+.05*play*pow(.5+.5*cw,2.); }
+      // Sunk into the pillow on the side they lie on, the chin tucked in; on the back, turned a little away.
+      if(asleep){ float s=sin(slRoll); look=(1.-abs(s))*.5*float(slN.y); tilt=-.13*s; nod=.14*abs(s); }
       B=rotY(look*(1.-blend))*rotZ(tilt)*rotX(human?(sitting?.12:0.)+dip*blend+nod:.18+sin(seed*5.)*.15);
     }
   } else {
@@ -1918,6 +1936,8 @@ void main(){
   vec3 piv=PIVOTS[min(limb,6)];
   p=B*(p-piv)+piv;
   n=B*n;
+  // The arm underneath is out in front of the chest, not trapped below it.
+  if(asleep&&upper) p.x-=.3*max(0.,(limb==3?1.:-1.)*sin(slRoll))*(limb==3?1.:-1.);
   // A torch on the gun: both arms and the gun tip up or down together about the shoulders, the same angle as the beam (game/npcs.js
   // heldPoint works the torch out with this same arithmetic).
   if(upper&&aiming&&weapon>0&&weapon<8&&state<10.){
@@ -1964,9 +1984,11 @@ void main(){
   if(press){ mat3 F=rotX(mix(1.12,1.32,rep)); p=F*p; n=F*n; p.y+=.14; }
   if(jacks) p.y+=.2*jk*jk;
   if(asleep){
-    mat3 F=rotX(-1.53);
+    if(limb==0) p.z*=1.+.045*slBreath;
+    mat3 F=rotX(-1.53)*rotY(slRoll);
     p=F*p; n=F*n;
-    p.y+=.28;
+    // Down onto the mattress, whichever way up they are.
+    p.y+=-.04+.4*abs(sin(slRoll))+.25*abs(cos(slRoll))+.006*slBreath;
   }
   if(child){
     p*=.66;

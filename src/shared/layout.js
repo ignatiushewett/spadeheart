@@ -392,7 +392,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   const P_LIBRARY = { x0: 2036, x1: 2070, z0: 1348, z1: 1412 };
   const campRects = {
     bryant: around(1700, 450, 136, 140),       // B.S.R.C.: in Albion between the Old Quarter and the Millrace, west of the river
-    battery: around(4474, 2738, 105, 100),     // The Docks: in the north-east corner of Severn, where the town gives out above Lagoon Front
+    battery: around(4640, 2420, 105, 100),     // The Docks: on the shore halfway between Dayton and Severn Bay, its east wall standing in the water
     wash: around(2178, 2215, 122, 84),         // Concord, in the corner of the north Weston roads, under the ridge, with its own fields to the north
     union: around(108, 2050, 94, 140),        // Fort Vigil, off the west road just above the truck stop, well clear of Albion
     sheep: around(3200, 3720, 150, 104),       // Providence, out among the fields
@@ -402,11 +402,12 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   // Where two settlements stood until map 5 (Dayton Exchange in the cannery lots, St. Brigid's in the Westmoor tenements). Nobody
   // holds them now, but the streets round them were laid out round their walls, and the town's whole street plan follows from that:
   // the sites stay in the plan so every street stays where it is, and what is left there is the old buildings, standing empty.
-  const GHOST_DEFS = [{ key: 'tompkins', gates: 'SW', rect: around(4300, 1400, 70, 128) }, { key: 'tryon', gates: 'SW', rect: around(560, 1150, 90, 124) }];
+  // (And where the Docks stood until map 7, in the north-east corner of Severn.)
+  const GHOST_DEFS = [{ key: 'tompkins', gates: 'SW', rect: around(4300, 1400, 70, 128) }, { key: 'tryon', gates: 'SW', rect: around(560, 1150, 90, 124) }, { key: 'quayside', gates: 'NW', rect: around(4474, 2738, 105, 100) }];
   for (const d of GHOST_DEFS) campRects[d.key] = d.rect;
   // Every pass that lays the ground takes the sites in the order they had up to map 4, ghosts included, so all of it comes out as
   // it always has. Only the camps themselves are planned from CAMP_DEFS alone.
-  const SITE_ORDER = ['bryant', 'battery', 'wash', 'union', 'sheep', 'tompkins', 'morning', 'garvey', 'tryon'];
+  const SITE_ORDER = ['bryant', 'quayside', 'wash', 'union', 'sheep', 'tompkins', 'morning', 'garvey', 'tryon'];
   const SITE_DEFS = [...SITE_ORDER.map((k) => CAMP_DEFS.find((d) => d.key === k) || GHOST_DEFS.find((d) => d.key === k)).filter(Boolean), ...CAMP_DEFS.filter((d) => !SITE_ORDER.includes(d.key))];
   // The walls stand a block further out than the plots above: the yard inside and the walkway get the room.
   for (const k in campRects) { const r = campRects[k]; r.x0--; r.z0--; r.x1++; r.z1++; }
@@ -552,7 +553,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   const DISTRICTS = [];
   const leaves = [];
   // Settlements built into a town take whole blocks of it: the streets go round them, not through them.
-  const INTOWN = ['bryant', 'tompkins', 'tryon', 'battery', 'wash'].map((k) => campRects[k]);
+  const INTOWN = ['bryant', 'tompkins', 'tryon', 'quayside', 'wash'].map((k) => campRects[k]);
   TOWNS.forEach((t, ti) => {
     t.ds = t.districts.map(([n, x, z, zk]) => { const d = { n, x, z, zone: Z[zk], town: t }; DISTRICTS.push(d); d.id = DISTRICTS.length; return d; });
     const ds = t.ds, nd = ds.length;
@@ -851,7 +852,8 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   const highways = {
     north: stampLine([[2390, 310], [2510, 310], [2590, 240], [2650, 180], [3733, 114], [3929, 82], [4059, 98], [4160, 125], [4210, 185], [4210, 300]], HW, { wind: true }),
     gibson: stampLine(GIBSON_ROAD, HW),
-    coast: stampLine([[4600, 1900], [4600, 2000], [4665, 2123], [4690, 2286], [4600, 2470], [4420, 2560], [4330, 2610], [4320, 2700]], HW, { wind: true }),
+    // (Inland of the Docks, past the gate on that side, and down to the shore again at Severn.)
+    coast: stampLine([[4600, 1900], [4600, 2000], [4652, 2090], [4640, 2180], [4540, 2250], [4470, 2340], [4440, 2480], [4350, 2600], [4320, 2700]], HW, { wind: true }),
     eastway: stampLine(EASTWAY, HW),
     albionSouth: stampLine([[2386, 1520], [2386, 1610], [2430, 1690], [2500, 1800], [2515, 1880], [2515, 1950]], HW),
     trinity: stampLine([[2428, 1680], [3553, 1640], [3576, 1764], [3765, 1790]], 10, { line: false, wind: true }),
@@ -1106,7 +1108,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   // Each camp is a walled compound. Everything inside the wall is cleared except the roads, which survive as the settlement's streets.
   const campMask = new Uint8Array(N);
   const filled = {};
-  const GREEN = { sheep: 1, wash: 1, union: 1, morning: 1, battery: 1, garvey: 1 };
+  const GREEN = { sheep: 1, wash: 1, union: 1, morning: 1, battery: 1, quayside: 1, garvey: 1 };
   for (const def of SITE_DEFS) {
     const r = campRects[def.key];
     for (let z = r.z0 - 8; z <= r.z1 + 8; z++) for (let x = r.x0 - 8; x <= r.x1 + 8; x++) {
@@ -1315,7 +1317,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
     landmark(name, r, style, [0, 1]);
   };
   wayside('Pine Hill Motel', 3570, 147, 0, -50, S.clapW);
-  wayside('Surfside Gas', 4696, 2286, -50, 0, S.stucco);
+  wayside('Surfside Gas', 4462, 2370, -50, 0, S.stucco);
   wayside('Junction Diner', 1400, 3536, 0, 48, S.whitebrick);
   wayside('Ridge View Motel', 425, 2548, 50, 0, S.cedar);
   wayside('Valley Feed & Seed', 3560, 745, 0, 48, S.barn);
@@ -1374,7 +1376,7 @@ export function buildLayout(seed = 1609, { newProvidence = false } = {}) {
   }
   };
   fillBlocks(rng, 0, 0, WX - 1, WZ - 1);
-  // Where Dayton Exchange and St. Brigid's stood until map 5. The walls are gone and the ground is built over again: the way in at
+  // Where Dayton Exchange and St. Brigid's stood until map 5, and the Docks until map 7. The walls are gone and the ground is built over again: the way in at
   // each old gate goes on through as a street and they meet in the middle, and the rest is blocks of whatever the district has. It
   // all comes after everything else, with its own dice, so not one building anywhere else changes, or its number.
   const ghostSites = [];

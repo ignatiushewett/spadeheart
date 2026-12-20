@@ -75,6 +75,14 @@
  "heal": [
   "sfx/heal.ogg"
  ],
+ "glass": [
+  "sfx/mixed/glass_01.wav",
+  "sfx/mixed/glass_04.wav"
+ ],
+ "glass_hit": [
+  "sfx/mixed/glass_02.wav",
+  "sfx/mixed/glass_03.wav"
+ ],
  "flesh": [
   "sfx/punch_1.ogg",
   "sfx/punch_2.ogg"
@@ -106,7 +114,22 @@
   "sfx/mixed/step_wood_c.wav"
  ],
  "step_stone": [
-  "sfx/mixed/step_stone.wav"
+  "sfx/mixed/stone_0.wav",
+  "sfx/mixed/stone_1.wav",
+  "sfx/mixed/stone_2.wav",
+  "sfx/mixed/stone_3.wav"
+ ],
+ "dog_bark": [
+  "sfx/mixed/bark_0.wav",
+  "sfx/mixed/bark_1.wav",
+  "sfx/mixed/bark_2.wav",
+  "sfx/mixed/bark_3.wav"
+ ],
+ "wet_step": [
+  "sfx/mixed/wet_0.wav",
+  "sfx/mixed/wet_1.wav",
+  "sfx/mixed/wet_2.wav",
+  "sfx/mixed/wet_3.wav"
  ],
  "step_leaves": [
   "sfx/mixed/step_leaves_a.wav",
@@ -123,7 +146,22 @@
  "infected_overpass": ["sfx/infected_overpass.wav"],
  "infected_approach": ["sfx/infected_approach.wav"],
  "infected_breach": ["sfx/infected_breach.wav"],
+ "engine_idle": ["sfx/camp/engine_idle.wav"],
+ "engine_drive": ["sfx/camp/engine_drive.wav"],
+ "hammer": ["sfx/camp/hammer.wav"],
+ "saw": ["sfx/camp/saw.wav"],
+ "wrench": ["sfx/camp/wrench.wav"],
+ "guitar": ["sfx/camp/guitar.wav"],
+ "cricket": ["sfx/camp/cricket.wav"],
+ "cicada": ["sfx/camp/cicada.wav"],
+ "gate_whistle": ["sfx/camp/gate_whistle.wav"],
  "_premixed": [
+  "gate_whistle",
+  "engine_idle", "engine_drive", "hammer", "saw", "wrench", "guitar", "cricket", "cicada",
+  "dog_bark",
+  "wet_step",
+  "glass",
+  "glass_hit",
   "reload_pistol",
   "reload_rifle",
   "reload_lmg",

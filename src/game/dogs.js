@@ -1,11 +1,12 @@
 // Camp dogs. Mechanically about as simple as anything here: they live inside a camp's wall and nowhere else, about half of them belong
 // to somebody and go where that person goes, and the rest wander about, nap, go and get made a fuss of, and run about after the kids.
-// They are not in any fight: when the camp empties or falls, they are gone with it.
+// They are not in any fight: when the camp empties or falls, they are gone with it. But they hear the dead before anyone does, and say so.
 
 import { STREET_Y } from '../shared/constants.js';
 const NAMES = ['Biscuit', 'Rex', 'Bella', 'Scout', 'Max', 'Daisy', 'Bones', 'Pepper', 'Rocky', 'Luna', 'Duke', 'Rosie', 'Tank', 'Bailey',
   'Shadow', 'Penny', 'Buster', 'Ginger', 'Ziggy', 'Molly', 'Chief', 'Hazel', 'Otis', 'Mabel', 'Bandit', 'Sergeant', 'Pickles', 'Dottie'];
 const PET_LINES = ['Hey, buddy.', 'Who is a good dog?', 'There you are.', 'Hello, trouble.', 'Go on, then. Just one scratch.', 'Look at you.'];
+const EARS = 42;      // how far off a dog knows there is something dead about
 const rand = Math.random;
 const pick = (a) => a[Math.floor(rand() * a.length)];
 
@@ -14,9 +15,45 @@ export class Dogs {
     this.g = g;
     this.list = [];
     this.camps = new Set();
+    this.quiet();
   }
 
-  reset() { this.list.length = 0; this.camps.clear(); }
+  reset() { this.list.length = 0; this.camps.clear(); this.quiet(); }
+  quiet() { this.barkIn = 8 + rand() * 14; this.listenIn = 0; this.alarm = 0; this.barker = null; this.more = 0; }
+
+  bark(d, pet = false) {
+    if (this.g.time < d.nextBark) return;
+    this.g.audio.sample('dog_bark', d.x, d.y + .8, d.z, pet ? 1.44 : 2.4, pet ? 35 : 55, .1);
+    d.nextBark = this.g.time + (this.alarm && !pet ? .3 : 1.5);
+    this.barkIn = this.gap();
+  }
+
+  // How long until one of them barks again: a good while on a quiet day, and no time at all with the dead at the wall.
+  gap() { return this.alarm ? (18 - 15 * this.alarm) * (.6 + rand() * .8) : 18 + rand() * 24; }
+
+  // About once a second: what the dogs near you can hear coming. Each knows how many of the dead are near it and which way the closest is;
+  // the pack is as worked up as the worst of it, and an attack on the settlement sets off every dog in it.
+  listen(nearby) {
+    const g = this.g, H = g.horde;
+    let alarm = 0;
+    for (const d of nearby) {
+      let n = 0, bd = Infinity;
+      if (H) H.forRadius(d.x, d.z, EARS, (j) => {
+        const e = (H.px[j] - d.x) ** 2 + (H.pz[j] - d.z) ** 2;
+        if (e > EARS * EARS) return;
+        n++;
+        if (e < bd) { bd = e; d.foeX = H.px[j]; d.foeZ = H.pz[j]; }
+      });
+      d.foes = n;
+      const c = g.layout.camps[d.camp];
+      if (n) alarm = Math.max(alarm, Math.min(.8, .08 + n * .025 + Math.max(0, 1 - Math.sqrt(bd) / EARS) * .3));
+      if (g.campSim.isUnderAttack(d.camp) || g.npcs.campPanic(c) >= .5) alarm = Math.max(alarm, .7 + Math.min(.3, n * .02));
+    }
+    const was = this.alarm;
+    this.alarm = alarm;
+    // Something new: they do not sit out the long wait they were on.
+    if (alarm > was) this.barkIn = Math.min(this.barkIn, this.gap() * .5);
+  }
 
   update(dt) {
     const g = this.g, N = g.npcs;
@@ -27,6 +64,21 @@ export class Dogs {
       else if (!live && this.camps.has(c.id)) { this.list = this.list.filter((d) => d.camp !== c.id); this.camps.delete(c.id); }
     }
     for (const d of this.list) this.step(d, dt);
+    // One timer across the pack so large settlements stay as quiet as small ones.
+    if (!this.list.length) return;
+    const near = (radius = 72) => this.list.filter((d) => Math.hypot(d.x - g.player.x, d.z - g.player.z) < radius);
+    if ((this.listenIn -= dt) <= 0) { this.listenIn = .8 + rand() * .4; this.listen(near()); }
+    if ((this.barkIn -= dt) > 0) return;
+    this.barkIn = this.alarm ? 1 : 5;
+    // Worked up, it is two or three barks in a row and not one; and it is the dogs nearest the trouble that start.
+    if (this.alarm && this.more > 0 && this.list.includes(this.barker)) { this.more--; this.bark(this.barker); if (this.more) this.barkIn = .42 + rand() * .25; return; }
+    let nearby = near(this.alarm ? 72 : 120).filter((d) => (this.alarm || d.state !== 7) && !(d.petT > 0));
+    if (this.alarm) { const hot = nearby.filter((d) => d.foes > 0); if (hot.length && rand() < .8) nearby = hot; }
+    if (!nearby.length) return;
+    this.barker = pick(nearby);
+    this.bark(this.barker);
+    this.more = this.alarm ? Math.floor(rand() * (1.6 + this.alarm * 2)) : 0;
+    if (this.more) this.barkIn = .42 + rand() * .25;
   }
 
   populate(c, st) {
@@ -141,7 +193,7 @@ export class Dogs {
       settle = d.restPick ?? 0;
     }
     // In a panic, nobody's dog sits about: it keeps close and moving.
-    if (panic > .4) settle = 0;
+    if (panic > .4 || d.foes > 0) settle = 0;
     const dist = Math.hypot(d.tx - d.x, d.tz - d.z);
     // Once there it stays there until the spot is a good step away, rather than stopping and starting on the edge of it.
     if (dist < .5) d.there = true; else if (dist > 1.3) d.there = false;
@@ -165,6 +217,8 @@ export class Dogs {
       // Faces the way it actually went, and only when it actually went somewhere.
       if (moved > .004) d.yaw = Math.atan2(d.x - bx, d.z - bz);
     }
+    // Stood there with something dead about, it is turned toward it.
+    if (d.foes > 0 && d.v < .3) d.yaw = Math.atan2(d.foeX - d.x, d.foeZ - d.z);
     d.state = d.v > 3.2 ? 1 : d.v > .3 ? .7 : settle;
     d.ys = this.ease(d.ys, d.yaw, dt * 5);
     if (Math.hypot(d.x - P.x, d.z - P.z) < 90) {
@@ -248,6 +302,7 @@ export class Dogs {
   pet(d) {
     const P = this.g.player;
     d.petT = 3.5; d.petBy = P;
+    this.bark(d, true);
     const whose = d.owner ? `${d.owner.name}'s dog` : 'one of the settlement dogs';
     this.g.ui.toast(pick([`You scratch ${d.name} behind the ears.`, `${d.name} leans into your hand.`, `${d.name}, ${whose}, decides you are all right.`, `${d.name} rolls an eye at you and wags.`]));
   }

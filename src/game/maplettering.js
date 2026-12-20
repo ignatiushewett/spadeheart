@@ -36,11 +36,26 @@ const brush = {
   e: 'M0 7L4 6.5L6 5L5 3H2L0 5V8L2 10H4L6 9',
   r: 'M0 3L.4 10L.6 6L2.4 3.5L4 3',
 };
-const square = {
-  S: 'M7 0H0V5H7V10H0',
-  C: 'M7 2V0H0V10H7V8',
-  R: 'M0 10V0H7V5H0M3.5 5L7 10',
+// ROM 80. Seven bits per scanline, with a two-pixel stop after each letter.
+const rom = {
+  B: [126, 99, 99, 126, 99, 99, 99, 126],
+  S: [63, 96, 96, 62, 3, 3, 3, 126],
+  R: [126, 99, 99, 126, 108, 102, 99, 99],
+  C: [62, 99, 96, 96, 96, 96, 99, 62],
 };
+
+function rom80() {
+  const ink = new Path2D();
+  let x = 0;
+  for (const c of 'BSRC') {
+    rom[c].forEach((row, y) => {
+      for (let bit = 0; bit < 7; bit++) if (row & (64 >> bit)) ink.rect(x + bit, y, 1, 1);
+    });
+    ink.rect(x + 8, 6, 2, 2);
+    x += 12;
+  }
+  return ink;
+}
 const serifs = {
   P: 'M-1 10H1.4',
   R: 'M-1 10H1.4M6 10H8',
@@ -56,23 +71,23 @@ const widths = { I: 4, L: 6, i: 0, r: 4, '.': .65 };
 const styles = {
   garvey: { family: 'Varsity', upper: true, weight: 2.25, width: .83, gap: 4, hand: .15, slab: true },
   wash: { family: 'Pavilion', weight: 1.9, width: .98, gap: 3.65, lean: .08, hand: 1.2 },
-  bryant: { family: 'State seal', weight: 2.2, width: .91, gap: 4.1, glyphs: square },
+  bryant: { family: 'ROM 80', bitmap: rom80 },
   union: { family: 'Patrol', upper: true, weight: 2.05, width: .86, gap: 3.7, lean: .17, stencil: true },
   sheep: { family: 'Grange', upper: true, weight: 1.85, width: .91, gap: 4.2, slab: true },
   morning: { family: 'Ward', weight: 1.9, width: 1, gap: 3.5 },
   battery: { family: 'Quayside', weight: 1.95, width: .96, gap: 3.8, lean: .12, hand: .85 },
 };
 
-function lettering(name, style, color) {
-  const { upper, weight, width, gap, hand = 0, lean = 0, slab, stencil, glyphs } = style;
+function lettering(name, style, color, size) {
+  const { upper, weight, width, gap, hand = 0, lean = 0, slab, stencil, bitmap } = style;
   const text = upper ? name.toUpperCase() : name;
-  const ink = new Path2D(), bridges = new Path2D();
+  const ink = bitmap ? bitmap() : new Path2D(), bridges = new Path2D();
   let x = 0;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; !bitmap && i < text.length; i++) {
     const c = text[i];
     if (c === ' ') { x += 4.5; continue; }
     const w = widths[c] ?? (c === c.toLowerCase() ? 6 : 7);
-    const path = glyphs?.[c] || (hand >= .6 && brush[c]) || caps[c];
+    const path = (hand >= .6 && brush[c]) || caps[c];
     if (!path) return null; // Fall back to the UI font for names outside the drawn alphabet.
     const seed = (i + 1) * 3.57 + c.charCodeAt(0) * .35;
     const dy = hand * .58 * Math.sin(seed), angle = hand * 4.3 * Math.cos(seed * 1.24);
@@ -87,23 +102,30 @@ function lettering(name, style, color) {
   // Resolve the outline and ink together once. Integer placement keeps the fine
   // strokes and stencil cuts stable while panning, even over pale rooftops.
   const scale = 4, tile = document.createElement('canvas'), hi = document.createElement('canvas');
-  tile.width = Math.ceil((x - gap + lean * 10) * width) + 8;
-  tile.height = 18;
+  const ratio = size / 13;
+  const span = bitmap ? 46 * 1.3 : (x - gap + lean * 10) * width;
+  tile.width = Math.ceil((span + 8) * ratio);
+  tile.height = Math.ceil(18 * ratio);
   hi.width = tile.width * scale;
   hi.height = tile.height * scale;
   const ctx = hi.getContext('2d', { willReadFrequently: true });
-  ctx.scale(scale, scale);
-  ctx.translate(4 + lean * 10 * width, 3.5);
-  ctx.transform(width, 0, -lean * width, .9, 0, 0);
+  ctx.scale(scale * ratio, scale * ratio);
+  if (bitmap) ctx.transform(1.3, 0, 0, 1.3, 4, 3);
+  else ctx.transform(width, 0, -lean * width, .9, 4 + lean * 10 * width, 3.5);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'square';
-  ctx.lineWidth = weight + 3.8;
+  ctx.lineWidth = (bitmap ? 2.6 : weight + 3.8) - (size > 13 ? 1.2 : 0);
   ctx.strokeStyle = 'rgba(8,10,12,.94)';
   ctx.stroke(ink);
-  ctx.lineJoin = 'bevel';
-  ctx.lineWidth = weight;
-  ctx.strokeStyle = color;
-  ctx.stroke(ink);
+  if (bitmap) {
+    ctx.fillStyle = color;
+    ctx.fill(ink);
+  } else {
+    ctx.lineJoin = 'bevel';
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = color;
+    ctx.stroke(ink);
+  }
   if (stencil) {
     ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = 'rgba(8,10,12,.84)';
@@ -121,13 +143,13 @@ function lettering(name, style, color) {
 }
 
 const cache = new Map();
-export function settlementLabel(camp, color) {
+export function settlementLabel(camp, color, size = 13) {
   const style = styles[camp.key];
   if (!style) return null;
-  const key = camp.key + color;
+  const key = camp.key + color + ':' + size;
   let entry = cache.get(key);
   if (!entry || entry.name !== camp.name) {
-    entry = { name: camp.name, tile: lettering(camp.name, style, color) };
+    entry = { name: camp.name, tile: lettering(camp.name, style, color, size) };
     cache.set(key, entry);
   }
   return entry.tile;

@@ -601,7 +601,7 @@ export class Coop {
       if (x === undefined) { const e = G.player.eyePos(); rec('G', [e[0], e[1], e[2], kind], 4); } else rec('G', [x, y, z, kind, npc], 5);
       return gun.call(this, kind, x, y, z, npc);
     });
-    const loudSimple = new Set(['flesh', 'head', 'thump', 'glass', 'block', 'crate']);
+    const loudSimple = new Set(['flesh', 'head', 'thump', 'glass', 'glass_hit', 'block', 'crate']);
     this.hook(au, 'simple', function (kind, x, y, z, duration) {
       if (x !== undefined && loudSimple.has(kind)) rec('s', [x, y, z, kind], 4);
       return simple.call(this, kind, x, y, z, duration);
@@ -1078,7 +1078,7 @@ export class Coop {
     for (const b of root.querySelectorAll('#dlg-opts button, #dlg-jobs button, #trade-tabs button, #trade-buy button, #trade-sell button')) b.dataset.rid = String(rid++);
     const n = R.modal === 'trade' ? R.tradeNpc || R.dlgNpc : R.dlgNpc;
     this.send(p.id, {
-      t: 'ui', mode: R.modal, me, npc: n ? { x: r2(n.x), y: r2(n.y), z: r2(n.z), name: n.name, kid: !!n.kid } : null,
+      t: 'ui', mode: R.modal, me, npc: n ? { x: r2(n.x), y: r2(n.y), z: r2(n.z), name: n.name, kid: !!n.kid, female: n.female } : null,
       name: q('dlg-name').textContent, role: q('dlg-role').textContent, standing: q('dlg-standing').textContent, text: R.typeFull,
       opts: q('dlg-opts').innerHTML, jobs: q('dlg-jobs').innerHTML, page: q('dialog').classList.contains('with-page') ? q('contract-page').innerHTML : '',
       title: q('trade-title').textContent, sum: q('trade-sum').textContent, tabs: q('trade-tabs').innerHTML, buy: q('trade-buy').innerHTML, sell: q('trade-sell').innerHTML,
@@ -1100,14 +1100,12 @@ export class Coop {
   }
 
   lookFor(p) {
-    const q = p.pose, g = this.g;
+    const q = p.pose;
     if (!q || !q.alive || (p.R && p.R.modal)) return null;
     const cp = Math.cos(q.pitch), o = [q.x, q.y + (q.crouch ? 1.7 : 2.4), q.z], f = [Math.sin(q.yaw) * cp, Math.sin(q.pitch), -Math.cos(q.yaw) * cp];
     const n = this.npcFor(p, o, f);
     if (!n) return null;
-    const keep = g.player;
-    g.player = this.guestPlayer(p);
-    try { return n.promptLabel ? n.promptLabel() : `Talk to ${n.name}`; } catch { return `Talk to ${n.name}`; } finally { g.player = keep; }
+    return n.promptLabel(this.guestPlayer(p));
   }
 
   remoteTalk(p, m) {
@@ -1116,15 +1114,16 @@ export class Coop {
     const n = this.npcFor(p, o, f);
     if (!n) return;
     const tell = (text) => this.send(p.id, { t: 'ui-toast', text });
-    if (n.state === 7) { tell(`${n.name} is asleep.`); return; }
+    const who = n.knownTo(this.guestPlayer(p)) ? n.name : null;
+    if (n.state === 7) { tell(`${who || 'This person'} is asleep.`); return; }
     const service = n.kind === 'clerk' || n.kind === 'vendor' || n.kind === 'boss' || n.kind === 'named' || n.doctor;
     let close = 0;
     if (service) g.horde.forRadius(n.x, n.z, 7, () => { close++; });
     const busy = service ? n.flee || n.giving || close >= 2 : n.flee || n.threat || n.alarmed || n.fighting || n.aim > .2 || n.state === 3;
-    if (n.kind !== 'follower' && busy) { tell(`${n.name}: Not now!`); return; }
+    if (n.kind !== 'follower' && busy) { tell(who ? `${who}: Not now!` : 'Not now!'); return; }
     // One conversation at a time with anyone.
-    if (g.ui.modal === 'dialog' && g.ui.dlgNpc === n) { tell(`${n.name} is talking to ${g.player.charName}.`); return; }
-    for (const o2 of this.peers.values()) if (o2 !== p && o2.R && (o2.R.dlgNpc === n || o2.R.tradeNpc === n) && o2.R.modal) { tell(`${n.name} is talking to ${o2.name}.`); return; }
+    if (g.ui.modal === 'dialog' && g.ui.dlgNpc === n) { tell(`${who || 'This person'} is talking to ${g.player.charName}.`); return; }
+    for (const o2 of this.peers.values()) if (o2 !== p && o2.R && (o2.R.dlgNpc === n || o2.R.tradeNpc === n) && o2.R.modal) { tell(`${who || 'This person'} is talking to ${o2.name}.`); return; }
     this.asGuest(p, () => p.R.openDialog(n));
   }
 
@@ -1157,11 +1156,13 @@ export class Coop {
     const first = !this.talkingRemote;
     this.talkingRemote = true;
     const a = this.talkAnchor || (this.talkAnchor = { dead: false, state: 0, yaw: 0 });
+    if (first) a.look = a.female = undefined;   // somebody new
     if (m.npc) Object.assign(a, m.npc);
     if (first) { a.voice = undefined; g.openModal(() => {}); }
     ui.dlgNpc = a;
     if (m.mode === 'dialog') {
       if (ui.modal !== 'dialog') { document.body.classList.add('talking'); ui.open('dialog', false); }
+      if (first) ui.heard(a);
       $('dlg-name').textContent = m.name; $('dlg-role').textContent = m.role; $('dlg-standing').textContent = m.standing;
       if (first || m.text !== this.lastText) { this.lastText = m.text; ui.say(m.text || ''); }
       $('dlg-opts').innerHTML = m.opts || ''; $('dlg-jobs').innerHTML = m.jobs || '';
@@ -1753,7 +1754,6 @@ export class Coop {
     const g = this.g, P = g.player, $ = (id) => document.getElementById(id);
     this.deadT = 0;
     if (this.host) this.hostDownAt = g.time;
-    document.exitPointerLock();
     document.querySelector('#death h1').textContent = 'You died';
     $('death-respawn').style.display = 'none';
     $('death-restart').style.display = 'none';
