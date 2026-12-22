@@ -7,10 +7,10 @@ import { CHATTER } from '../src/game/audio/campvoices.js';
 import { SAYS, ASKS, ANSWERS } from '../src/game/audio/voicelines.js';
 import { plainly } from '../src/game/people/people.js';
 
-// As the game comes, the world's voices are on, and the line said to you as you start talking to somebody is off. What is here about that
-// line is tested with it on; the last tests are about how the game comes, and about all of it off.
+// As the game comes, only the traders are recorded. What is here about the rest is tested with it on, so it still works if it is put back;
+// the last tests are about how the game comes, and about some of it on.
 const COMES = { ...CHATTER };
-CHATTER.greet = true;
+Object.assign(CHATTER, { on: true, greet: true });
 
 const dir = new URL('../assets/sounds/sfx/voice/', import.meta.url);
 const TALK = [...SAYS, ...ASKS, ...ANSWERS];
@@ -256,8 +256,9 @@ test('about half of a settlement goes without its colours, always the same half,
   for (const kind of ['guard', 'sentry', 'boss', 'roamer', 'follower']) assert.ok(folk.every((n) => !plainly({ ...n, plain: undefined, kind })));
 });
 
-test('with the recorded chatter off, nobody chats in recordings, and the traders still have their lines', () => {
-  Object.assign(CHATTER, { on: false, greet: false });
+test('as the game comes, nobody chats in recordings, and the traders still have their lines', () => {
+  assert.deepEqual(COMES, { on: false, greet: false });
+  Object.assign(CHATTER, COMES);
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 40);
     g.npcs.list.push(n, g.person(22, 41), g.person(30, 40), g.person(31, 41));
@@ -273,8 +274,8 @@ test('with the recorded chatter off, nobody chats in recordings, and the traders
   } finally { Object.assign(CHATTER, { on: true, greet: true }); }
 });
 
-test('as the game comes, somebody you talk to says no recorded line, leaves off what they were saying, and the traders keep theirs', () => {
-  Object.assign(CHATTER, COMES);
+test('with only the line said to you off, somebody you talk to leaves off what they were saying, and the traders keep theirs', () => {
+  CHATTER.greet = false;
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices;
     for (let i = 0; i < 4; i++) g.npcs.list.push(g.person(16 + i * 3, 40));
@@ -292,9 +293,8 @@ test('as the game comes, somebody you talk to says no recorded line, leaves off 
   } finally { CHATTER.greet = true; }
 });
 
-test('as the game comes, people around you are heard', () => {
-  assert.deepEqual(COMES, { on: true, greet: false });
-  Object.assign(CHATTER, COMES);
+test('with only the line said to you off, people around you are still heard', () => {
+  CHATTER.greet = false;
   const random = Math.random;
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 55);

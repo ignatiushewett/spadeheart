@@ -8,7 +8,7 @@ import { ITEMS } from './items.js';
 
 // Few parts, each a clean shape of the right size, in two or three tones: the metal, whatever is not metal, and black where there is a hole.
 // The shader takes the edges off every box (shaders.js, BOX_FS), so nothing here needs drawn-on lines to look solid.
-const STEEL = 0x4f4e4d, DARK = 0x2d2c2c, POLY = 0x3b3b39, MID = 0x6a6968, HOLE = 0x0b0b0c, WOOD = 0x63462b, WOOD_D = 0x4a331e, OLIVE = 0x474b37, OLIVE_D = 0x383c2a, RED = 0x7a2a22, EDGE = 0x8d9096, BRASS = 0xb08a3c, DOT = 0xd8d6cc, FUSE = 0xa89a78;
+const STEEL = 0x4f4e4d, DARK = 0x2d2c2c, POLY = 0x3b3b39, MID = 0x6a6968, HOLE = 0x0b0b0c, WOOD = 0x63462b, WOOD_D = 0x4a331e, OLIVE = 0x474b37, OLIVE_D = 0x383c2a, RED = 0x7a2a22, EDGE = 0x8d9096, BRASS = 0xb08a3c, DOT = 0xd8d6cc;
 // The assault rifle's furniture: a redder brown than the hunting guns' walnut.
 const STOCK = 0x70452a, STOCK_D = 0x5f3922;
 // In place of a glow: the box has the world's own texture painted on it, four squares across, each a shade off the next.
@@ -135,12 +135,11 @@ export const MODELS = {
   ],
   // An apple of a grenade: a square body banded round the middle, its fuse on top, the lever down the side and the ring of the pin.
   grenade: [[0, 0, -.02, .068, .078, .068, 0x46523a], [0, 0, -.02, .0715, .02, .0715, 0x39442f], [0, .047, -.02, .034, .018, .034, MID], [0, .063, -.02, .022, .016, .022, 0x8a8a70], [.026, .066, -.02, .034, .008, .02, EDGE], [.041, .03, -.02, .007, .072, .018, EDGE], [-.02, .064, -.02, .02, .004, .018, BRASS]],
-  // Five red sticks, three under two, taped round twice, and a fuse curling up off the far end. What there is on the sticks is painted on
-  // them, as it is on a block (GRAIN), and not more boxes.
+  // Five red sticks, three under two, taped round twice. What there is on the sticks is painted on them, as it is on a block (GRAIN), and
+  // not more boxes.
   dynamite: [
     ...[[-.042, -.012, 0], [0, -.012, 1], [.042, -.012, 0], [-.021, .028, 1], [.021, .028, 0]].map(([x, y, k]) => [x, y, -.02, .042, .04, .2, k ? 0xa82a1e : 0x98261b, GRAIN]),
     [0, -.012, -.07, .129, .046, .02, DARK], [0, .028, -.07, .087, .046, .02, DARK], [0, -.012, .03, .129, .046, .02, DARK], [0, .028, .03, .087, .046, .02, DARK],
-    [.021, .03, -.13, .008, .008, .02, FUSE], [.021, .048, -.137, .008, .04, .008, FUSE], [.013, .068, -.137, .022, .008, .008, FUSE], [.006, .08, -.137, .008, .022, .008, FUSE],
   ],
   block_wood: [[0, 0, 0, .2, .2, .2, 0x8a6c42]],
   block_conc: [[0, 0, 0, .2, .2, .2, 0x83837d]],
@@ -466,8 +465,6 @@ export class ViewModel {
     this.flash = buildVAO(gl, FLASH);
     this.flashM = mat4();
     // A .357 round: brass case, rim at the back, the lead nose in front.
-    // Dynamite once it is thrown: the same, with the end of its fuse alight.
-    this.lit = buildVAO(gl, MODELS.dynamite.concat([[.006, .095, -.137, .013, .013, .013, 0xff8a30, 7]]));
     this.lmgCover = buildVAO(gl, LMG_COVER, LMG_COVER.concat(MODELS.lmg));
     this.bolt = buildVAO(gl, BOLT);
     this.lmgBox = buildVAO(gl, LMG_BOX, LMG_BOX.concat(MODELS.lmg));
@@ -652,7 +649,7 @@ export class ViewModel {
     let bound = false;
     const m = this.model, mv = this.mv, n = this.normal, S = 2;
     for (const p of list) {
-      const box = p.kind === 'dynamite' ? this.lit : this.modelOf(gl, p.kind);
+      const box = this.modelOf(gl, p.kind);
       if (!box || p.kind === 'rocket') continue;
       if (!bound) {
         bound = true;

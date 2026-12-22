@@ -9,9 +9,10 @@ import { lookOf } from '../people/people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
 // The recorded lines, in two parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
-// over their heads. `greet` is a line said straight to you as you start talking to somebody, which is off. With both off the settlements
-// chat in words over their heads with the usual blips, and only the traders are recorded.
-export const CHATTER = { on: true, greet: false };
+// over their heads. `greet` is a line said straight to you as you start talking to somebody. With both off, as they are for now, the
+// settlements chat in words over their heads with the usual blips, and only the traders are recorded; the rest is not even fetched. Both
+// can be turned on in F4 > Sound.
+export const CHATTER = { on: false, greet: false };
 
 // For a man and for a woman: what starts a conversation or carries it on, and what does for an answer.
 const OPEN = {}, REPLY = {};
