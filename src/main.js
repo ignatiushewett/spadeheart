@@ -18,34 +18,36 @@ import { RoomLight } from './engine/roomlight.js';
 import { WX, WZ, CW, CD, STREET_Y, WATER_Y, G, STATUE_LAMPS, FLOOR_H } from './shared/constants.js';
 import { M, HP, isGlass, FLAGS, F_EMISSIVE, F_CRACK, CRACKED, F_LEAF, F_GLASS } from './shared/materials.js';
 import { r2, fbm2 } from './shared/rng.js';
-import { Horde, DIFFICULTY } from './game/horde.js';
-import { Player } from './game/player.js';
-import { NPCs, Jobs } from './game/npcs.js';
-import { Dialogue } from './game/dialogue.js';
-import { CampSim } from './game/campsim.js';
-import { Shutters } from './game/shutters.js';
-import { UI, LOOKS } from './game/ui.js';
-import { Audio2 } from './game/audio.js';
-import { CampAudio } from './game/campaudio.js';
-import { ViewModel, SKIN_TONES } from './game/viewmodel.js';
-import { START_CAMP, CITIZENSHIP, papersFor, ITEMS, rollLoot, rollZombieDrop, CAMP_START, randomName, SURVIVAL_TIERS } from './game/items.js';
-import { Weather } from './game/weather.js';
+import { Horde, DIFFICULTY } from './game/world/horde.js';
+import { Player } from './game/player/player.js';
+import { NPCs, Jobs } from './game/people/npcs.js';
+import { Dialogue } from './game/people/dialogue.js';
+import { CampSim } from './game/camps/campsim.js';
+import { Shutters } from './game/camps/shutters.js';
+import { UI, LOOKS } from './game/ui/ui.js';
+import { Audio2 } from './game/audio/audio.js';
+import { CampAudio } from './game/audio/campaudio.js';
+import { ViewModel, SKIN_TONES } from './game/player/viewmodel.js';
+import { START_CAMP, CITIZENSHIP, papersFor, ITEMS, rollLoot, rollZombieDrop, CAMP_START, randomName, SURVIVAL_TIERS } from './game/player/items.js';
+import { Weather } from './game/world/weather.js';
 import { RainMap } from './engine/rainmap.js';
 import { GrassMap } from './engine/grassmap.js';
-import { Drips } from './game/drips.js';
-import { Dogs } from './game/dogs.js';
-import { Bikes } from './game/bike.js';
-import { Director } from './game/director.js';
-import { LORE } from './game/camplore.js';
+import { Drips } from './game/world/drips.js';
+import { Dogs } from './game/camps/dogs.js';
+import { Bikes } from './game/player/bike.js';
+import { Director } from './game/quests/director.js';
+import { LORE } from './game/camps/camplore.js';
 import { damp } from './engine/math.js';
-import { MapTiles } from './game/maptiles.js';
-import { Coop, BODY_WEAPON, bodyVariant } from './game/coop.js';
+import { MapTiles } from './game/map/maptiles.js';
+import { Coop, BODY_WEAPON, bodyVariant } from './game/net/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
 const rand = Math.random;
 // The timeout keeps boot moving in a background tab, where animation frames stop.
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 120); });
 const DAY_SECONDS = 1500;
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // the game as it is being worked on: F4 needs no word typed first
+const keptTweaks = () => { try { return /"(values|plugins)":\{"/.test(localStorage.getItem('tinker:spadeheart') || ''); } catch { return false; } };
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
 const CAMPS_V = new URLSearchParams(location.search).get('providence') === 'old' ? 6 : 7;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
@@ -210,7 +212,7 @@ class Game {
 
   defaultSettings() {
     return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
-      bob: 1, vmFov: 78, music: 1, vibrance: 1, grade: 0, gradeAmt: 1, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 9 };
+      bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 11 };
   }
 
   loadSettings() {
@@ -242,6 +244,11 @@ class Game {
         if ((mine.defaultsV ?? 0) < 8) { if ((mine.brightness ?? 1) === 1 && s.fov === LOOKS.cinematic.fov && s.uiScale === LOOKS.cinematic.uiScale) s.brightness = .85; s.defaultsV = 8; }
         // A rougher picture by default: more grain, once, for anyone still on the old amount.
         if ((mine.defaultsV ?? 0) < 9) { if ((mine.grain ?? .4) === .4) s.grain = LOOKS.cinematic.grain; s.defaultsV = 9; }
+        // A little bleach over the picture by default: anyone who never touched the grade gets it, once. (So does whoever had it at .1 while
+        // it was being tried out in the dev menu, which came to the same.)
+        if ((mine.defaultsV ?? 0) < 10) { if (((mine.grade ?? 0) === 0 && (mine.gradeAmt ?? 1) === 1) || (mine.grade === 2 && mine.gradeAmt === .1)) { s.grade = base.grade; s.gradeAmt = base.gradeAmt; } s.defaultsV = 10; }
+        // Much less grain, and what is in your hands a touch closer: once, for anyone still on the old amounts.
+        if ((mine.defaultsV ?? 0) < 11) { if (mine.grain === .48 || mine.grain === .3) s.grain = base.grain; if ((mine.vmFov ?? 78) === 78) s.vmFov = base.vmFov; s.defaultsV = 11; }
         return s;
       }
       // Older settings carry over, except motion blur, which now starts off for everyone.
@@ -368,6 +375,8 @@ class Game {
     this.horde.resetPopulation();
     this.refreshCityLights();
     this.wakeSound();
+    // Anything changed by hand in the dev menu last time, put back (nothing is loaded if there is nothing).
+    if (keptTweaks()) await this.tools().catch((e) => console.error('Dev menu:', e));
     this.enterMenu();
     await this.refreshContinue();
     this.last = performance.now();
@@ -389,7 +398,7 @@ class Game {
   }
 
   // The map's pictures round you, for the minimap. Returns true once they are there. (The budget is only spent where there is no worker to
-  // draw them: src/game/maptiles.js.)
+  // draw them: src/game/map/maptiles.js.)
   makeMap(budget, at = this.player) {
     this.tacmap.around(at.x, at.z, 160);
     this.tacmap.pump(budget);
@@ -476,7 +485,7 @@ class Game {
           this.ui.radio(null, 'Somebody on this channel knows the old codes. F4 opens the dev tools.', 'Pirate');
         }
       }
-      if (e.code === 'F4') { e.preventDefault(); if (this.state === 'play' && this.devUnlocked && !(this.coop && this.coop.guest)) this.toggleDev(); }
+      if (e.code === 'F4') { e.preventDefault(); if (this.state === 'play' && (this.devUnlocked || LOCAL) && !(this.coop && this.coop.guest)) this.toggleDev(); }
       if (this.state === 'play') this.onKey(e);
     });
     window.addEventListener('keyup', (e) => { I.keys[e.code] = false; });
@@ -515,115 +524,27 @@ class Game {
   }
 
   // --- Dev menu (F4) -----------------------------------------------------------------------------
-  toggleDev(on = !this.devOpen) {
+  // An overlay for trying things out by hand: what is in it is all in dev/tweaks.js. Not loaded until it is asked for.
+  async tools() { return this.tinker || (this.tinker = (await import('./dev/tweaks.js')).tweaks(this)); }
+
+  async toggleDev(on = !this.devOpen) {
+    // Up already, with the mouse still playing the game: the mouse is let go to use it.
+    if (on !== true && this.devOpen && this.locked && this.state === 'play' && !this.ui.modal) { document.exitPointerLock(); return; }
     this.devOpen = on;
-    document.getElementById('devmenu').classList.toggle('on', on);
     if (on) document.exitPointerLock();
-    else if (!this.ui.modal) this.lock();
+    (await this.tools()).toggle(on);
+    if (!on && !this.ui.modal) this.lock();
   }
 
-  devAction(what) {
-    const P = this.player, w = this.weather, [kind, arg] = what.split(':');
-    const note = (t) => { document.getElementById('dev-note').textContent = t; };
-    if (kind === 'w' && arg === 'cycle') {
-      // Let go of it: the weather picks its next spell the way it always does, and rolls into it in its own time.
-      w.spell = w.nextSpell();
-      const sp = { dry: [340, 740], light: [220, 540], pour: [200, 460] }[w.spell];
-      w.timer = sp[0] + Math.random() * (sp[1] - sp[0]);
-      note(`Weather is back on its own cycle: ${w.spell === 'dry' ? 'dry' : w.spell === 'light' ? 'light rain' : 'downpour'} next, coming in naturally.`);
-    } else if (kind === 'w') {
-      // Straight to it, not rolling in over a minute.
-      w.cue(arg, 900);
-      w.rain = arg === 'dry' ? 0 : arg === 'light' ? .3 : .9;
-      if (w.rain > 0) w.wet = Math.max(w.wet, .7);
-      note(arg === 'dry' ? 'Clear. Things stay wet for a while.' : arg === 'light' ? 'Light rain.' : 'Downpour.');
-    } else if (kind === 't' || kind === 'day') {
-      if (this.sleepFx || this.wakeFx) return;
-      // The world gets the time it would have had: everywhere else carries on while the clock runs, the same as sleeping.
-      const DAY = DAY_SECONDS, span = kind === 'day' ? DAY : ((+arg - this.tod + 1) % 1) * DAY;
-      if (span < 1) return;
-      const slept = this.campSim.pass(span, -1, false);
-      this.tod += slept / DAY;
-      while (this.tod >= 1) { this.tod -= 1; this.day++; this.horde.regrow(1); this.campSim.newDay(); }
-      this.campSim.showSleepReports();
-      note(`Skipped ${(span / DAY * 24).toFixed(1)} hours. Day ${this.day}.`);
-    } else if (kind === 's') {
-      P.scrip += +arg;
-      note(`${P.scrip.toLocaleString('en-US')} spades.`);
-    } else if (kind === 'c') {
-      const ch = this.cheats || (this.cheats = {});
-      ch[arg] = !ch[arg];
-      document.getElementById(`dev-c-${arg}`).classList.toggle('on', ch[arg]);
-      if (arg === 'spades' && ch.spades) P.scrip = Math.max(P.scrip, 999999);
-      if (arg === 'ignore') this.horde.ignorePlayer = ch.ignore || !!this.photoMode;
-      note({ god: 'Nothing hurts you', ammo: 'Magazines never run dry', spades: 'Spades never run out', ignore: 'The dead pay you no attention', crew: 'No limit on your crew' }[arg] + (ch[arg] ? ': on.' : ': off.'));
-    } else if (kind === 'comp') {
-      const n = this.npcs.devCompanion(+arg);
-      note(`${n.name} is with you (${this.npcs.followers.length} in your crew).`);
-    } else if (kind === 'horde') {
-      // A crowd that has your scent, coming in from out of sight on all sides but mostly from behind.
-      const H = this.horde, W = this.world;
-      let made = 0;
-      for (let k = 0; k < 600 && made < 140; k++) {
-        const a = P.yaw + Math.PI + (Math.random() - .5) * (Math.random() < .7 ? 2.2 : 6.28), r = 48 + Math.random() * 26;
-        const x = Math.floor(P.x + Math.sin(a) * r), z = Math.floor(P.z - Math.cos(a) * r);
-        if (x < 2 || z < 2 || x >= WX - 2 || z >= WZ - 2 || !W.walk[(x >> 1) + (z >> 1) * W.walkW] || H.inCamp(x, z, 4)) continue;
-        const y = W.terrainTop(x, z);
-        if (W.isLoaded(x, y, z) && (W.solid(x, y, z) || W.solid(x, y + 1, z))) continue;
-        if (H.spawnOne(x + .5, y, z + .5, 1) >= 0) made++;
-      }
-      H.nearDirty = true;
-      note(`${made} of them, coming for you.`);
-    } else if (kind === 'photo') {
-      // For taking pictures: no HUD, no gun in your hands, and the dead leave you be. The dev menu stays, and F4 still opens and shuts it.
-      this.photoMode = !this.photoMode;
-      document.getElementById('hud').classList.toggle('hud-off', this.photoMode);
-      this.horde.ignorePlayer = this.photoMode || !!(this.cheats && this.cheats.ignore);
-      // And anyone already after you lets it go.
-      if (this.photoMode) for (const n of this.npcs.list) if (n.aggro) { n.aggro = false; n.calm = true; }
-      const b = document.getElementById('dev-photo');
-      b.textContent = this.photoMode ? 'Screenshot mode: on' : 'Screenshot mode: off';
-      b.classList.toggle('on', this.photoMode);
-      note(this.photoMode ? 'Screenshot mode: no HUD, no weapon, and the dead ignore you. F4 for this menu.' : 'Screenshot mode: off.');
-    } else if (kind === 'fall') {
-      this.skipToFall(note);
-    } else if (kind === 'raid') {
-      // A crew of the size on the slider, over the wall of the nearest settlement that is still standing, as a real raid would come.
-      const sim = this.campSim, size = +(document.getElementById('dev-raid-size') || {}).value || 12;
-      let best = null, bd = 1e9;
-      for (const c of this.layout.camps) {
-        const s = sim.state[c.id], d = Math.hypot(c.cx - P.x, c.cz - P.z);
-        if (s.status === 'holding' && !s.raid && !s.evac && d < bd) { bd = d; best = c; }
-      }
-      if (!best) note('No settlement free for a raid right now.');
-      else { sim.startRaid(best.id, size); note(`${size} raiders coming over the wall at ${best.name}.`); }
-    } else if (kind === 'evac') {
-      const sim = this.campSim;
-      let best = null, bd = 1e9;
-      for (const c of this.layout.camps) {
-        const s = sim.state[c.id], d = Math.hypot(c.cx - P.x, c.cz - P.z);
-        if (s.status === 'holding' && !s.evac && d < bd) { bd = d; best = c; }
-      }
-      // The way it really goes: the last wave, the wall coming down all round, and only then the call. Going straight to the call left
-      // nobody outside to come in.
-      if (best) {
-        const s = sim.state[best.id];
-        if (!(s.pool > 0)) sim.startWave(best.id, Math.round((900 + (s.folk + s.guards) * 1.5) * this.horde.settings.horde), { major: true, fatal: true });
-        sim.callEvac(best, s);
-        note(`${best.name} is falling: the wall comes down, then the evacuation.`);
-      }
-      else note('No settlement left to evacuate.');
-    } else if (kind === 'bike') {
-      this.bikes.spawn().owned = true;
-      note('A motorbike, in front of you. E to get on and off; W and S throttle and brake, A and D steer, Space for the handbrake, F for the headlamp.');
-    } else if (kind === 'fly') {
-      P.fly = !P.fly;
-      P.vx = P.vy = P.vz = 0;
-      const b = document.getElementById('dev-fly');
-      b.textContent = P.fly ? 'Fly: on' : 'Fly: off';
-      b.classList.toggle('on', P.fly);
-      note('Fly: WASD where you look, Space up, Ctrl down, Shift fast');
-    }
+  // On to a time of day (or a whole day), for the dev menu. The world gets the time it would have had: everywhere else carries on while the
+  // clock runs, the same as sleeping.
+  skipTime(to) {
+    if (this.sleepFx || this.wakeFx) return;
+    const span = to == null ? DAY_SECONDS : ((to - this.tod + 1) % 1) * DAY_SECONDS;
+    if (span < 1) return;
+    this.tod += this.campSim.pass(span, -1, false) / DAY_SECONDS;
+    while (this.tod >= 1) { this.tod -= 1; this.day++; this.horde.regrow(1); this.campSim.newDay(); }
+    this.campSim.showSleepReports();
   }
 
   lock() {
@@ -2260,6 +2181,7 @@ class Game {
     this.lotDirty = new Set();
     this.clearLoadedWorld();
     this.jobs.active = [];
+    this.ui.stepSeen = null; this.ui.trackerPrimed = false;
     this.jobs.offerDay = {};
     this.jobs.convoy = null; this.jobs.courierDay = -1;
     this.campSim.reset();
@@ -2500,6 +2422,7 @@ class Game {
     this.horde.growth = 1 + Math.min(1.2, (s.day - 1) * .04);
     this.horde.importState(s.horde);
     this.jobs.fromSave(s.jobs);
+    this.ui.stepSeen = null; this.ui.trackerPrimed = false;
     this.bikes.fromSave(s.bikes);
     this.refreshCityLights();
     this.npcs.list.length = 0;
@@ -2816,6 +2739,7 @@ class Game {
     const bed = this.placeInBed(c);
     this.horde.bankAll();
     this.jobs.active = [];
+    this.ui.stepSeen = null; this.ui.trackerPrimed = false;
     this.jobs.offerDay = {};
     this.jobs.convoy = null; this.jobs.courierDay = -1;
     this.npcs.list.length = 0;
@@ -3265,12 +3189,8 @@ class Game {
     this.cheats = {};
     this.horde.ignorePlayer = false;
     this.photoMode = false;
-    { const b = document.getElementById('dev-photo'); if (b) b.textContent = 'Screenshot mode: off'; }
     if (this.player) this.player.fly = false;
     if (this.devOpen) this.toggleDev(false);
-    document.querySelectorAll('#devmenu button.on').forEach((b) => b.classList.remove('on'));
-    const fly = document.getElementById('dev-fly');
-    if (fly) fly.textContent = 'Fly: off';
     for (const c of this.layout.camps) for (const f of c.fires) { f.out = false; f.soak = 0; f.relight = 0; f.cells = undefined; }
     // Not from the weather now, which may still be the title screen's: the gun settles to where you are standing once it is drawn.
     if (this.viewModel) { this.viewModel.wet = 0; this.viewModel.settleWet = 12; }
@@ -3778,6 +3698,12 @@ class Game {
     if (!r.camPos) return;
     const target = r.sunOcclusion(this.world);
     this.flareVis = damp(this.flareVis, target, 8, .016);
+  }
+
+  playerFaceRow() {
+    const P = this.player;
+    const base = bodyVariant(String(this.coop?.net?.selfId ?? (P.charName || 'player')));
+    return this.actors.lookRow(lookVariant(base, 0, null, null, false, P.skin));
   }
 
   drawScene(dt, paused) {

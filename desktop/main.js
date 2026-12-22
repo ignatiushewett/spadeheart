@@ -1,6 +1,6 @@
 // Spadeheart as a desktop app: its own window, no browser around it. No tabs, no address bar, no right-click menu, no shortcuts that
 // close or reload the page by accident, and no "press Esc to show your cursor" bubble. It runs the very same files the web version
-// does, straight from the folder above this one, so GitHub Pages and `node server.js` carry on exactly as before.
+// does, straight from the folder above this one, so GitHub Pages and `node tools/server.js` carry on exactly as before.
 const { app, BrowserWindow, protocol, net, Menu, shell, powerSaveBlocker, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 
 // The game is served from app://spadeheart/ rather than file://, so its modules and workers load the way they do on the web, with the two
-// headers server.js sends (they let the chunk workers share the city layout instead of each holding a copy).
+// headers tools/server.js sends (they let the chunk workers share the city layout instead of each holding a copy).
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 // One copy at a time. Two windows would share the same saves and trip over each other, so a second launch just brings the first one back.

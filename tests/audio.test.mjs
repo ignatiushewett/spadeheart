@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { Audio2 } from '../src/game/audio.js';
-import { Player } from '../src/game/player.js';
+import { Audio2 } from '../src/game/audio/audio.js';
+import { Player } from '../src/game/player/player.js';
 import { M } from '../src/shared/materials.js';
-import { ITEMS } from '../src/game/items.js';
+import { ITEMS } from '../src/game/player/items.js';
 
 const file = path => readFile(new URL('../' + path, import.meta.url));
-const manifest = JSON.parse(await file('sounds/manifest.json'));
+const manifest = JSON.parse(await file('assets/sounds/manifest.json'));
 
 test('healing plays one dressing cue per use through inventory or quick heal', async () => {
-  assert.equal((await file('sounds/' + manifest.heal[0])).toString('ascii', 0, 4), 'OggS');
+  assert.equal((await file('assets/sounds/' + manifest.heal[0])).toString('ascii', 0, 4), 'OggS');
   const heard = [], bag = new Set(['bandage', 'medkit', 'beans']);
   const p = Object.assign(Object.create(Player.prototype), {
     health: 10, hunger: 10, count: id => Number(bag.has(id)), remove: id => bag.delete(id),
@@ -50,12 +50,12 @@ test('glass hits and other breaks use the selected recordings byte for byte', as
   ];
   for (const [key, takes] of Object.entries({ glass_hit: [2, 3], glass: [1, 4] })) {
     assert.ok(manifest._premixed.includes(key));
-    const actual = await Promise.all(manifest[key].map(async path => sha(await file('sounds/' + path))));
+    const actual = await Promise.all(manifest[key].map(async path => sha(await file('assets/sounds/' + path))));
     assert.deepEqual(actual, takes.map(n => hashes[n - 1]));
   }
 });
 
-// The footsteps and reloads as they were approved by ear, by their SHA-256 (sources and edits in sounds/CREDITS.md and sounds/sources.csv).
+// The footsteps and reloads as they were approved by ear, by their SHA-256 (sources and edits in assets/sounds/CREDITS.md and assets/sounds/sources.csv).
 const APPROVED = {
   'sfx/mixed/click.wav': '806ec769caf1d4672fbcd480785c9d367c7cf2d1f64130a8cd34776da60461e6',
   'sfx/mixed/pump_a.wav': '35432663fad93b60805c5b1e464f155ba72453add9eadc27b53b2f2b4411a5c6',
@@ -83,7 +83,7 @@ test('the game uses exactly the approved footstep and reload clips, byte for byt
   const paths = manifest._premixed.filter(k => /^(step_|reload_|pump$|round$|shell$|bolt_open$)/.test(k)).flatMap(k => manifest[k]);
   assert.equal(paths.length, 20);
   assert.deepEqual([...paths].sort(), Object.keys(APPROVED).sort());
-  for (const path of paths) assert.equal(sha(await file('sounds/' + path)), APPROVED[path], path);
+  for (const path of paths) assert.equal(sha(await file('assets/sounds/' + path)), APPROVED[path], path);
 });
 
 test('surface underfoot, shelter and rain determine the step cue', () => {

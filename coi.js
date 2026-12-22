@@ -1,8 +1,8 @@
 // Cross-origin isolation for static hosts (GitHub Pages and the like).
 //
-// server.js sends the two headers that let the chunk workers share the city layout through a SharedArrayBuffer. A static host cannot
+// tools/server.js sends the two headers that let the chunk workers share the city layout through a SharedArrayBuffer. A static host cannot
 // send headers, so on one this file registers itself as a service worker that adds them to every response from this site, then reloads
-// the page once so it comes up isolated. Where the page is already isolated (node server.js), or a service worker is not available, it
+// the page once so it comes up isolated. Where the page is already isolated (node tools/server.js), or a service worker is not available, it
 // does nothing, and the game falls back to giving each worker its own copy of the layout.
 
 if (typeof window === 'undefined') {

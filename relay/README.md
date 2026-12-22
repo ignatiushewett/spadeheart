@@ -6,7 +6,7 @@ When two players' browsers can't connect to each other directly, they both conne
 
 1. On render.com: **New** > **Web Service** > connect your GitHub and pick this repository.
 2. Settings:
-   - **Name:** `spadeheart-relay` (the game expects `wss://spadeheart-relay.onrender.com`; if Render gives a different address, change `RELAY_URL` in `src/game/net.js`)
+   - **Name:** `spadeheart-relay` (the game expects `wss://spadeheart-relay.onrender.com`; if Render gives a different address, change `RELAY_URL` in `src/game/net/net.js`)
    - **Root Directory:** `relay`
    - **Runtime:** Node
    - **Build Command:** `npm install`

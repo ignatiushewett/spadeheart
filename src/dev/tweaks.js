@@ -1,0 +1,177 @@
+// What the dev menu (F4) can change in Spadeheart. The menu itself is Tinker (/tinker), which knows nothing of the game: this is only the
+// list. To have something more in it, add a line; to be rid of something, take its line out. Nothing else mentions either.
+// `t.add(where, object, { name: control })`, or without the last part for everything in the object. See src/dev/tinker/README.md.
+import { Tinker } from './tinker/tinker.js';
+import { css } from './tinker/css.js';
+import { webgl } from './tinker/webgl.js';
+import { WX, WZ } from '../shared/constants.js';
+import { SKY, PICTURE, WET_NIGHT, QUALITY, HEAVENS } from '../engine/renderer.js';
+import { OLIVE_SHADE, OLIVE_TIPS } from '../engine/foliage.js';
+import { SPELLS } from '../game/world/weather.js';
+import { MOVE } from '../game/player/player.js';
+import { ITEMS } from '../game/player/items.js';
+import { RECOIL } from '../game/player/vmfeel.js';
+import { POSES } from '../game/player/viewmodel.js';
+import { OP_PAY } from '../game/people/npcs.js';
+import { NEED } from '../game/quests/requests.js';
+import { CHATTER } from '../game/audio/campvoices.js';
+import { volume, carry } from '../game/audio/campaudio.js';
+
+// The look before the one there is now, to go back to.
+const to = (v) => ({ to: v });
+const LEGACY = { values: {
+  'Look/grade': to(0), 'Look/gradeAmt': to(1), 'Look/Quality/rays': to(false), 'Look/Sky/Fog/density': to(.0021), 'Look/Sky/Fog/night': to(4 / 3), 'Look/Sky/Fog/mist': to(1.38), 'Look/Sky/Fog/bright': to(.72),
+  'Look/Rain at night/amount': to(0), 'Look/Picture/handsEase': to(0), 'Look/Picture/lampVeil': to(0), 'Look/Picture/lampGlow': to(0), 'Look/Picture/handsShade': to(0), 'Look/grain': to(.48), 'Look/Picture/exposure': to(.88), ...Object.fromEntries(['gain', 'mist', 'rainMist', 'rainFalling', 'rainGround', 'handsWet', 'handsRain'].map((k) => [`Look/Picture/${k}`, to(1)])),
+}, plugins: {} };
+
+// What was tried out as 'Experimental' is the game's own look now (base 2). Changes are kept against the look they were made on: that one,
+// left on, would be laid on top of itself. So it goes, and anything else from before goes on top of Legacy, which is what it was made on.
+const TRIED = { uRainNow: 1.249, uWetVM: 2.005, uRainVM: .75, uExposure: .85, uFade: 1.196, uVolDensity: 1.245, uRainHaze: 1.997, uRainAlpha: .75, uGradeAmt: 1.501 };
+const some = (s) => Object.keys(s.values || {}).length + Object.keys(s.plugins || {}).length > 0;
+const close = (a, b) => Math.abs(a - b) <= .01 * Math.abs(b);
+// The same again for 'Rain at night' (base 3), which is what the game now goes over to by itself on a wet night (WET_NIGHT): left on, it
+// would be there in the dry and by day as well.
+const RAIN = { 'Look/Picture/mist': 2, 'Look/Sky/Fog/night': 1.004, 'Look/Sky/Fog/mist': 2, 'Look/Sky/Rain/sun': 0, 'Look/Picture/rainMist': 3, 'Look/Picture/rainFalling': 2.743 };
+export function rebase(saved, dropped = () => {}) {
+  const from = saved.base ?? 1, each = (drop, over) => {
+    for (const [name, s] of Object.entries(saved.presets || {})) if (drop(s)) { delete saved.presets[name]; if (saved.preset === name) saved.preset = ''; } else saved.presets[name] = over(s);
+    const now = { values: saved.values, plugins: saved.plugins };
+    if (drop(now)) dropped(now.values);
+    Object.assign(saved, drop(now) ? { values: {}, plugins: {} } : over(now));
+  };
+  if (from < 2) {
+    const tried = (s) => { const gl = s.plugins?.webgl || {}; return Object.keys(gl).length === 9 && Object.keys(s.values || {}).length === 5 && Object.entries(TRIED).every(([k, v]) => close(gl[k]?.mul?.[0], v)); };
+    each(tried, (s) => (some(s) ? { values: { ...LEGACY.values, ...s.values }, plugins: s.plugins || {} } : s));
+  }
+  if (from < 3) each((s) => Object.entries(RAIN).every(([k, v]) => close(s.values?.[k]?.to, v)), (s) => s);
+}
+
+export function tweaks(g) {
+  // A setting changed along with what is dropped goes back with it: the game keeps those itself.
+  function unset(values) { const v = values['Look/vibrance']; if (v && g.settings.vibrance === v.to) { g.settings.vibrance = v.from; g.saveSettings(); } }
+  const t = new Tinker({ id: 'spadeheart', title: 'Spadeheart', presets: { Legacy: LEGACY }, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer, NOW = { keep: false };
+  const later = (f, ms = 250) => { let id = 0; return () => { clearTimeout(id); id = setTimeout(f, ms); }; };
+  const listed = (id) => Object.fromEntries([...document.querySelectorAll(`#${id} option`)].map((o) => [o.textContent, +o.value]));   // as the settings page has it
+  // The game's own settings, which it keeps for itself (saved). Some mean making the picture's buffers again: not on every step of a drag.
+  const S = { src: 'settings', saved: true }, light = { ...S, on: () => { g.saveSettings(); g.ui.fillSettings?.(); } };
+  const rebuild = later(() => { g.saveSettings(); g.applySettings(true); g.ui.fillSettings?.(); }), heavy = { ...S, on: rebuild };
+
+  t.add('Time', g, { hour: { range: [0, 24], get: () => g.tod * 24, set: (v) => { g.tod = Math.min(.9999, v / 24); } }, day: { kind: 'read' },
+    skipTo: { kind: 'choice', options: { Morning: .27, Day: .4, Noon: .5, Dusk: .74, Night: .9, 'Next day': null }, set: (v) => g.skipTime(v) } }, NOW);
+
+  t.add('Weather', () => g.weather, { spell: { options: { Dry: 'dry', Light: 'light', Downpour: 'pour' }, set: (v) => g.weather.cue(v, 900) }, rain: [0, 1], wet: [0, 1], gust: [0, 1], windA: { label: 'Wind direction', range: [0, 6.283] }, storm: [0, 1] }, NOW);
+  t.add('Weather', null, {
+    now: { kind: 'choice', options: { Clear: 0, Drizzle: .3, Pour: .9 }, set: (v) => { const w = g.weather; w.cue(v > .5 ? 'pour' : v ? 'light' : 'dry', 900); w.rain = v; if (v) w.wet = Math.max(w.wet, .7); } },
+    bolt: { kind: 'button', set: () => { g.weather.flash(1); g.audio.thunder(.6); } },
+    letGo: { kind: 'button', label: 'Own cycle', set: () => { const w = g.weather; w.spell = w.nextSpell(); w.timer = SPELLS[w.spell].min; } },
+  }, NOW);
+  t.add('Weather/Spells', SPELLS, null, { src: 'src/game/world/weather.js SPELLS' });
+
+  t.add('Look', g.settings, { brightness: [.4, 1.8], vibrance: [0, 2], grade: { options: listed('s-grade') }, gradeAmt: { label: 'Grade amount', range: [0, 1.5] }, grain: [0, 1] }, light);
+  t.add('Look/Picture', PICTURE, { ...Object.fromEntries(Object.keys(PICTURE).map((k) => [k, [0, 3]])), handsEase: [0, 1], handsShade: [0, 1], lampVeil: [0, 6], lampGlow: [0, 40] }, { src: 'src/engine/renderer.js PICTURE' });
+  t.add('Look/Rain at night', WET_NIGHT, { amount: [0, 1], from: [0, 1], full: [0, 1], mist: [0, 4], rainMist: [0, 4], rainFalling: [0, 4], rainGround: [0, 3], fog: [0, 2], mistLeft: [0, 3], blue: [0, 1], vibrance: [0, 2] }, { src: 'src/engine/renderer.js WET_NIGHT' });
+  t.add('Look/Clouds', HEAVENS, { light: { label: 'Brightness', range: [0, 3] }, warm: { label: 'Heat haze', range: [0, 1.5] }, cover: { label: 'How much cloud', range: [.2, .9] }, shape: { label: 'Contrast', range: [0, 1.5] }, drift: { label: 'Speed', range: [0, 60] } }, { src: 'src/engine/renderer.js HEAVENS' });
+  t.add('Look/Sky', SKY, null, { arrays: 'color', src: 'src/engine/renderer.js SKY' });
+  t.add('Look/Sky/Hours', SKY.hours, { sunFails: [16, 19], sunGone: [18, 22], dusk: [16, 19], dark: [19, 23] }, { src: 'src/engine/renderer.js SKY.hours' });
+  t.add('Look/Sky/Fog', SKY.fog, { density: [0, .02], night: { label: 'Left at night', range: [0, 2] }, mist: { label: 'Mist at night', range: [0, 2] }, tint: { label: 'Sky in it', range: [0, 1] }, bright: { label: 'Brightness', range: [0, 1.5] } }, { src: 'src/engine/renderer.js SKY.fog' });
+  t.add('Look/Foliage', { shade: OLIVE_SHADE, tips: OLIVE_TIPS }, { shade: 'color', tips: 'color' }, { src: 'src/engine/foliage.js OLIVE_*' });
+  t.add('Look/Camera', g.settings, { fov: { label: 'FOV', range: [60, 130, 1] }, vmFov: { label: 'Hands FOV', range: [50, 110, 1] }, bob: [0, 2], shake: [0, 3], sway: [0, 2] }, light);
+  t.add('Look/Quality', g.settings, { quality: { options: Object.keys(QUALITY), hold: false, set: (v) => { g.setQualityPreset(v); g.ui.fillSettings?.(); } } }, S);
+  t.add('Look/Quality', g.settings, { scale: [.4, 1.5, .05], view: { label: 'View distance', range: [96, 512, 32] }, dof: { label: 'Depth of field' }, motion: { label: 'Motion blur' } }, heavy);
+  t.add('Look/Quality', () => r.quality, { ssao: { label: 'SSAO' }, rays: { label: 'Sun rays' }, volume: { label: 'Volumetric fog' } }, { src: 'src/engine/renderer.js QUALITY' });
+  t.add('Look/Quality', g.settings, { drips: true, grassWave: true }, light);
+  t.add('Look/Quality', r, { ranges: { label: 'Shadow ranges', kind: 'vector', step: 5 } }, { src: 'src/engine/renderer.js Renderer.ranges' });
+
+  const cheat = (key, on) => ({ kind: 'check', get: () => !!g.cheats?.[key], set: (v) => { (g.cheats || (g.cheats = {}))[key] = v; if (on) on(v); } });
+  t.add('Player', null, {
+    god: cheat('god'), ammo: { label: 'Infinite ammo', ...cheat('ammo') }, spades: { label: 'Infinite spades', ...cheat('spades', (v) => { if (v) g.player.scrip = Math.max(g.player.scrip, 999999); }) },
+    ignore: { label: 'Ignored by the dead', ...cheat('ignore', (v) => { g.horde.ignorePlayer = v || !!g.photoMode; }) }, crew: { label: 'No crew limit', ...cheat('crew') },
+    fly: { kind: 'check', get: () => !!g.player.fly, set: (v) => { const P = g.player; P.fly = v; P.vx = P.vy = P.vz = 0; } },
+    photo: { label: 'Screenshot mode', kind: 'check', get: () => !!g.photoMode, set: photo },
+  }, NOW);
+  t.add('Player', () => g.player, { health: [0, 100], stamina: [0, 100], infection: [0, 100], hunger: [0, 100], rest: [0, 100], scrip: { label: 'Spades', range: [0, 10000, 1] },
+    position: { kind: 'vector', names: 'xyz', step: 1, get: () => [g.player.x, g.player.y, g.player.z], set: ([x, y, z]) => Object.assign(g.player, { x, y, z, vx: 0, vy: 0, vz: 0 }) } }, NOW);
+  t.add('Player', null, { bike: { kind: 'button', label: 'Motorbike', set: () => { g.bikes.spawn().owned = true; } }, companion: { kind: 'choice', options: { Bat: 0, Pistol: 1, Carbine: 2, LMG: 3 }, set: (v) => t.note(`${g.npcs.devCompanion(v).name} joined`) } }, NOW);
+  t.add('Player/Movement', MOVE, null, { src: 'src/game/player/player.js MOVE' });
+
+  for (const [id, w] of Object.entries(ITEMS)) {
+    if (w.type !== 'gun' && w.type !== 'melee') continue;
+    t.add(`Weapons/${w.name}`, w, null, { skip: ['name', 'type', 'ammo', 'sound', 'desc'], src: `src/game/player/items.js ITEMS.${id}` });
+    if (POSES[id]) t.add(`Weapons/${w.name}/Hold`, POSES[id], null, { src: `src/game/player/viewmodel.js POSES.${id}` });
+    if (RECOIL[id]) t.add(`Weapons/${w.name}/Recoil`, RECOIL[id], null, { src: `src/game/player/vmfeel.js RECOIL.${id}` });
+  }
+
+  t.add('Horde', () => g.horde.settings, { speed: [0, 4], horde: { label: 'Numbers', range: [0, 6] }, damage: [0, 5], sight: [0, 3], activeCap: { label: 'Most at once', range: [0, 30000, 500] } }, { src: 'src/game/world/horde.js DIFFICULTY.hard' });
+  t.add('Horde', null, { send: { kind: 'button', label: 'Send horde', set: sendHorde } }, NOW);
+
+  let raiders = 12;
+  t.add('Settlements', null, {
+    raiders: { range: [4, 40, 1], get: () => raiders, set: (v) => { raiders = v; } }, raid: { kind: 'button', label: 'Raid nearest', set: raid },
+    evac: { kind: 'button', label: 'Evacuate nearest', set: evacuate }, fall: { kind: 'button', label: 'Skip to its fall', set: () => g.skipToFall((s) => t.note(s)) },
+  }, NOW);
+  t.add('Settlements/Needs help', NEED, { vendor: [0, 1], resident: [0, 1] }, { src: 'src/game/quests/requests.js NEED' });
+  t.add('Settlements/Contract pay', OP_PAY, null, { src: 'src/game/people/npcs.js OP_PAY' });
+
+  t.add('Sound', g.settings, { volume: [0, 1], music: [0, 2] }, light);
+  t.add('Sound', CHATTER, { on: { label: 'Recorded chatter' } }, { src: 'src/game/audio/campvoices.js CHATTER' });
+  t.add('Sound/Settlement volume', volume, Object.fromEntries(Object.keys(volume).map((k) => [k, [0, 5]])), { src: 'src/game/audio/campaudio.js volume' });
+  t.add('Sound/Settlement reach', carry, Object.fromEntries(Object.keys(carry).map((k) => [k, { kind: 'vector', step: 1 }])), { src: 'src/game/audio/campaudio.js carry' });
+
+  t.add('UI', g.settings, { uiScale: { label: 'Scale', range: [.6, 1.4] }, uiAlpha: { label: 'Opacity', range: [.2, 1] }, crosshair: true, hitmarker: true, minimap: true }, light);
+  t.use(css({ src: 'index.html' }));
+  t.use(webgl({ gl: r.gl, skip: /^u(Shadow|Load|Cascade|Bolt|GrassMap|RainMap|Beam|WaterBeam|Band|Flare|World|Room|Flood|Depth|Chunk|Tile|Face|DropScale|Cols|Scale$|Space$|VM|Local|Sky(Vis)|K$|Y$|Weight|Aspect)/,
+    programs: () => Object.entries(r).filter(([k, v]) => /^p[A-Z]/.test(k) && v && v.p && v.u).map(([k, v]) => ({ name: k.slice(1), program: v.p, uniforms: v.u })) }));
+
+  let n = 0, at = performance.now(), fps = 0;
+  const count = () => { n++; const now = performance.now(); if (now - at > 400) { fps = n * 1000 / (now - at); n = 0; at = now; } if (t.open) requestAnimationFrame(count); };
+  t.onToggle = (on) => { if (on) { n = 0; at = performance.now(); requestAnimationFrame(count); } };
+  t.add('Stats', r.stats, { fps: { label: 'FPS', kind: 'plot', max: 60, get: () => fps }, cpu: { label: 'CPU ms', kind: 'plot', max: 16, get: () => g.cpuMs }, draws: 'read', tris: 'read' }, NOW);
+  return t;
+
+  // --- Things to set off ----------------------------------------------------------------------------------
+  // For taking pictures: no HUD, no gun in your hands, and the dead leave you be. Anyone already after you lets it go.
+  function photo(on) {
+    g.photoMode = on;
+    document.getElementById('hud').classList.toggle('hud-off', on);
+    g.horde.ignorePlayer = on || !!g.cheats?.ignore;
+    if (on) for (const n of g.npcs.list) if (n.aggro) { n.aggro = false; n.calm = true; }
+  }
+
+  // A crowd that has your scent, coming in from out of sight on all sides but mostly from behind.
+  function sendHorde() {
+    const P = g.player, H = g.horde, W = g.world;
+    let made = 0;
+    for (let k = 0; k < 600 && made < 140; k++) {
+      const a = P.yaw + Math.PI + (Math.random() - .5) * (Math.random() < .7 ? 2.2 : 6.28), d = 48 + Math.random() * 26;
+      const x = Math.floor(P.x + Math.sin(a) * d), z = Math.floor(P.z - Math.cos(a) * d);
+      if (x < 2 || z < 2 || x >= WX - 2 || z >= WZ - 2 || !W.walk[(x >> 1) + (z >> 1) * W.walkW] || H.inCamp(x, z, 4)) continue;
+      const y = W.terrainTop(x, z);
+      if (W.isLoaded(x, y, z) && (W.solid(x, y, z) || W.solid(x, y + 1, z))) continue;
+      if (H.spawnOne(x + .5, y, z + .5, 1) >= 0) made++;
+    }
+    H.nearDirty = true;
+    t.note(`${made} coming`);
+  }
+
+  function nearest(ok) {
+    const P = g.player, all = g.layout.camps.filter((c) => { const s = g.campSim.state[c.id]; return s.status === 'holding' && !s.evac && ok(s); });
+    return all.sort((a, b) => Math.hypot(a.cx - P.x, a.cz - P.z) - Math.hypot(b.cx - P.x, b.cz - P.z))[0];
+  }
+  // A crew over the wall of the nearest settlement still standing, as a real raid would come.
+  function raid() {
+    const c = nearest((s) => !s.raid);
+    if (c) g.campSim.startRaid(c.id, raiders);
+    t.note(c ? `${raiders} raiders at ${c.name}` : 'Nowhere to raid');
+  }
+  // The way it really goes: the last wave, the wall coming down all round, and only then the call. Going straight to the call left nobody
+  // outside to come in.
+  function evacuate() {
+    const c = nearest(() => true), sim = g.campSim;
+    if (c) {
+      const s = sim.state[c.id];
+      if (!(s.pool > 0)) sim.startWave(c.id, Math.round((900 + (s.folk + s.guards) * 1.5) * g.horde.settings.horde), { major: true, fatal: true });
+      sim.callEvac(c, s);
+    }
+    t.note(c ? `${c.name} is falling` : 'Nowhere to evacuate');
+  }
+}

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NPCs } from '../src/game/npcs.js';
-import { Dialogue } from '../src/game/dialogue.js';
-import { civilianPhase, localExchange } from '../src/game/camplife.js';
-import { CAMP_TALK, CONVERSATIONS } from '../src/game/camplore.js';
+import { NPCs } from '../src/game/people/npcs.js';
+import { Dialogue } from '../src/game/people/dialogue.js';
+import { civilianPhase, localExchange } from '../src/game/camps/camplife.js';
+import { CAMP_TALK, CONVERSATIONS } from '../src/game/camps/camplore.js';
 
 test('talk prompts reveal names per player after dialogue, except for leaders', () => {
   const ai = scene();

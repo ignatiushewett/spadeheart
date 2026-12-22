@@ -15,8 +15,35 @@ export const QUALITY = {
   low: { name: 'Low', shadow: 1024, cascades: 2, ssao: false, rays: false, motion: false, dof: false, volume: false, scale: .85, view: 224, sway: 1, drips: true },
   medium: { name: 'Medium', shadow: 1536, cascades: 3, ssao: false, rays: false, motion: false, dof: true, volume: true, scale: 1, view: 288, sway: 1, drips: true },
   high: { name: 'High', shadow: 2048, cascades: 3, ssao: true, rays: false, motion: false, dof: true, volume: true, scale: 1, view: 320, sway: 1, drips: true },
-  ultra: { name: 'Ultra', shadow: 4096, cascades: 3, ssao: true, rays: false, motion: false, dof: true, volume: true, scale: 1, view: 416, sway: 1, drips: true },
+  ultra: { name: 'Ultra', shadow: 4096, cascades: 3, ssao: true, rays: true, motion: false, dof: true, volume: true, scale: 1, view: 416, sway: 1, drips: true },
 };
+
+// The light through the day: the sun, the sky overhead, the horizon and what comes back off the ground, by day, at dusk and at night.
+// `hours` is when it turns, by the evening clock (the morning is the same backwards; the sun sets at 18): the sun starts to fail, is gone,
+// the sky starts to darken, and is as dark as it gets. Then the haze: how thick, how much of that is left at night (and of the mist near
+// you, which the lamps need some of to show up in), and how much more there is in the rain. Rain takes away `sun` of the sunlight.
+export const SKY = {
+  day: { sun: [1.75, 1.66, 1.5], sky: [.68, .71, .74], horizon: [.62, .63, .61], ground: [.32, .3, .27] },
+  dusk: { sun: [1.9, .92, .42], sky: [.32, .27, .3], horizon: [.72, .42, .28], ground: [.15, .11, .1] },
+  night: { sun: [0, 0, 0], sky: [.0014, .0017, .0026], horizon: [.0016, .002, .0032], ground: [.0006, .0006, .0009] },
+  hours: { sunFails: 16.75, sunGone: 20, dusk: 17, dark: 21 },
+  fog: { density: .004, night: 0, mist: .4, tint: .35, bright: .5 },
+  rain: { sun: .86, fog: 2.7 },
+};
+
+// The picture as a whole: how much light it is exposed for, how bright it comes out after grading, and how much of the mist, and of each part
+// of the rain (in the air, falling, on the ground, on what you are holding), there is against what the weather asks for.
+export const PICTURE = { exposure: .748, gain: 1.2, mist: 1.25, rainMist: 2, rainFalling: .75, rainGround: 1.25, handsWet: 2, handsRain: .75, handsEase: .34, handsShade: 1, lampVeil: 2, lampGlow: 14 };
+
+// The sky you look at, as against the light it gives (SKY): how light it is and how much heat haze is in it, how much of it is cloud on a dry day, how much
+// shape there is to them, and how fast they go over.
+export const HEAVENS = { light: 1, warm: 1, cover: .5, shape: .95, drift: 5 };
+const DOME = { w: 2048, h: 640, strips: 64, noise: 96 };   // the picture of the clouds, and how many frames it is spread over
+
+// A night of hard rain has a look of its own, and the picture goes over to it as both come on: with it raining `from` or less there is none
+// of it, by `full` all of it, and it comes with the dark. The first four are PICTURE's, for then; the next two SKY.fog's; `blue` is how cold
+// the whole picture turns, and `vibrance` how much stronger the colours are. `amount` 0 does without.
+export const WET_NIGHT = { amount: 1, from: .3, full: .8, mist: 2, rainMist: 3, rainFalling: 2.1, rainGround: 1.3, fog: 1, mistLeft: 2, blue: .617, vibrance: 1.2 };
 
 class Program {
   constructor(gl, vs, fs, name) {
@@ -92,6 +119,7 @@ export class Renderer {
     this.pGround = P(SH.GROUND_VS, SH.GROUND_FS, 'ground');
     this.pWater = P(SH.WATER_VS, SH.WATER_FS, 'water');
     this.pSky = P(SH.FS_VS, SH.SKY_FS, 'sky');
+    this.pClouds = P(SH.FS_VS, SH.CLOUDS_FS, 'clouds');
     this.pActor = P(SH.ACTOR_VS, SH.ACTOR_FS, 'actor');
     // The people's shadows are drawn by the same vertex shader that draws them, so they take the same pose (uDepthOnly).
     this.pActorShadow = P(SH.ACTOR_VS, SH.SHADOW_FS, 'actorShadow');
@@ -100,6 +128,7 @@ export class Renderer {
     this.pLitter = P(LITTER_VS, litterShader(SH.CUBE_FS), 'litter');
     this.pSprite = P(SH.SPRITE_VS, SH.SPRITE_FS, 'sprite');
     this.pBox = P(SH.BOX_VS, SH.BOX_FS, 'box');
+    this.pHeldShadow = P(SH.HELD_SHADOW_VS, SH.SHADOW_FS, 'heldShadow');
     this.pSSAO = P(SH.FS_VS, SH.SSAO_FS, 'ssao');
     this.pBlurAO = P(SH.FS_VS, SH.BLUR_AO_FS, 'blurAO');
     this.pMotion = P(SH.FS_VS, SH.MOTION_DOF_FS, 'motion');
@@ -431,14 +460,18 @@ export class Renderer {
     lc.getContext('2d').putImageData(img, 0, 0);
   }
 
-  // How much fixed light is falling on a point, for things that are not drawn with the map.
-  lightAt(x, z) {
-    if (!this.lightData) return [0, 0, 0];
-    const lx = Math.floor(x / 4), lz = Math.floor(z / 4);
-    if (lx < 0 || lz < 0 || lx >= this.lightW || lz >= this.lightH) return [0, 0, 0];
-    const o = (lx + lz * this.lightW) * 4, k = this.sky.cityLightK * 5.5 / 65025;
-    const d = this.lightData;
-    return [d[o] * d[o] * k, d[o + 1] * d[o + 1] * k, d[o + 2] * d[o + 2] * k];
+  // How much fixed light is falling on a point, for things that are not drawn with the map. Read between the map's cells, as the shaders
+  // read it (cityGlow), so it rises and falls smoothly as you go. With a height, the glow itself: thinning out over the rooftops, by day too.
+  lightAt(x, z, y) {
+    const d = this.lightData, W = this.lightW, H = this.lightH;
+    if (!d) return [0, 0, 0];
+    const fx = x / 4 - .5, fz = z / 4 - .5, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, out = [0, 0, 0];
+    if (ix < -1 || iz < -1 || ix >= W || iz >= H) return out;
+    const cell = (a, b) => (Math.max(0, Math.min(W - 1, a)) + Math.max(0, Math.min(H - 1, b)) * W) * 4;
+    const a = cell(ix, iz), b = cell(ix + 1, iz), e = cell(ix, iz + 1), g = cell(ix + 1, iz + 1);
+    const h = y === undefined ? 0 : Math.max(0, Math.min(1, 1 - (y - 12) / 34)), k = (y === undefined ? this.sky.cityLightK : h * h) * 5.5 / 65025;
+    for (let i = 0; i < 3; i++) { const l = (d[a + i] * (1 - u) + d[b + i] * u) * (1 - v) + (d[e + i] * (1 - u) + d[g + i] * u) * v; out[i] = l * l * k; }
+    return out;
   }
 
   setCityMap(rgba, w, h) {
@@ -463,41 +496,34 @@ export class Renderer {
     let x = Math.cos(a) * .72, y = elev, z = .42;
     const len = Math.hypot(x, y, z);
     x /= len; y /= len; z /= len;
-    // Through twilight the light still comes from where the sun is, just under the horizon: the sky brightens over the east before dawn
-    // and stays warm in the west after sunset. Only once it is properly dark does the moon take over. Before, the moon took over the
-    // moment the sun dipped, and the twilight glow went with it: a little orange sun setting in the west in the hour before sunrise.
-    const up = elev > -.28;
+    const ss = (e0, e1, v) => { const k = clamp((v - e0) / (e1 - e0), 0, 1); return k * k * (3 - 2 * k); };
+    // Everything goes by the sun's angle, which turns at the same rate all day, not its height, which races through the horizon.
+    const ang = Math.asin(clamp(elev, -1, 1)), H = SKY.hours, at = (hour) => (18 - hour) * Math.PI / 12;
+    // Through twilight the light still comes from where the sun is, just under the horizon. The moon takes over only once the sun gives no
+    // light at all, so there is nothing to see jump from one side of the sky to the other.
+    const up = ang > at(H.sunGone);
     s.sunDir = up ? [x, Math.max(y, .06), z] : [-x, Math.max(-y, .12), -z * .6];
     s.sunUp = clamp((elev + .04) / .07, 0, 1);   // how much of the disc itself is above the horizon
     const l2 = Math.hypot(...s.sunDir);
     s.sunDir = s.sunDir.map((v) => v / l2);
-    const ss = (e0, e1, v) => { const k = clamp((v - e0) / (e1 - e0), 0, 1); return k * k * (3 - 2 * k); };
-    // Slow ends to the day: a long golden hour going down into a long dusk, and the same back up in the morning. The day itself is
-    // just as long; it is the turning from light to dark, and back, that takes its time.
-    // Worked out on the sun's angle, which turns at the same rate all day, not its height, which races through the horizon: the
-    // light goes over from day to dusk to night across three hours or more, not in one.
-    const ang = Math.asin(clamp(elev, -1, 1));
-    const day = ss(-.22, .7, ang);
-    const dusk = ss(.85, .06, Math.abs(ang)) * ss(-.7, -.05, ang);
-    const night = 1 - ss(-.62, .28, ang);
+    // Slow ends to the day: a long golden hour going down into a long dusk, and the same back up in the morning.
+    const day = ss(-.22, .7, ang), night = 1 - ss(-.74, .4, ang), warm = ang > 0 ? ss(.85, .06, ang) : 1;
     const mix3 = (a0, b0, k) => [a0[0] + (b0[0] - a0[0]) * k, a0[1] + (b0[1] - a0[1]) * k, a0[2] + (b0[2] - a0[2]) * k];
+    // From one light to the next at the same rate the whole way, with only the ends of it eased. Measured on the finished picture, where a
+    // like step of light is a like step on the screen: any more of a curve puts most of nightfall into half an hour.
+    const even = (h0, h1) => { const k = clamp((ang - at(h0)) / (at(h1) - at(h0)), 0, 1), e = .25, p = 1 / (1 - e); return k < e ? p * k * k / (2 * e) : k > 1 - e ? 1 - p * (1 - k) ** 2 / (2 * e) : p * (k - e / 2); };
     // A sun that seldom breaks through, under a low dirty ceiling. After dark there is no fill at all.
-    let sunCol = mix3([1.75, 1.66, 1.5], [1.9, .92, .42], dusk);
-    sunCol = mix3(sunCol, [0, 0, 0], night);
-    let skyCol = mix3([.68, .71, .74], [.32, .27, .3], dusk);
-    skyCol = mix3(skyCol, [.0014, .0017, .0026], night);
-    let hor = mix3([.62, .63, .61], [.72, .42, .28], dusk);
-    hor = mix3(hor, [.0016, .002, .0032], night);
-    let gnd = mix3([.32, .3, .27], [.15, .11, .1], dusk);
-    gnd = mix3(gnd, [.0006, .0006, .0009], night);
+    const dark = even(H.dusk, H.dark), light = (k) => mix3(mix3(SKY.day[k], SKY.dusk[k], warm), SKY.night[k], dark);
+    const sunCol = up ? mix3(mix3(SKY.day.sun, SKY.dusk.sun, warm), [0, 0, 0], even(H.sunFails, H.sunGone)) : mix3([0, 0, 0], SKY.night.sun, even(H.sunGone, H.sunGone + 1));
+    const skyCol = light('sky'), hor = light('horizon'), gnd = light('ground');
     s.sunCol = sunCol;
     s.skyCol = skyCol;
     s.horizon = hor;
     s.ground = gnd;
-    s.fog = mix3(hor, skyCol, .35).map((v) => v * .72);
+    s.fog = mix3(hor, skyCol, SKY.fog.tint).map((v) => v * SKY.fog.bright);
     // Rain takes the sun away by degrees. A light shower still leaves a decent day.
     const wet = this.rain || 0;
-    const dim = 1 - wet * .86, flash = this.lightning || 0;
+    const dim = 1 - wet * SKY.rain.sun, flash = this.lightning || 0;
     s.sunCol = sunCol.map((v) => v * dim);
     const overcast = (c, keep) => mix3(c, [c[1] * keep, c[1] * keep * 1.01, c[1] * keep * 1.05], wet);
     s.skyCol = overcast(skyCol, .62).map((v, i) => v + [.72, .78, 1][i] * flash * .9);
@@ -507,9 +533,14 @@ export class Renderer {
     s.wet = this.wet || 0;
     s.night = night;
     s.day = day;
-    s.fogDensity = (.0021 + night * .0007) * (1 + wet * 1.5 + (this.rain || 0) * 1.2) * (this.fogK || 1);
+    const W = WET_NIGHT, wn = s.wetNight = W.amount * ss(W.from, W.full, wet) * ss(.35, .95, night), to = (a0, b0) => a0 + (b0 - a0) * wn;
+    s.picture = { mist: to(PICTURE.mist, W.mist), rainMist: to(PICTURE.rainMist, W.rainMist), rainFalling: to(PICTURE.rainFalling, W.rainFalling), rainGround: to(PICTURE.rainGround, W.rainGround) };
+    s.fogDensity = SKY.fog.density * (1 + night * (to(SKY.fog.night, W.fog) - 1)) * (1 + wet * SKY.rain.fog) * (this.fogK || 1);
+    s.mist = 1 + night * (to(SKY.fog.mist, W.mistLeft) - 1);
     s.cityLightK = ss(.5, -.2, ang);
-    s.isSun = elev > -.04;
+    // How strongly it throws shafts and flares: the sun's go with its light, the moon's come up faint once it is out.
+    s.isSun = up;
+    s.shafts = up ? ss(at(H.sunGone), .03, ang) : .15 * ss(at(H.sunGone), at(H.sunGone) - .3, ang);
     this.nightGlow = night;
   }
 
@@ -573,6 +604,84 @@ export class Renderer {
     this.waterBeamC.set([r, g, b], i * 3);
   }
 
+  // The block of noise the clouds are cut from, and three pictures of the sky: two to show, and the next one, being drawn.
+  makeClouds() {
+    const gl = this.gl, N = DOME.noise, noise = gl.createTexture(), fbo = gl.createFramebuffer();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_3D, noise);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, N, N, N);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    const p = new Program(gl, SH.FS_VS, SH.CLOUD_NOISE_FS, 'cloudNoise').use();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, N, N);
+    gl.bindVertexArray(this.emptyVAO);
+    for (let z = 0; z < N; z++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, noise, 0, z);
+      gl.uniform1f(p.u.uZ, (z + .5) / N);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.deleteFramebuffer(fbo);
+    const HF = this.hdr ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
+    const maps = [0, 1, 2].map(() => {
+      const m = this.makeTarget(DOME.w, DOME.h, ...HF, 'linear');
+      gl.bindTexture(gl.TEXTURE_2D, m.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);   // it joins up behind you
+      return m;
+    });
+    return { noise, maps, x: 0, z: 0, turn: 0, from: 0, to: 0, next: 1, strip: 0, now: null, since: 9 };
+  }
+
+  // A strip of the next picture of the clouds, each frame. The one showing fades over to the last one finished meanwhile, so they drift
+  // and turn over smoothly though the whole sky is only drawn afresh about once a second.
+  drawClouds() {
+    const gl = this.gl, s = this.sky, H = HEAVENS, dt = Math.min(.1, this.frameDt || 0), wet = this.rain || 0;
+    const c = this.clouds || (this.clouds = this.makeClouds());
+    const v = dt * H.drift * (1 + wet * 1.2);
+    c.x += v * .82; c.z += v * .57; c.turn += v * .16; c.since += dt;
+    const state = () => ({ sun: s.sunDir.slice(), heavy: wet, cover: H.cover + (1 - H.cover) * Math.min(1, wet * 1.5) * .6 - .1 * s.night * (1 - wet), drift: [c.x, c.z, c.turn] });
+    // A sky that has changed all at once (a save loaded, a night slept through) is drawn whole there and then, and faded over to like any
+    // other: what you are looking at never cuts from one lot of clouds to another. The sun handing over to the moon is no such change,
+    // since by then neither gives them any light.
+    const want = state(), n = c.now, lit = s.sunCol[0] > .05;
+    const jump = !n || (c.since > .5 && (Math.abs(want.heavy - n.heavy) > .3 || Math.abs(want.cover - n.cover) > .2 || (lit && want.sun[0] * n.sun[0] + want.sun[1] * n.sun[1] + want.sun[2] * n.sun[2] < .994)));
+    if (jump) { c.now = want; c.strip = 0; c.since = 0; } else if (!c.strip) c.now = want;
+    const p = this.pClouds.use(), m = c.now, w = DOME.w / DOME.strips;
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.maps[c.next].fbo);
+    gl.viewport(0, 0, DOME.w, DOME.h);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(jump ? 0 : c.strip * w, 0, jump ? DOME.w : w, DOME.h);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_3D, c.noise);
+    gl.uniform1i(p.u.uNoise, 0);
+    gl.uniform3fv(p.u.uSun, m.sun);
+    gl.uniform4f(p.u.uDrift, m.drift[0], m.drift[1], m.drift[2], m.cover);
+    gl.uniform1f(p.u.uHeavy, m.heavy);
+    gl.bindVertexArray(this.emptyVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    if (!jump && ++c.strip < DOME.strips) return;
+    c.strip = 0;
+    c.from = n ? c.to : c.next;
+    c.to = c.next;
+    c.next = [0, 1, 2].find((i) => i !== c.from && i !== c.to);
+  }
+
+  bindClouds(p) {
+    const gl = this.gl, c = this.clouds, H = HEAVENS;
+    if (!p.u.uHeaven) return;
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, c.maps[c.from].tex); gl.uniform1i(p.u.uDomeA, 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, c.maps[c.to].tex); gl.uniform1i(p.u.uDomeB, 5);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(p.u.uDomeMix, c.strip / DOME.strips);
+    if (p.u.uMoon) gl.uniform1f(p.u.uMoon, this.sky.isSun ? 0 : 1);
+    if (p.u.uRainSky) gl.uniform1f(p.u.uRainSky, this.rain || 0);
+    // Your eyes opening up indoors do not touch it: the sky stays as it is, whatever you are standing under.
+    gl.uniform4f(p.u.uHeaven, H.light / Math.max(1, this.exposure || 1), H.warm, H.shape, 1);
+  }
+
   drawBeams() {
     const gl = this.gl;
     if (!this.beams.length) return;
@@ -613,9 +722,14 @@ export class Renderer {
     if (u.uGroundCol) gl.uniform3fv(u.uGroundCol, s.ground);
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, this.underwater ? [.01, .06, .08] : s.fog);
     if (u.uFogDensity) gl.uniform1f(u.uFogDensity, this.underwater ? .09 : s.fogDensity);
+    if (u.uAir) {
+      // The same mist drawMist lays down, taken as even: its banks come to about two fifths of their full thickness, more where rain fills the gaps.
+      const a = this.airNow(), k = a.dens * (.42 + .4 * Math.min(1, a.haze)), on = this.quality.volume ? 1 : 0;
+      gl.uniform3f(u.uAir, k * on, k * (PICTURE.lampVeil + 1 - on), PICTURE.lampGlow);
+    }
     if (u.uTime) gl.uniform1f(u.uTime, this.time);
     if (u.uWet) gl.uniform1f(u.uWet, s.wet || 0);
-    if (u.uRainNow) gl.uniform1f(u.uRainNow, this.rain || 0);
+    if (u.uRainNow) gl.uniform1f(u.uRainNow, (this.rain || 0) * this.sky.picture.rainGround);
     if (u.uRunTime) gl.uniform1f(u.uRunTime, (this.runTime || 0) % 10000);
     if (u.uCrackPts) gl.uniform4fv(u.uCrackPts, this.crackPts || (this.crackPts = new Float32Array(64).fill(-1)));
     if (u.uNightGlow) gl.uniform1f(u.uNightGlow, this.nightGlow);
@@ -774,6 +888,7 @@ export class Renderer {
 
   renderWorld(world, far, drawOpaqueExtras, drawTransparentExtras, drawFinalLayer, opts) {
     const gl = this.gl, f = this.fbos;
+    this.drawClouds();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.scene.fbo);
     gl.viewport(0, 0, this.width, this.height);
     gl.disable(gl.BLEND);
@@ -899,7 +1014,8 @@ export class Renderer {
     gl.uniform1f(ps.u.uNight, this.sky.night);
     if (ps.u.uSunUp) gl.uniform1f(ps.u.uSunUp, this.sky.sunUp ?? 1);
     gl.uniform1f(ps.u.uStars, this.stars ?? 1);
-    gl.uniform1f(ps.u.uCloud, 1.05 + this.rain * 1.1);
+    if (ps.u.uCloud) gl.uniform1f(ps.u.uCloud, 1.05 + this.rain * 1.1);
+    this.bindClouds(ps);
     gl.bindVertexArray(this.emptyVAO);
     gl.depthFunc(gl.LEQUAL);
     this.drawFullscreenAtFar(gl);
@@ -912,6 +1028,7 @@ export class Renderer {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       const pw = this.pWater.use();
       this.frameUniforms(pw);
+      this.bindClouds(pw);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.texCity);
       gl.activeTexture(gl.TEXTURE2);
@@ -989,8 +1106,60 @@ export class Renderer {
     gl.disable(gl.BLEND);
 
     this.settleHistory();
+    this.drawMist();
     if (drawTransparentExtras) drawTransparentExtras(gl);
     gl.bindVertexArray(null);
+  }
+
+  // The mist and the spray in the air: how thick a block of it is where there is a bank of it, and how much of that is there everywhere in rain.
+  airNow() {
+    const s = this.sky, P = s.picture, day = 1 - s.night;
+    return { dens: P.mist * (.0052 + this.rain * .0085) * s.mist * (this.fogK || 1), haze: P.rainMist * Math.min(.2 + .06 * day, this.rain * (.22 + .07 * day)) * (this.rainVis ?? 1) };
+  }
+
+  // Mist in the air, laid over the solid scene. The rain, the smoke, sparks, beams and falling glass go on over it afterwards, each dimmed
+  // by the air in front of it (airClear in shaders.js): laid over them too, it dimmed them by however far off the thing behind them was,
+  // and the same drop was bright against a wall and gone against the sky beside it.
+  drawMist() {
+    const gl = this.gl, f = this.fbos, w = this.width, h = this.height;
+    if (!this.quality.volume) return;
+    const air = this.airNow(), bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);
+    gl.bindVertexArray(this.emptyVAO);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.vol.fbo);
+    gl.viewport(0, 0, f.vol.w, f.vol.h);
+    const pv = this.pVolume.use();
+    this.frameUniforms(pv);
+    this.bindRainMap(pv);
+    // (The copy of the depth: the scene's own is on the buffer this goes into.)
+    bind(0, f.depthCopy);
+    gl.uniform1i(pv.u.uDepth, 0);
+    gl.uniformMatrix4fv(pv.u.uInvViewProj, false, this.invViewProj);
+    gl.uniform1f(pv.u.uVolDensity, air.dens);
+    gl.uniform2f(pv.u.uWind, this.windX, this.windZ);
+    gl.uniform1f(pv.u.uRainHaze, air.haze);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.scene.fbo);
+    gl.viewport(0, 0, w, h);
+    const pb = this.pVolBlit.use();
+    bind(0, f.vol.tex);
+    bind(1, f.depthCopy);
+    gl.uniform1i(pb.u.uTex, 0);
+    gl.uniform1i(pb.u.uDepth, 1);
+    gl.uniform2f(pb.u.uNearFar, this.zNear || .2, 9000);
+    gl.uniform2f(pb.u.uTexel, 1 / f.vol.w, 1 / f.vol.h);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   // On the title screen, the solid scene laid over the frames before it (HISTORY_FS) and put back, before the rain and the sprites go on
@@ -1157,7 +1326,7 @@ export class Renderer {
     gl.uniform2f(p.u.uRainDrift, this.rainDriftX, this.rainDriftZ);
     // Light rain gets a little more body than its share; a downpour is left as it is.
     const light = Math.min(1, this.rain / .3) * (1 - Math.min(1, Math.max(0, (this.rain - .3) / .45)));
-    gl.uniform1f(p.u.uRainAlpha, (.22 + this.rain * .4 + light * .09) * (1 + Math.max((this.rainIndoor || 0) * 1.6, this.rainNight || 0)));
+    gl.uniform1f(p.u.uRainAlpha, this.sky.picture.rainFalling * (.22 + this.rain * .4 + light * .09) * (1 + Math.max((this.rainIndoor || 0) * 1.6, this.rainNight || 0)));
     gl.uniform1f(p.u.uRainFloor, this.rainFloor || 0);
     if (p.u.uRainFloorV) gl.uniform1f(p.u.uRainFloorV, this.rainFloor || 0);
     this.bindRainMap(p); this.bindBlood(p);
@@ -1250,33 +1419,6 @@ export class Renderer {
       fs();
     }
 
-    // Mist in the air, in front of everything except what you are holding.
-    if (q.volume) {
-      target(f.vol);
-      const pv = this.pVolume.use();
-      this.frameUniforms(pv);
-      this.bindRainMap(pv);
-      bind(0, f.depth);
-      gl.uniform1i(pv.u.uDepth, 0);
-      gl.uniformMatrix4fv(pv.u.uInvViewProj, false, this.invViewProj);
-      gl.uniform1f(pv.u.uVolDensity, (.0052 + this.rain * .0085 + this.sky.night * .002) * (this.fogK || 1));
-      gl.uniform2f(pv.u.uWind, this.windX, this.windZ);
-      gl.uniform1f(pv.u.uRainHaze, Math.min(.2 + .06 * (1 - this.sky.night), this.rain * (.22 + .07 * (1 - this.sky.night))) * (this.rainVis ?? 1));
-      fs();
-      target(f.cine);
-      const pb = this.pVolBlit.use();
-      bind(0, f.vol.tex);
-      bind(1, f.depth);
-      gl.uniform1i(pb.u.uTex, 0);
-      gl.uniform1i(pb.u.uDepth, 1);
-      gl.uniform2f(pb.u.uNearFar, this.zNear || .2, 9000);
-      gl.uniform2f(pb.u.uTexel, 1 / f.vol.w, 1 / f.vol.h);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      fs();
-      gl.disable(gl.BLEND);
-    }
-
     // View model sits on top of the blurred world, with its own depth.
     if (viewModelDraw) {
       gl.enable(gl.DEPTH_TEST);
@@ -1299,7 +1441,9 @@ export class Renderer {
       target(chain[0]);
       const p = this.pBright.use();
       bind(0, sceneTex);
+      bind(1, f.scene.tex);
       gl.uniform1i(p.u.uTex, 0);
+      gl.uniform1i(p.u.uGlowing, 1);
       gl.uniform1f(p.u.uThreshold, 1.0);
       fs();
       const pd = this.pDown.use();
@@ -1339,7 +1483,7 @@ export class Renderer {
       sunVis *= sunVis;
     }
     this.sunUV[0] = su; this.sunUV[1] = sv;
-    const sunStrength = this.sky.isSun ? 1 : .15;
+    const sunStrength = this.sky.shafts;
     target(f.rays);
     if (q.rays && sunVis > .002) {
       const p = this.pRays.use();
@@ -1360,7 +1504,7 @@ export class Renderer {
     // Looking straight into the sun, with nothing in the way: it blinds. Only the sun, only near the middle of the view, worse the more
     // directly you look, and it comes on over a moment rather than in a frame, the way eyes take it.
     const centred = Math.max(0, 1 - Math.hypot((su - .5) * w / h, sv - .5) / .42);
-    const glareTo = this.sky.isSun && cw > 0 ? (fx.flareVis ?? 0) * centred * centred * Math.max(0, 1 - this.rain * 1.6) * Math.min(1, Math.max(0, this.sky.sunDir[1] * 6 + .2)) : 0;
+    const glareTo = this.sky.isSun && cw > 0 ? (fx.flareVis ?? 0) * this.sky.sunUp * centred * centred * Math.max(0, 1 - this.rain * 1.6) * Math.min(1, Math.max(0, this.sky.sunDir[1] * 6 + .2)) : 0;
     this.glare = (this.glare ?? 0) + (glareTo - (this.glare ?? 0)) * (glareTo > (this.glare ?? 0) ? .045 : .12);
 
     // Composite to LDR
@@ -1375,7 +1519,7 @@ export class Renderer {
       gl.uniform1i(p.u.uBloom, 1);
       gl.uniform1i(p.u.uAO, 2);
       gl.uniform1i(p.u.uRays, 3);
-      gl.uniform1f(p.u.uExposure, this.exposure * .88 * (this.brightness || 1));
+      gl.uniform1f(p.u.uExposure, this.exposure * PICTURE.exposure * (this.brightness || 1));
       if (p.u.uGrain) gl.uniform1f(p.u.uGrain, this.grain ?? .3);
       gl.uniform1f(p.u.uBloomAmt, .075);
       gl.uniform3fv(p.u.uSunCol, this.sky.sunCol);
@@ -1383,15 +1527,15 @@ export class Renderer {
       gl.uniform1f(p.u.uAspect, w / h);
       gl.uniform1f(p.u.uHurt, fx.hurt || 0);
       gl.uniform1f(p.u.uSat, fx.sat ?? .74);
-      if (p.u.uVibrance) gl.uniform1f(p.u.uVibrance, this.vibrance ?? 1);
+      if (p.u.uVibrance) gl.uniform1f(p.u.uVibrance, (this.vibrance ?? 1) * (1 + this.sky.wetNight * (WET_NIGHT.vibrance - 1)));
       if (p.u.uGradeMode) gl.uniform1i(p.u.uGradeMode, this.gradeMode | 0);
       if (p.u.uGradeAmt) gl.uniform1f(p.u.uGradeAmt, this.gradeAmt ?? 1);
       gl.uniform1f(p.u.uTime, this.time);
       gl.uniform1f(p.u.uFlash, fx.flash || 0);
       if (p.u.uGlare) gl.uniform1f(p.u.uGlare, this.glare || 0);
-      gl.uniform1f(p.u.uFade, fx.fade ?? 1);
+      gl.uniform1f(p.u.uFade, (fx.fade ?? 1) * PICTURE.gain);
       gl.uniform1f(p.u.uInfected, fx.infected || 0);
-      if (p.u.uRainTint) gl.uniform1f(p.u.uRainTint, fx.rainTint || 0);
+      if (p.u.uRainTint) gl.uniform1f(p.u.uRainTint, Math.min(1, (fx.rainTint || 0) + this.sky.wetNight * WET_NIGHT.blue));
       fs();
     }
 

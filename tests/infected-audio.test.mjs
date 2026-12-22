@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { InfectedAudio } from '../src/game/infectedaudio.js';
+import { InfectedAudio } from '../src/game/audio/infectedaudio.js';
 
 // The five recordings as they were approved by ear, by their SHA-256.
 const APPROVED = {
@@ -15,13 +15,13 @@ const APPROVED = {
 
 test('only the five approved recordings ship for the infected', async () => {
   const file = path => readFile(new URL('../' + path, import.meta.url));
-  const manifest = JSON.parse(await file('sounds/manifest.json'));
+  const manifest = JSON.parse(await file('assets/sounds/manifest.json'));
   const names = Object.keys(APPROVED);
   assert.equal(Object.keys(manifest).filter(k => k.startsWith('infected_')).length, names.length);
   await Promise.all(names.map(async name => {
     const paths = manifest['infected_' + name];
     assert.equal(paths.length, 1);
-    assert.equal(createHash('sha256').update(await file('sounds/' + paths[0])).digest('hex'), APPROVED[name], name);
+    assert.equal(createHash('sha256').update(await file('assets/sounds/' + paths[0])).digest('hex'), APPROVED[name], name);
   }));
 });
 

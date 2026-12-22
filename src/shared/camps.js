@@ -2838,11 +2838,11 @@ function stampPart(p, c, box, put, car, letterAt) {
       const a0 = hz ? x0 : z0, a1 = hz ? x1 : z1;
       const pole = (t) => box(hz ? t : x0, YB, hz ? z0 : t, hz ? t : x0, YB + 6, hz ? z0 : t, M.IRON);
       pole(a0); pole(a1);
-      // The bulbs are spaced out from the middle of the string, so they hang evenly between the poles and none sits up against one.
-      const mid = (a0 + a1) >> 1;
+      // Two of them, either side of the middle, with about as much of the beam between them as there is from each to its pole.
+      const mid = (a0 + a1) >> 1, off = Math.round((a1 - a0) / 5);
       for (let t = a0; t <= a1; t++) {
         put(hz ? t : x0, YB + 7, hz ? z0 : t, M.IRON);
-        if ((((t - mid) % 3) + 3) % 3 === 0 && t > a0 + 1 && t < a1 - 1) put(hz ? t : x0, YB + 6, hz ? z0 : t, M.LAMP);
+        if (Math.abs(t - mid) === off) put(hz ? t : x0, YB + 6, hz ? z0 : t, M.LAMP);
       }
       break;
     }

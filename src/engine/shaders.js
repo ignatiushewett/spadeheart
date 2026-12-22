@@ -27,6 +27,15 @@ uniform float uWet;
 uniform float uRainNow;
 uniform float uRunTime;
 uniform vec4 uCrackPts[16];   // where glass was last broken: xyz, and a seed for its pattern (w < 0: unused)
+uniform vec3 uAir;   // the mist and the rain in the air, to a block: how much it hides, how much of a lamp's own light it stops, and how much of that it throws out round the lamp
+// How much air there is between you and a point: thickest along the ground, thinning with height, the same as the mist (VOLUME_FS).
+float airDepth(vec3 wp){ return min(length(wp-uCam),260.)*exp(-max((uCam.y+wp.y)*.5-12.,0.)*.034); }
+// What shows of a drop, a puff of smoke or a spark through the air in front of it, and only that: what is behind it has no say.
+float airClear(vec3 wp){ return exp(-uAir.x*airDepth(wp)); }
+// A lamp seen through the air. It is so bright that a mist which hides a wall leaves it a clean white square, so its own light is stopped
+// sooner, and what is stopped goes into the glow round it (kept in the alpha, over 1, for the bloom to spread: BRIGHT_FS).
+float airLamp(vec3 wp){ return exp(-uAir.y*airDepth(wp)); }
+float airGlow(vec3 c, float k){ return 1.+dot(c,vec3(.2126,.7152,.0722))*(1.-k)*uAir.z; }
 `;
 
 // A drop of water on a face: a round bead with a crisp edge however close you get, and a bright point in it where it catches the light.
@@ -196,7 +205,9 @@ vec3 dynLights(vec3 wp, vec3 n){
     float lt=sk<0.?smoothstep(100.,12.,l)*(.35+.65*smoothstep(.5,6.,l)):1.;
     sum+=uSpotCols[i]*abs(sk)*lt*cone*max(dot(n,-v)*.72+.28,0.)/(1.+l*l*(sk<0.?.0045:.014))*smoothstep(range+3.,range,l);
   }
-  return sum;
+  // Right up against a fire or in a strong beam it is eased off, the same as on what you hold: a face there is a lit face, not a white one.
+  // Under an ordinary lamp it is as it was.
+  return sum/(1.+.16*max(dot(sum,vec3(.2126,.7152,.0722))-1.4,0.));
 }
 
 // Wet ground throws back every light in reach, broken up by the rain landing in it. n is already roughened.
@@ -632,13 +643,16 @@ void main(){
     float core=1.-smoothstep(.05,.9,r);
     vec3 lc=mix(e*vec3(1.,.62,.3),amber?vec3(1.,.77,.48):vec3(1.,.84,.6),core)*(1.+core*(amber?1.2:1.4));
     lc*=mix(1.,.3,smoothstep(.84,.95,r));
-    outCol=vec4(lc*(amber?1.5+uNightGlow*2.4:1.6+uNightGlow*3.4),1.);
-    outCol.rgb=applyFog(outCol.rgb,vWorld);
+    // Its frame and its hot middle run together as the air between you thickens, and it sinks into it.
+    float through=airLamp(vWorld);
+    lc=mix(e*vec3(.86,.62,.34),lc,smoothstep(0.,.55,through))*(amber?1.5+uNightGlow*2.4:1.6+uNightGlow*3.4);
+    outCol=vec4(applyFog(lc*through,vWorld),airGlow(lc,through));
     return;
   }
   if((flags&1)!=0){
-    outCol=vec4(col*(1.5+uNightGlow*3.),1.);
-    outCol.rgb=applyFog(outCol.rgb,vWorld);
+    col*=1.5+uNightGlow*3.;
+    float through=airLamp(vWorld);
+    outCol=vec4(applyFog(col*through,vWorld),airGlow(col,through));
     return;
   }
   float aoi=clamp(vAO,0.,3.);
@@ -691,7 +705,7 @@ void main(){
     // the room is too small to make out, and it is the glass that glows.
     if(uRoomO.w>0.){
       float room=sqrt(max(max(roomAt(vWorld-n*1.5),roomAt(vWorld-n*2.5))-roomAt(vWorld+n*.5),0.))*mix(.15,1.,dark);
-      c+=(uRoomO.w>1.5?vec3(1.,.52,.17):vec3(1.,.62,.27))*room*(uGlassPass==1?mix(2.,.85,near):1.15);
+      c+=(uRoomO.w>1.5?vec3(1.,.52,.17):vec3(1.,.62,.27))*room*(uGlassPass==1?mix(2.,.85,near):1.15)*airLamp(vWorld);
       if(uGlassPass==1) alpha*=1.-.4*room*near;
     }
 #endif
@@ -1040,7 +1054,7 @@ void main(){
     if(n.y>.5) c=wetTop(c,vWorld,n,wet,dist,1.-stepSide*.9);
     else c*=mix(1.,.66,wet);
   }
-  if(windows>0.)c+=vec3(1.,.72,.36)*lit*windows*uNightGlow*.5;
+  if(windows>0.)c+=vec3(1.,.72,.36)*lit*windows*uNightGlow*.5*airLamp(vWorld);
   outCol=vec4(applyFog(c,vWorld),1.);
 }`;
 
@@ -1410,9 +1424,54 @@ void main(){
   outCol=vec4(applyFog(c,vWorld),1.);
 }`;
 
+// What the sky looks like, as against the light it gives (uSkyCol, uHorizon), which is far brighter than you would want to look at.
+const SKY_LOOK = /* glsl */`
+uniform sampler2D uDomeA;
+uniform sampler2D uDomeB;
+uniform float uDomeMix;
+uniform vec4 uHeaven;    // how light it is, how much of the heat haze is in it, how much shape the clouds have, and whether there is a picture of them to look up
+uniform float uMoon;     // 1 when what is up there is the moon and not the sun
+uniform float uRainSky;  // how hard it is raining: the light comes through the cloud from all over, rather than from the sun
+// The moon takes the sun's place once the sun gives no light (Renderer.setTimeOfDay), and comes out by degrees as it climbs clear of the haze.
+// Pale, and enough to pick out the edge of a cloud: it lights nothing down here, as the nights are truly dark.
+float moonUp(){ return uMoon*smoothstep(.15,.34,uSunDir.y)*(1.-uRainSky); }
+// With the sun low the sky keeps its light after the ground has lost it, so the evening goes down by degrees.
+float lowSun(){ return 1.-smoothstep(.08,.62,uSunDir.y); }
+vec3 skyOpen(vec3 d){
+  vec4 H=uHeaven.w>.5?uHeaven:vec4(1.,1.,1.,0.);
+  float up=clamp(d.y,0.,1.);
+  // Hot, dusty air: amber and thick along the bottom, thinning to a dull olive overhead with only a breath of blue left in it.
+  float warm=H.y*(1.-.45*lowSun())*(1.-.2*uRainSky);
+  vec3 high=uSkyCol*mix(vec3(.24,.29,.34),vec3(.385,.325,.245),warm)*(1.+1.3*lowSun());
+  vec3 mid=uHorizon*mix(vec3(.46,.49,.51),vec3(.68,.52,.31),warm);
+  vec3 c=mix(mid,high,smoothstep(0.,.95,1.-exp(-up*2.3)));
+  float sd=max(dot(d,uSunDir),0.);
+  c+=uSunCol*(pow(sd,5.)*.03+pow(sd,40.)*.07);
+  // A low sun reddens the whole of that side of the sky, along the bottom.
+  float side=max(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz+1e-5)),0.);
+  c+=uSunCol*(1.-smoothstep(.08,.5,uSunDir.y))*exp(-up*6.)*(.02+.09*side*side);
+  return c*H.x;
+}
+// The clouds over it. hid: how much they hide of what is beyond the sky (the sun itself, the stars).
+vec3 skyClouds(vec3 d,vec3 back,out float hid){
+  vec2 q=vec2(atan(d.x,-d.z)/6.2831853+.5,pow(asin(clamp(d.y,0.,1.))/1.5707963,.7));
+  vec4 m=mix(textureLod(uDomeA,q,0.),textureLod(uDomeB,q,0.),uDomeMix);
+  hid=m.b;
+  float sd=max(dot(d,uSunDir),0.);
+  float moon=moonUp()*(.6+3.*pow(sd,18.));
+  // Thin edges near the sun light up.
+  float warm=uHeaven.y*(1.-.45*lowSun())*(1.-.2*uRainSky);
+  vec3 sunC=uSunCol*mix(vec3(.93,1.,1.08),vec3(1.24,.96,.62),warm)*(.1+.05*pow(sd,4.)+.17*pow(sd,22.));
+  vec3 skyC=uSkyCol*mix(vec3(1.),vec3(1.2,.92,.68),warm)*(.27+.17*uRainSky);
+  float dusk=1.+1.1*lowSun(); sunC*=dusk; skyC*=dusk;
+  vec3 c=mix(m.a*(sunC*.42+skyC*.55),m.r*sunC+m.g*skyC,uHeaven.z);
+  return back*(1.-m.a)+max(c,vec3(0.))*uHeaven.x+m.r*vec3(.6,.72,1.)*.02*moon;
+}
+`;
+
 // --- Water ---------------------------------------------------------------------------
 export const WATER_VS = GROUND_VS;
-export const WATER_FS = COMMON + FRAME_UNIFORMS + LIGHTING + /* glsl */`
+export const WATER_FS = COMMON + FRAME_UNIFORMS + LIGHTING + SKY_LOOK + /* glsl */`
 in vec3 vWorld;
 uniform sampler2D uCityMap;
 uniform sampler2D uLoadMask;
@@ -1515,7 +1574,11 @@ void main(){
   vec3 r=reflect(-v,n);
   // Never reflecting the ground: a wave tilted far enough to look under the horizon shows the horizon instead.
   r.y=max(r.y,.002);
-  vec3 skyR=mix(uHorizon,uSkyCol,clamp(r.y*1.3,0.,1.));
+  // The sky as it is, clouds and all, a little brighter than it looks: water holds on to the light.
+  float hid;
+  vec3 skyR=skyOpen(r);
+  if(uHeaven.w>.5) skyR=skyClouds(r,skyR,hid);
+  skyR*=1.15;
   // Far out the sea is still the sea: never all mirror at that low angle, and what it mirrors a shade duller than the sky itself,
   // so it reads as a darker, bluer band under the horizon rather than more sky.
   float far2=smoothstep(250.,1400.,dist);
@@ -1545,7 +1608,104 @@ void main(){
   gl_Position=vec4(p*2.-1.,1.,1.);
 }`;
 
-export const SKY_FS = COMMON + FRAME_UNIFORMS + /* glsl */`
+// The clouds have thickness. They are marched through once in a while into a picture of the whole dome of the sky (CLOUDS_FS, a strip at a
+// time: Renderer.drawClouds), which keeps how much of the sun and of the sky each bit catches rather than a colour, so the hour and the
+// weather can go on changing over it. Then the sky, and the water that mirrors it, only have to look them up.
+// The noise they are cut from: a block of it that joins up with itself every way. r: billows, g: finer ones, b and a: slow swells.
+export const CLOUD_NOISE_FS = COMMON + /* glsl */`
+in vec2 vUV;
+uniform float uZ;
+layout(location=0) out vec4 outCol;
+vec3 rnd(ivec3 q){
+  uvec3 v=uvec3(q)*1664525u+1013904223u;
+  v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y;
+  return vec3(v>>8u)/16777216.;
+}
+float cells(vec3 p,int n,int seed){
+  p*=float(n); ivec3 c=ivec3(floor(p)); vec3 f=fract(p); float m=1.;
+  for(int z=-1;z<=1;z++) for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    ivec3 o=ivec3(x,y,z); vec3 r=vec3(o)+rnd((c+o+n)%n+seed)-f; m=min(m,dot(r,r));
+  }
+  return 1.-sqrt(m);
+}
+float swell(vec3 p,int n,int seed){
+  p*=float(n); ivec3 c=ivec3(floor(p)); vec3 f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.); float s=0.;
+  for(int z=0;z<=1;z++) for(int y=0;y<=1;y++) for(int x=0;x<=1;x++){
+    ivec3 o=ivec3(x,y,z); vec3 g=rnd((c+o)%n+seed)*2.-1., w=mix(1.-u,u,vec3(o));
+    s+=dot(g,f-vec3(o))*w.x*w.y*w.z;
+  }
+  return s;
+}
+float swells(vec3 p,int n,int seed){ return clamp(.5+.85*(swell(p,n,seed)+.5*swell(p,n*2,seed+31)+.25*swell(p,n*4,seed+67)),0.,1.); }
+void main(){
+  vec3 p=vec3(vUV,uZ);
+  float round_=cells(p,4,3)*.62+cells(p,8,19)*.26+cells(p,16,41)*.12;
+  outCol=vec4(clamp(mix(swells(p,4,7),round_,.6),0.,1.),cells(p,8,53)*.6+cells(p,16,71)*.28+cells(p,28,97)*.12,swells(p,2,113),swells(p,3,151));
+}`;
+
+export const CLOUDS_FS = COMMON + /* glsl */`
+precision highp sampler3D;
+in vec2 vUV;
+uniform sampler3D uNoise;
+uniform vec3 uSun;
+uniform vec4 uDrift;     // how far the wind has carried them (xz), how much they have turned over, and how much of the sky they cover
+uniform float uHeavy;    // 0 fair, 1 a downpour: lower, thicker and joined up
+layout(location=0) out vec4 outCol;
+const float EARTH=60000.;
+float LOW, HIGH;
+float reach(float dy,float h){ float b=EARTH*dy; return sqrt(b*b+2.*EARTH*h+h*h)-b; }
+// How thick the cloud is here. p.y is the height over the ground.
+float thick(vec3 p,bool fine){
+  float h=(p.y-LOW)/(HIGH-LOW);
+  if(h<=0.||h>=1.) return 0.;
+  vec2 g=p.xz+uDrift.xy;
+  // Where in the country there is cloud at all, in big slow patches with clear lanes between them, and how tall it stands there.
+  float where_=textureLod(uNoise,vec3(g/6800.,.37),0.).b*.62+textureLod(uNoise,vec3(g.yx/3100.+.4,.71),0.).a*.38;
+  float cover=clamp((where_-.5)*mix(1.7,1.1,uHeavy)+uDrift.w,0.,1.);
+  float top=mix(.3,.9,smoothstep(.2,.85,cover));
+  // Flat underneath on a fair day; in the rain it hangs down in lumps and rags.
+  float hang=uHeavy*.34*textureLod(uNoise,vec3(g/1500.,.13),0.).r;
+  float shape=smoothstep(hang,hang+.14,h)*smoothstep(top,top*.35,h);
+  vec3 q=vec3(g.x,p.y+uDrift.z,g.y);
+  float d=textureLod(uNoise,q/vec3(1450.,560.,1450.),0.).r*shape;
+  d=clamp((d-(1.-cover)*.78)/(.12+.5*cover),0.,1.);
+  if(!fine||d<=0.) return d;
+  // The edges broken up, more so high up where they billow and less along the flat underside.
+  float e=textureLod(uNoise,q/390.,0.).g*.66+textureLod(uNoise,q.zxy/140.,0.).g*.34;
+  return clamp((d-(1.-e)*mix(.34,.72,smoothstep(0.,.5,h))*(1.-d*.75))*1.7,0.,1.);
+}
+void main(){
+  float el=pow(vUV.y,1./.7)*1.5707963, az=(vUV.x-.5)*6.2831853;
+  vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));
+  LOW=mix(900.,620.,uHeavy); HIGH=mix(1340.,1500.,uHeavy);
+  float t0=reach(d.y,LOW), t1=reach(d.y,HIGH);
+  const int N=56;
+  float ds=(t1-t0)/float(N), T=1.;
+  vec4 sum=vec4(0.);
+  // A low sun lights them from underneath.
+  vec3 sun=normalize(vec3(uSun.x,uSun.y-.2*(1.-smoothstep(.06,.32,uSun.y)),uSun.z));
+  for(int i=0;i<N;i++){
+    float t=t0+(float(i)+.5)*ds;
+    float flat_=length(d.xz)*t;
+    vec3 p=vec3(d.x*t,d.y*t+flat_*flat_/(2.*EARTH),d.z*t);
+    float c=thick(p,true);
+    if(c<=.002) continue;
+    // What of the sun gets here through the rest of the cloud, and what of the open sky from above.
+    float s=0.,w=20.; vec3 q=p;
+    for(int k=0;k<5;k++){ q+=sun*w; s+=thick(q,k<2)*w; w*=1.75; }
+    float direct=.72*exp(-s*.0125)+.28*exp(-s*.0028);
+    float over=thick(p+vec3(0.,60.,0.),false)*150.+thick(p+vec3(0.,180.,0.),false)*260.;
+    float open=mix(mix(.2,.3,uHeavy),1.,exp(-over*mix(.0052,.0026,uHeavy)));
+    float a=1.-exp(-c*ds*.034);
+    float clear_=.93*exp(-max(t-1000.,0.)/3900.);   // the far ones go into the haze
+    sum+=T*a*vec4(direct*clear_,open*clear_,1.,clear_);
+    T*=1.-a;
+    if(T<.015) break;
+  }
+  outCol=sum;
+}`;
+
+export const SKY_FS = COMMON + FRAME_UNIFORMS + SKY_LOOK + /* glsl */`
 in vec2 vUV;
 uniform mat4 uInvViewProj;
 uniform float uNight;
@@ -1570,34 +1730,43 @@ float stars(vec2 s,float scale,float density,float size){
 void main(){
   vec4 c=uInvViewProj*vec4(vUV*2.-1.,1.,1.);
   vec3 d=normalize(c.xyz/c.w-uCam);
-  float up=clamp(d.y,0.,1.);
-  vec3 col=mix(uHorizon,uSkyCol,pow(up,.55));
+  vec3 col=skyOpen(d);
+  // What is beyond it. The sun's disc is bright enough to drive bloom and flares.
   float sd=max(dot(d,uSunDir),0.);
-  // Sun disc and atmosphere glow. Bright enough to drive bloom and flares.
-  col+=uSunCol*(pow(sd,8.)*.05+pow(sd,64.)*.1);
-  col+=uSunCol*smoothstep(.9994,.9998,sd)*7.*uSunUp;
-  // A pale moon you can see but that lights nothing. The nights here are truly dark.
-  float md=max(dot(d,-uSunDir),0.);
-  col+=vec3(.5,.54,.62)*smoothstep(.9992,.9996,md)*uNight*.5;
-  if(d.y>0.){
+  vec3 past=uSunCol*smoothstep(.9994,.9998,sd)*7.*uSunUp;
+  float moon=moonUp();
+  if(moon>0.){
+    vec3 e=normalize(cross(uSunDir,vec3(0.,1.,0.))),f=cross(e,uSunDir);
+    vec2 q=vec2(dot(d,e),dot(d,f))/.026;   // where on its face, -1 to 1
+    float seas=smoothstep(.35,.7,vn(q*1.7+5.))*.4+smoothstep(.5,.8,vn(q*4.+9.))*.18;
+    past+=vec3(.34,.37,.42)*moon*smoothstep(1.02,.94,length(q))*step(0.,dot(d,uSunDir))*(1.-seas);
+    past+=vec3(.6,.72,1.)*moon*(pow(sd,900.)*.014+pow(sd,60.)*.0026);
+  }
+  if(d.y>0.&&uNight>0.){
     // Mostly a dim dust of them, a few that stand out, and the faint smear of the galaxy behind. It all goes in the camps' glare, and low down in the haze.
     vec2 s=d.xz/(d.y+.35);
     float band=exp(-pow(dot(d,normalize(vec3(.42,.5,.76)))*4.2,2.));
     float glow=band*(.35+.65*smoothstep(.34,.74,fbm(s*2.4+3.7)));
     float faint=stars(s,190.,.13+band*.14,.13),bright=stars(s+7.3,62.,.05,.11);
     vec3 tint=mix(vec3(.72,.8,1.),vec3(1.,.88,.74),h21(floor((s+7.3)*62.)+2.2));
-    col+=(vec3(.72,.78,.95)*faint*.11+tint*bright*.3+vec3(.5,.54,.68)*glow*.018)*uNight*smoothstep(.01,.3,d.y)*uStars;
-    vec2 p=d.xz/(d.y+.14)*1.6;
-    float cl=fbm(p+uTime*.008);
-    float cover=smoothstep(.62-uCloud*.28,.92-uCloud*.1,cl);
-    vec3 lit=uSunCol*.34*(.5+.5*sd)+uSkyCol*.95;
-    float dens=fbm(p*1.6+uSunDir.xz*.7+uTime*.01);
-    vec3 cc=mix(lit,uHorizon*.34,smoothstep(.3,.72,dens));
-    col=mix(col,cc,cover*smoothstep(.0,.2,d.y)*.9);
+    past+=(vec3(.72,.78,.95)*faint*.11+tint*bright*.3+vec3(.5,.54,.68)*glow*.018)*uNight*smoothstep(.01,.3,d.y)*uStars;
   }
+  if(d.y>0.){
+    float hid;
+    if(uHeaven.w>.5) col=skyClouds(d,col,hid);
+    else {
+      // With no picture of the clouds to go by (the builder), a plain layer of them.
+      vec2 p=d.xz/(d.y+.14)*1.6;
+      hid=smoothstep(.62-uCloud*.28,.92-uCloud*.1,fbm(p+uTime*.008))*smoothstep(0.,.2,d.y)*.9;
+      col=mix(col,mix(uSunCol*.1+uSkyCol*.3,uSkyCol*.16,smoothstep(.3,.72,fbm(p*1.6+uSunDir.xz*.7+uTime*.01))),hid);
+    }
+    past*=(1.-hid)*(1.-hid);
+  }
+  col+=past;
   // Haze near the horizon and below it.
   float below=smoothstep(.2,-.01,d.y);
-  col=mix(col,uFogCol,below*below);
+  // (The haze has the same heat in it as the sky over it.)
+  col=mix(col,uFogCol*mix(vec3(1.),vec3(1.16,1.,.76),uHeaven.w>.5?uHeaven.y*(1.-.4*uRainSky)*(1.-uNight):0.),below*below);
   // Under the horizon there is nothing to see but the ground, so steeply down the sky goes to a dark grassy green: if a hole ever opens
   // in the world underfoot, it reads as shadowed ground, not a window onto bright sky. Darker still at night. Just under the horizon,
   // though, anything showing through is a long way off, across the haze, the bay or the far country, so there it stays the haze.
@@ -2351,7 +2520,7 @@ vec3 standing(vec3 N,float dist,float fw,vec3 sw){
   vec3 n=round(vLocN);
   int f=faceOf(n);
   vec3 col=blockTone(pow(vCol,vec3(2.2)),vHome.xyz,sw,n,fw,vHome.y+.5+vLoc.y,flags);
-  if((flags&1)!=0) return col*(1.5+uNightGlow*3.);
+  if((flags&1)!=0) return col*(1.5+uNightGlow*3.)*airLamp(vWorld);
   // How open to the sky the face was: eighths, nine to a face, packed in base nine. Unpacked in whole numbers: a pack of them is close
   // to as big as a float holds exactly, and a half added for rounding tipped the biggest over into the next power of two.
   int p9=f==0?1:f==1?9:f==2?81:f==3?729:f==4?6561:59049;
@@ -2420,7 +2589,8 @@ void main(){
   }
   // An intact slab already took its lighting and shadow samples in standing().
   bool intact=home&&mo==0.;
-  vec3 c=intact?orig:shade(col,vWorld,N,sky,ao,dist)+col*vGlow;
+  float through=airLamp(vWorld);
+  vec3 c=intact?orig:shade(col,vWorld,N,sky,ao,dist)+col*vGlow*through;
   if(vBlock>1.5&&!intact){
     // A pane coming down: the sky in it as it turns, the way the glass in the wall shows it, not the dark of the glass itself.
     vec3 V=normalize(uCam-vWorld), Rf=reflect(-V,N);
@@ -2505,7 +2675,8 @@ void main(){
     }
   }
   // A pane coming down hides as much of what is behind it as the window did, and all of it once it is in pieces.
-  outCol=vec4(applyFog(c,vWorld),uGlassPass==1?mix(gA,.92,mo):1.);
+  c=applyFog(c,vWorld);
+  outCol=uGlassPass==1?vec4(mix(uFogCol*.9,c,airClear(vWorld)),mix(gA,.92,mo)):vec4(c,airGlow(col*max(vGlow,0.),through));
 }`;
 
 // --- Soft sprites: smoke, fire, muzzle flash, tracers -----------------------------------------
@@ -2526,8 +2697,10 @@ out vec3 vLit;
 out float vHeat;
 out float vSeed;
 out float vSize;
+out float vAir;
 void main(){
   vec3 wp;
+  vAir=airClear(iPos.xyz);
   vHeat=iData.w;
   vSize=iPos.w;
   vSeed=fract(iData.y*.159);
@@ -2569,6 +2742,7 @@ in vec3 vLit;
 in float vHeat;
 in float vSeed;
 in float vSize;
+in float vAir;   // how much of it shows through the mist in front of it
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform sampler2D uDepth;
@@ -2607,22 +2781,23 @@ void main(){
     c+=vec3(1.,.38,.1)*vHeat*dens*(1.-r*.7)*1.6;
     vec3 v=vWorld-uCam; float d=length(v);
     float fog=1.-exp(-d*uFogDensity*.6);
-    outCol=vec4(mix(c,uFogCol,fog)*a,a);
+    outCol=vec4(mix(uFogCol*.9+vLit*.1,mix(c,uFogCol,fog),vAir)*a,a);
   } else if(vKind<1.5){
     // Fire and flash: additive.
     float n=vn(vUV*6.+vCol.gb*9.+uTime*2.);
     float a=smoothstep(1.,.05,r+(n-.5)*.5)*vCol.a*soft;
-    outCol=vec4(vCol.rgb*a,0.);
+    outCol=vec4(vCol.rgb*a*vAir,0.);
   } else if(vKind<2.5){
     // Spark / glow dot
     float a=smoothstep(1.,0.,r)*vCol.a*soft;
-    outCol=vec4(vCol.rgb*a*a,0.);
+    outCol=vec4(vCol.rgb*a*a*vAir,0.);
   } else {
     float a=smoothstep(1.,.0,abs(p.x))*smoothstep(1.,.5,abs(p.y))*vCol.a;
     // A drip in the dark is a dark drip: it still crosses the light behind it.
     float lum=dot(vCol.rgb,vec3(.3,.5,.2));
     // The same as a rain streak: dark where unlit, mostly light of its own where lit.
-    outCol=vec4(vCol.rgb*a,vKind>3.5?a*mix(.42,.22,smoothstep(.02,.2,lum)):0.);
+    float hide=vKind>3.5?a*mix(.42,.22,smoothstep(.02,.2,lum)):0.;
+    outCol=vec4(vCol.rgb*a*vAir+uFogCol*.9*(1.-vAir)*hide,hide);
   }
 }`;
 
@@ -2632,23 +2807,38 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
 layout(location=3) in float aGlow;
+layout(location=4) in vec3 aOff;    // from the middle of the box it is on
+layout(location=5) in vec3 aHalf;   // and half that box's size (0: nothing to round off)
+layout(location=6) in float aAO;    // how open it is there, 1 to 0: less where other parts of it are close by
+out float vAO;
 uniform mat4 uProj;
 uniform mat4 uModelView;
 uniform mat3 uNormalMat;
 out vec3 vNormal;
+out vec3 vOff;
+flat out vec3 vHalf;
+flat out mat3 vTurn;
 out vec3 vCol;
 out float vGlow;
 out vec3 vView;
 out vec3 vModel;
 out vec3 vModelN;
 void main(){
-  vModel=aPos; vModelN=aNormal;
+  vModel=aPos; vModelN=aNormal; vAO=aAO;
   vec4 v=uModelView*vec4(aPos,1.);
   vView=v.xyz;
   vNormal=uNormalMat*aNormal;
   vCol=aColor; vGlow=aGlow;
+  vOff=aOff; vHalf=aHalf; vTurn=uNormalMat;
   gl_Position=uProj*v;
 }`;
+
+// What you are holding as the light on it sees it: how far off it is, and nothing else.
+export const HELD_SHADOW_VS = COMMON + /* glsl */`
+layout(location=0) in vec3 aPos;
+uniform mat4 uToLight;
+uniform mat4 uModelView;
+void main(){ gl_Position=uToLight*(uModelView*vec4(aPos,1.)); }`;
 
 export const BOX_FS = COMMON + DROP + /* glsl */`
 in vec3 vNormal;
@@ -2669,43 +2859,112 @@ uniform float uVMTime;  // a clock for the drops on it
 uniform float uDropScale; // drops to the metre on it: fewer and bigger on a tool held out at arm's length, so they still show
 uniform float uRunVM;   // 1 on a long wooden handle: water gathers and runs down it
 uniform float uAdd;     // the muzzle flash: light only, added on
+uniform float uSunVis;  // how much of the sun gets to where you are standing
+uniform float uNearEase; // how much a strong lamp is eased off on what you hold: 0 not at all
+uniform vec3 uUpV;      // which way is up in the world, as the camera has it: look down, and the tops of things still face the sky
+uniform highp sampler2DArrayShadow uShadow;   // the sun's shadows on the world, the nearest of the three
+uniform mat4 uToShade;     // from the camera to there
+uniform float uShadeOn;    // 1 while the sun throws any
+uniform highp sampler2DShadow uOwn;   // what you hold seen from the light, for the shade its own parts throw on each other
+uniform mat4 uToOwn;
+uniform vec2 uOwnK;        // how much of that there is, from the sun and from the lamps: whichever of them is lighting it
+uniform float uCloth;      // 1 on hands and sleeves: no shine of their own
+in float vAO;
+uniform vec3 uLampDir;  // which way the lamps and fires are, the longer the more they are all to one side
+in vec3 vOff;
+flat in vec3 vHalf;
+flat in mat3 vTurn;
 in vec3 vModel;
 in vec3 vModelN;
 layout(location=0) out vec4 outCol;
 float bh(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
+const vec2 SPOTS[8]=vec2[8](vec2(-.33,-.75),vec2(.72,-.43),vec2(.86,.36),vec2(.17,.93),vec2(-.6,.68),vec2(-.94,-.12),vec2(.12,-.2),vec2(-.18,.24));
+// The world's own shadow where this is, looked for a stride nearer the sun so it is not your own body that shades it.
+float worldSun(){
+  vec3 p=(uToShade*vec4(vView+uSunView*1.2,1.)).xyz*.5+.5;
+  if(any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.)))) return 1.;
+  float t=2.2/float(textureSize(uShadow,0).x), s=0.;
+  for(int i=0;i<8;i++) s+=texture(uShadow,vec4(p.xy+SPOTS[i]*t,0.,p.z-.0003));
+  return s*.125;
+}
+float ownShade(vec3 n){
+  vec3 p=(uToOwn*vec4(vView+n*.0022,1.)).xyz*.5+.5;
+  if(any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.)))) return 1.;
+  float t=2./float(textureSize(uOwn,0).x), s=0.;
+  for(int i=0;i<8;i++) s+=texture(uOwn,vec3(p.xy+SPOTS[i]*t,p.z-.0005));
+  return s*.125;
+}
 void main(){
   vec3 n=normalize(vNormal);
   vec3 col=pow(vCol,vec3(2.2));
+  // Every box has its edges just taken off, as anything made of metal, wood or plastic has: the light turns over them, which is most of
+  // what makes a plain shape look solid.
+  float edge=0.;
+  if(vHalf.x>0.){
+    vec3 side=1.-abs(vModelN), wide=min(vec3(.0024),vHalf*.4), in_=vHalf-abs(vOff);
+    vec3 e=side*smoothstep(wide,vec3(0.),in_);
+    edge=max(e.x,max(e.y,e.z));
+    n=normalize(vTurn*normalize(vModelN+e*sign(vOff)*.85));
+  }
   if(uAdd>0.){ outCol=vec4(col*vGlow*uAdd,0.); return; }
   // The same fine grid as the world's blocks, on the model's own grid so it stays put as the thing moves: a square a shade lighter
   // or darker, warmer or cooler, than the next. Finer than the world's, to suit things held in the hand.
   {
     vec3 sc=floor((vModel-vModelN*.002)*32.+.0005);
     float g1=bh(sc+.5), g2=bh(sc+7.3);
-    col*=1.+(g1-.5)*.13+vec3(.012,0.,-.012)*(g2-.5)*2.;
+    // Plainer on what is held, where it would only be fuss: except a block to build with, which is a piece of the world.
+    float plain=uVM*step(min(vHalf.x,min(vHalf.y,vHalf.z)),.08);
+    col*=1.+(g1-.5)*mix(.13,.08,plain)+vec3(.012,0.,-.012)*(g2-.5)*2.*mix(1.,.4,plain);
+    // Or painted on like a block's, four squares across the box whatever its size, each box with squares of its own.
+    if(vGlow<-.5){
+      float px=min(vHalf.x,min(vHalf.y,vHalf.z))*.5;
+      vec3 q=floor((vOff+vHalf-vModelN*.0004)/px+.001)+floor((vModel-vOff)*200.+.5)*7.;
+      col*=1.+(bh(q+.5)-.5)*.26+vec3(.03,0.,-.03)*(bh(q+7.3)-.5);
+    }
+    // Handled: worn a little lighter along the edges.
+    col+=edge*(col*.12+.004)*plain;
   }
-  // What you hold is lit to be read: the blackest finishes lifted to a dark grey, so the parts of a gun stay apart from each other
-  // and from your sleeves.
-  if(uVM>.5) col=col*.9+.02;
+  // What you hold is lit to be read: the blackest finishes lifted a little, so the parts of a gun stay apart from each other.
+  if(uVM>.5) col=col*.95+.01;
   // Wet: the finish goes dark, takes a hard shine, and beads of water sit on it, each catching what light there is.
   float w=uWetVM;
   col*=mix(1.,.72,w);
-  float ndl=max(dot(n,uSunView),0.);
-  vec3 amb=mix(uGroundCol,uSkyCol,n.y*.5+.5)*mix(.25,1.,uSkyVis);
+  float ndl=max(dot(n,uSunView),0.), up=dot(n,uUpV), ao=vAO;
+  // The light there is where you stand, as the world has it: the sky over it, the ground under it, and the sun where no wall, roof or tree is
+  // in its way. And the shade its own parts throw on each other, from the sun or, after dark, from the lamp it is nearest to.
+  vec3 amb=mix(uGroundCol,uSkyCol,up*.5+.5)*mix(mix(.25,.12,uVM),1.,uSkyVis)*ao;
+  if(uVM>.5) amb=mix(vec3(dot(amb,vec3(.2126,.7152,.0722)))*vec3(1.04,1.,.94),amb,.55);   // and some of it comes by way of the ground and the walls
+  float sunV=uSunVis, own=1.;
+  if(uVM>.5){
+    if(uShadeOn>.5&&dot(uSunCol,vec3(1.))>.001) sunV=worldSun();
+    if(uOwnK.x+uOwnK.y>.01) own=ownShade(normalize(vNormal));
+  }
+  float ownSun=mix(1.,own,uOwnK.x), ownLamp=mix(1.,own,uOwnK.y);
   vec3 vd=normalize(vView);
   vec3 r=reflect(vd,n);
   float spec=pow(max(dot(r,uSunView),0.),mix(32.,90.,w));
   float fres=pow(1.-max(dot(-vd,n),0.),3.);
-  vec3 light=amb+uSunCol*ndl*uSkyVis*.8+uFlash*(.4+.6*max(n.z,0.))+uLocalLight*(.6+.4*max(n.y,0.));
-  if(uVM>.5){
-    // In the hand: each face its own shade (tops lightest, undersides darkest), a soft key from over your shoulder, and a thin rim of
-    // the sky round the edges, so the shape reads in any light.
-    float face=n.y>.6?1.12:n.y<-.6?.62:(abs(n.x)>abs(n.z)?.84:.96);
-    float kd=max(dot(n,normalize(vec3(-.35,.55,.75))),0.);
-    light=light*face+(amb*.7+vec3(.022,.02,.017))*kd*.8+(amb*.6+vec3(.012))*fres*.9;
-  }
-  vec3 c=col*light+uSunCol*spec*(.12+.9*w)*uSkyVis+col*vGlow;
-  c+=(mix(uGroundCol,uSkyCol,clamp(r.y*.5+.5,0.,1.))*mix(.25,1.,uSkyVis)+uLocalLight*.5)*fres*w*.35;
+  // The lamps and fires light the side of it that is towards them. On what you hold a strong one is eased off, the stronger the more, as
+  // your eye would: beside a fire or in a headlamp dark steel is still dark steel, with a side in shade that can be read.
+  vec3 near=uLocalLight;
+  if(uVM>.5) near/=1.+uNearEase*dot(near,vec3(.2126,.7152,.0722));
+  float oneSide=clamp(length(uLampDir),0.,1.), lampN=dot(n,uLampDir/max(length(uLampDir),.001));
+  float lamp=mix(.6+.4*max(up,0.),mix(.22,.34,uVM)+mix(.95,.72,uVM)*max(lampN*.8+.2,0.)*ownLamp,oneSide)*mix(1.,ao,.7);
+  vec3 light=amb+uSunCol*ndl*sunV*ownSun*mix(.8,.95,uVM)+uFlash*(.4+.6*max(n.z,0.))+near*lamp;
+  // The little that comes back off you and the ground at your feet, so the side towards you is never a flat black.
+  if(uVM>.5) light+=(amb*.3+vec3(.011,.01,.0085)*ao)*(.4+.6*max(dot(n,normalize(vec3(-.35,.55,.75))),0.));
+  // Metal shines and has the sky and the ground in it; wood, cloth and skin have next to none of that. Greys are the metal here, anything
+  // with a colour to it is not.
+  float hi=max(vCol.r,max(vCol.g,vCol.b)), metal=uVM*(1.-uCloth)*(1.-smoothstep(.12,.34,(hi-min(vCol.r,min(vCol.g,vCol.b)))/max(hi,.01)));
+  float lampSpec=oneSide*pow(max(dot(r,uLampDir/max(length(uLampDir),.001)),0.),mix(18.,60.,w));
+  vec3 c=col*light+uSunCol*spec*(mix(.12,mix(.02,.2,metal),uVM)+.9*w*(1.-.7*uCloth))*sunV*ownSun+near*lampSpec*(.05+mix(.4,.16,uVM)*w)*(1.-.75*edge*uVM)*ownLamp*(1.-.7*uCloth)+col*max(vGlow,0.);
+  // Water shines at a glancing angle, but not along every edge at once: that would be an outline.
+  float sheen=mix(fres,pow(1.-max(dot(-vd,normalize(vNormal)),0.),3.),uVM);
+  vec3 env=mix(uGroundCol,uSkyCol,uVM>.5?smoothstep(-.35,.45,dot(r,uUpV)):clamp(r.y*.5+.5,0.,1.))*mix(mix(.25,.12,uVM),1.,uSkyVis);
+  // (Brushed, not a mirror: it takes how bright the sky is more than how blue. A lamp keeps its colour.)
+  if(uVM>.5) env=mix(vec3(dot(env,vec3(.2126,.7152,.0722))),env,.45);
+  env=(env+near*mix(.5,.3,uVM))*ao;
+  c+=env*(sheen*w*.35*(1.-.6*uCloth)+metal*(.025+.18*sheen*(1.-w)));
   if(w>.01&&uRainVM>.01){
     // Drops, not a pattern: each spot gets a drop now and then, holds it a moment and loses it, every spot on its own clock.
     // Some of them run: down the gun a little way before they go. The rain keeps them coming.
@@ -2717,7 +2976,7 @@ void main(){
     if(runs) q.y+=life*life*2.;
     vec3 rc=floor(q);
     float on=step(1.-.1*w*uRainVM,bh(rc+gen*1.13))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
-    float bead=on*smoothstep(.35,.0,length(fract(q)-.5));
+    float bead=on*smoothstep(.35,.0,length(fract(q)-.5))*(1.-.55*uCloth);   // cloth drinks most of it
     // A bead takes some of the colour of what it sits on: water on dark metal, not a white fleck.
     c+=(light*.6+uFlash*.3+vec3(.008))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*1.05;
   }
@@ -2983,6 +3242,7 @@ uniform vec3 uRainMapO;      // its corner, and its size
 out vec2 vP;
 out float vA;
 out vec3 vLit;
+out float vAir;
 float h(float n){ return fract(sin(n)*43758.5453); }
 // How much light this drop is falling through right now.
 vec3 lightAtDrop(vec3 p){
@@ -3035,7 +3295,8 @@ void main(){
   // By day the far drops carry a little further and read a little stronger, so a downpour across the street looks like one.
   float day=1.-clamp(uRainFloorV/.09,0.,1.);
   vA=far?smoothstep(36.,50.,dist)*smoothstep(118.,78.,dist)*mix(.75,1.,day)
-         :smoothstep(mix(42.,50.,day),8.,dist)*mix(.3,1.,smoothstep(1.,6.,dist))*(1.+day*.35*smoothstep(14.,34.,dist));
+         :smoothstep(mix(42.,50.,day),8.,dist)*mix(.18,1.,smoothstep(1.,10.,dist))*(1.+day*.35*smoothstep(14.,34.,dist));
+  vAir=airClear(base);
   if(vA<.003){ gl_Position=vec4(2.,2.,2.,1.); vP=vec2(0.); vLit=vec3(0.); return; }
   // Under a roof there is no rain. Out past the window there is. Both ends of the streak are tested, the tail as well as the drop, so a
   // drop just above a roof never trails down through the ceiling into the room under it, or slants over into the next column's.
@@ -3059,6 +3320,7 @@ export const RAIN_FS = COMMON + FRAME_UNIFORMS + /* glsl */`
 in vec2 vP;
 in float vA;
 in vec3 vLit;
+in float vAir;
 uniform float uRainAlpha;
 uniform float uRainFloor;
 layout(location=0) out vec4 outCol;
@@ -3074,7 +3336,9 @@ void main(){
   // Lit, a streak is mostly light of its own. Unlit, it is a dark thread across whatever is behind it, there but quiet.
   float lum=dot(c,vec3(.3,.5,.2));
   float day=1.-clamp(uRainFloor/.09,0.,1.);
-  outCol=vec4(c*a,a*mix(.42,mix(.18,.26,day),smoothstep(.02,.2,lum)));
+  // The rain goes on over the mist, each drop dimmed by the air in front of it alone, so it is the same drop over a wall as over the sky.
+  float hide=a*mix(.42,mix(.18,.26,day),smoothstep(.02,.2,lum));
+  outCol=vec4(c*a*vAir+uFogCol*.9*(1.-vAir)*hide,hide);
 }`;
 
 // A torch beam seen from outside: an open cone that is brightest along its axis and fades away to nothing at its rim.
@@ -3118,7 +3382,7 @@ void main(){
   vec3 v=normalize(uCam-vWorld);
   float edge=abs(dot(normalize(vN),v));
   float k=pow(edge,2.2)*pow(max(1.-vT,0.),1.7)*soft*clamp((vViewZ-1.)/5.,0.,1.);
-  outCol=vec4(uBeamCol*k,0.);
+  outCol=vec4(uBeamCol*k*airClear(vWorld),0.);
 }`;
 
 // The title screen's drift: each frame laid over the ones before it, so the edges of things far off stop crawling as the camera moves
@@ -3149,12 +3413,15 @@ export const BRIGHT_FS = COMMON + /* glsl */`
 in vec2 vUV;
 uniform sampler2D uTex;
 uniform float uThreshold;
+uniform sampler2D uGlowing;   // the scene as it was drawn: over 1 in its alpha is lamp-light thrown out by the mist (airGlow)
 out vec4 outCol;
 void main(){
-  vec3 c=min(texture(uTex,vUV).rgb,vec3(40.));
+  vec4 t=texture(uTex,vUV), g=texture(uGlowing,vUV);
+  vec3 c=min(t.rgb,vec3(40.));
   float l=dot(c,vec3(.2126,.7152,.0722));
   float k=smoothstep(uThreshold,uThreshold*2.2,l);
-  outCol=vec4(c*k,1.);
+  // In the lamp's own colour, and not through whatever you are holding in front of it.
+  outCol=vec4(c*k+g.rgb/max(max(g.r,max(g.g,g.b)),.0001)*clamp(g.a-1.,0.,60.)*clamp(t.a,0.,1.),1.);
 }`;
 
 export const DOWN_FS = COMMON + /* glsl */`
@@ -3240,8 +3507,15 @@ out vec4 outCol;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float flareDisc(vec2 p, vec2 c, float r, float soft){ return smoothstep(r,r*soft,length(p-c)); }
-vec3 flare(vec2 uv){
-  float vis=uFlareData.z;
+// Whether the sun's disc can be made out where it should be in the picture: not behind a cloud, or what you are holding, or out of view.
+float sunSeen(){
+  vec2 s=uFlareData.xy,e=min(s,1.-s);
+  float l=0.;
+  for(int i=0;i<4;i++) l+=dot(textureLod(uScene,s+(vec2(i&1,i>>1)-.5)*vec2(.006/uAspect,.006)*2.,0.).rgb,vec3(.2126,.7152,.0722))*.25;
+  return smoothstep(.7,5.,l)*smoothstep(0.,.08,min(e.x,e.y));
+}
+vec3 flare(vec2 uv,float seen){
+  float vis=uFlareData.z*seen;
   if(vis<=.001) return vec3(0.);
   vec2 s=(uFlareData.xy-.5)*vec2(uAspect,1.);
   vec2 p=(uv-.5)*vec2(uAspect,1.);
@@ -3251,8 +3525,8 @@ vec3 flare(vec2 uv){
   c+=vec3(.6,1.,.6)*flareDisc(p,s*-.62,.035,.6)*.024;
   c+=vec3(1.,.5,.8)*flareDisc(p,s*-1.1,.13,.9)*.012;
   // Anamorphic streak through the sun.
-  float streak=exp(-abs(p.y-s.y)*70.)*exp(-abs(p.x-s.x)*1.4);
-  c+=vec3(.55,.68,1.)*streak*.35;
+  float streak=exp(-abs(p.y-s.y)*60.)*exp(-abs(p.x-s.x)*3.2);
+  c+=vec3(.55,.68,1.)*streak*.2;
   float halo=exp(-pow(length(p-s)-.38,2.)*220.);
   c+=vec3(1.,.8,.6)*halo*.02;
   return c*vis*uSunCol*.45;   // all of it kept faint: something you notice, not something in the way
@@ -3273,12 +3547,13 @@ void main(){
   vec3 bloom=texture(uBloom,uv).rgb;
   col+=bloom*uBloomAmt;
   col+=texture(uRays,uv).rgb*uSunCol*.5*(1.-vm);
-  col+=flare(uv);
+  float seen=uFlareData.z>.001||uGlare>.001?sunSeen():0.;
+  col+=flare(uv,seen);
   if(uGlare>.001){
     // A burn round the disc that swallows the edges of whatever is near it, a wide bright halo, and a milky veil over the rest.
     vec2 sp=(uFlareData.xy-.5)*vec2(uAspect,1.), pp=(uv-.5)*vec2(uAspect,1.);
     float d=length(pp-sp);
-    col+=uSunCol*uGlare*(exp(-d*d*55.)*.7+exp(-d*5.)*.14+.022);
+    col+=uSunCol*uGlare*seen*(exp(-d*d*55.)*.7+exp(-d*5.)*.14+.022);
   }
   col+=vec3(1.,.82,.6)*uFlash;
   col*=uExposure;

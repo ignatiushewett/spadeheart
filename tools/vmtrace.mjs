@@ -1,7 +1,7 @@
-// Runs the gun's feel (src/game/vmfeel.js) headless through a script of things a player does (a shot, a burst, a flick of the mouse,
+// Runs the gun's feel (src/game/player/vmfeel.js) headless through a script of things a player does (a shot, a burst, a flick of the mouse,
 // a jump, a walk) at several frame rates, and checks every frame rate sees the same motion: the peaks and when each settles.
 // node tools/vmtrace.mjs [csv-out]
-import { VMFeel } from '../src/game/vmfeel.js';
+import { VMFeel } from '../src/game/player/vmfeel.js';
 import { writeFileSync } from 'node:fs';
 
 function seeded(s) { return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
