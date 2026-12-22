@@ -384,6 +384,8 @@ const CSS = `
 .nav button.on { color: var(--ink); background: var(--well-hot); box-shadow: inset 3px 0 var(--accent); }
 .nav button.some::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--changed); }
 .nav button.none { opacity: .4; }
+.corner { flex: none; padding: 8px 17px 11px; color: var(--dim); font: 12px/1.3 var(--mono); overflow-wrap: anywhere; user-select: text; cursor: text; }
+.corner:empty { display: none; }
 .tally { flex: none; width: auto; margin: 0 8px 8px; }
 .tally i { min-width: 22px; margin-left: auto; padding: 1px 6px; border-radius: 9px; background: var(--well); color: var(--dim); font: normal 12px/1.4 var(--mono); text-align: center; }
 .tally.any i { background: var(--changed); color: #1a1610; }
@@ -469,9 +471,10 @@ const due = (snap, why) => { const s = JSON.parse(JSON.stringify(snap)); for (co
 export class Tinker {
   // presets: ones that come with the game, by name, each as Copy gives it. base and rebase: when the game's own values have moved, a higher
   // number, and rebase(saved) to put what was kept from before in order (once). start: the preset to begin on, put on the first time for
-  // anyone with nothing of their own. theme: its colours and typefaces (THEME).
-  constructor({ id = 'tinker', title = 'Tinker', store, raf, presets = {}, start, base = 1, rebase, theme = {} } = {}) {
-    Object.assign(this, { id, title, theme, builtIn: presets, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
+  // anyone with nothing of their own. theme: its colours and typefaces (THEME). corner: a word for the bottom corner, such
+  // as the version, or a function giving it.
+  constructor({ id = 'tinker', title = 'Tinker', corner = '', store, raf, presets = {}, start, base = 1, rebase, theme = {} } = {}) {
+    Object.assign(this, { id, title, corner, theme, builtIn: presets, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
     this.store = store !== undefined ? store : globalThis.localStorage;
     this.raf = raf || globalThis.requestAnimationFrame?.bind(globalThis) || (() => {});
     this.saved = { values: {}, plugins: {}, presets: {}, preset: '', ui: {} };
@@ -664,6 +667,7 @@ export class Tinker {
     row.from = copy(there && own ? k.from ?? now : now); row.changed = true;
     row.write(k.to);
     if (k.lock) row.lock(true);
+    if (k.due) this.changedAt();   // on now, and kept as that
   }
 
   // --- Each frame, while there is any need ---------------------------------------------------------------
@@ -724,7 +728,8 @@ export class Tinker {
     this.only.addEventListener('click', () => { this.only.classList.toggle('on'); this.layout(); this.body.scrollTop = 0; });
     this.nav = el('div', 'nav');
     this.body = el('div', 'page');
-    side.append(find, this.only, this.nav);
+    this.inCorner = el('div', 'corner');
+    side.append(find, this.only, this.nav, this.inCorner);
     main.append(side, this.body);
 
     // Along the foot: presets (the first is the game as it is), and what to do with your changes.
@@ -888,6 +893,8 @@ export class Tinker {
     const n = this.count, some = new Set();
     this.tally.textContent = n;
     this.only.classList.toggle('any', n > 0);
+    const corner = typeof this.corner === 'function' ? this.corner() : this.corner;
+    if (this.inCorner.textContent !== corner) this.inCorner.textContent = corner;
     for (const g of this.groups.values()) if (g.rows.some((r) => r.isChanged)) some.add(g.path.split('/')[0]);
     for (const [name, b] of this.links || []) b.classList.toggle('some', some.has(name));
     for (const r of this.live || []) {

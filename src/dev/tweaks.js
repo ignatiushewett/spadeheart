@@ -65,7 +65,7 @@ export function rebase(saved, dropped = () => {}) {
 export function tweaks(g) {
   // A setting changed along with what is dropped goes back with it: the game keeps those itself.
   function unset(values) { const v = values['Look/vibrance']; if (v && g.settings.vibrance === v.to) { g.settings.vibrance = v.from; g.saveSettings(); } }
-  const t = new Tinker({ id: 'spadeheart', title: '', theme: { font: 'Quantico, Bahnschrift, "Segoe UI", sans-serif', mono: '"Kode Mono", Consolas, monospace' }, presets: PRESETS, start: START, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
+  const t = new Tinker({ id: 'spadeheart', title: '', corner: () => g.version, theme: { font: 'Quantico, Bahnschrift, "Segoe UI", sans-serif', mono: '"Kode Mono", Consolas, monospace' }, presets: PRESETS, start: START, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
   // It opens anywhere, so what is in it goes by where you are. NOW is how things stand just now, not kept. LIVE is that for a game being
   // played: not at the title, nor for a guest in co-op, whose world is the host's. OWN is what the game is tuned with, for anyone but a guest.
   const guest = () => !!(g.coop && g.coop.guest), NOW = { keep: false }, HERE = { ...NOW, when: () => !guest() }, LIVE = { ...NOW, when: () => g.state === 'play' && !guest() }, OWN = { when: () => !guest() };
@@ -113,6 +113,7 @@ export function tweaks(g) {
   t.add('Look/Sky', SKY, null, { arrays: 'color', src: 'src/engine/renderer.js SKY' });
   t.add('Look/Sky/Hours', SKY.hours, { sunFails: [16, 19], sunGone: [18, 22], dusk: [16, 19], dark: [19, 23] }, { src: 'src/engine/renderer.js SKY.hours' });
   t.add('Look/Sky/Fog', SKY.fog, { density: [0, .02], night: { label: 'Left at night', range: [0, 2] }, mist: { label: 'Mist at night', range: [0, 2] }, tint: { label: 'Sky in it', range: [0, 1] }, bright: { label: 'Brightness', range: [0, 1.5] } }, { src: 'src/engine/renderer.js SKY.fog' });
+  t.add('Look/Sky/Murk', SKY.murk, { amount: { label: 'Over the sky', range: [0, .6] }, reach: { label: 'How far up', range: [.02, .6] }, cool: { label: 'Matches its colour', range: [0, 1] } }, { src: 'src/engine/renderer.js SKY.murk' });
   t.add('Look/Foliage', { shade: OLIVE_SHADE, tips: OLIVE_TIPS }, { shade: 'color', tips: 'color' }, { src: 'src/engine/foliage.js OLIVE_*' });
   t.add('Look/Camera', g.settings, { fov: { label: 'FOV', range: [60, 130, 1] }, vmFov: { label: 'Hands FOV', range: [50, 110, 1] }, bob: [0, 2], shake: [0, 3], sway: [0, 2] }, light);
   t.add('Look/Quality', g.settings, { quality: { options: Object.keys(QUALITY), hold: false, set: (v) => { g.setQualityPreset(v); g.ui.fillSettings?.(); } } }, S);

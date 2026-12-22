@@ -46,7 +46,7 @@ Changes are kept in the browser and put back next time. **Default** is the game 
 
 Presets can come with the game: `new Tinker({ presets: { Legacy: {...} } })`, each what Copy gives after `tinker:`. Add `start: 'Legacy'` to begin on one: it is put on once, for anyone who has changed nothing themselves, and Default is still there to pick. If the game's own values move, raise `base` and give `rebase(saved)` to put what people had kept in order.
 
-The window moves by its title (or a small grip, with `title: ''`) and stretches by its edges. Its colours and typefaces are the page's to say: `new Tinker({ theme: { accent: '#c8453a', font: 'Quantico, sans-serif' } })`, with `panel`, `rail`, `ink`, `accent`, `changed`, `font` and `mono` to choose from.
+The window moves by its title (or a small grip, with `title: ''`) and stretches by its edges. Its colours and typefaces are the page's to say: `new Tinker({ theme: { accent: '#c8453a', font: 'Quantico, sans-serif' } })`, with `panel`, `rail`, `ink`, `accent`, `changed`, `font` and `mono` to choose from. `corner` puts a word in the bottom corner, such as the version (or a function giving it).
 
 ## Plug-ins
 

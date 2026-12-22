@@ -41,3 +41,19 @@ test('the clouds never cut from one picture to another', async () => {
     was = { from: c.from, to: c.to, strip: c.strip };
   }
 });
+
+test('thick air goes over the sky as it goes over the city: by degrees with the rain, and not at all on a dry day', async () => {
+  const { Renderer } = await import('../src/engine/renderer.js'), { SKY_FS, WATER_FS } = await import('../src/engine/shaders.js');
+  // The sky as the weather and the hour leave it, without a screen to draw it on.
+  const at = (t, rain, fogK = 1) => { const r = Object.assign(Object.create(Renderer.prototype), { sky: {}, rain, wet: rain, lightning: 0, fogK }); r.setTimeOfDay(t); return r.murk(); };
+  for (let t = 0; t < 1; t += .05) assert.deepEqual(at(t, 0).slice(0, 2), [1, 0], `dry at ${t}`);
+  let last = at(.5, 0);
+  for (let rain = .02; rain <= 1; rain += .02) {
+    const now = at(.5, rain);
+    assert.ok(now[1] > last[1] && now[1] - last[1] < .03, 'more of it with more rain, never in a jump');
+    assert.ok(now[0] < last[0] && now[0] >= 0, 'and less of the heat of a dry sky');
+    last = now;
+  }
+  assert.ok(at(.5, 0, 2.5)[1] > 0, 'and wherever else the haze is thicker');
+  for (const fs of [SKY_FS, WATER_FS]) assert.match(fs, /=skyMurk\(/, 'in the sky, and in the sea that mirrors it');
+});

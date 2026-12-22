@@ -1432,6 +1432,7 @@ uniform float uDomeMix;
 uniform vec4 uHeaven;    // how light it is, how much of the heat haze is in it, how much shape the clouds have, and whether there is a picture of them to look up
 uniform float uMoon;     // 1 when what is up there is the moon and not the sun
 uniform float uRainSky;  // how hard it is raining: the light comes through the cloud from all over, rather than from the sun
+uniform vec3 uMurk;      // thick air (Renderer.murk): how much of the sky's own heat it leaves, how deep it lies across the sky, and how high up it reaches
 // The moon takes the sun's place once the sun gives no light (Renderer.setTimeOfDay), and comes out by degrees as it climbs clear of the haze.
 // Pale, and enough to pick out the edge of a cloud: it lights nothing down here, as the nights are truly dark.
 float moonUp(){ return uMoon*smoothstep(.15,.34,uSunDir.y)*(1.-uRainSky); }
@@ -1441,7 +1442,7 @@ vec3 skyOpen(vec3 d){
   vec4 H=uHeaven.w>.5?uHeaven:vec4(1.,1.,1.,0.);
   float up=clamp(d.y,0.,1.);
   // Hot, dusty air: amber and thick along the bottom, thinning to a dull olive overhead with only a breath of blue left in it.
-  float warm=H.y*(1.-.45*lowSun())*(1.-.2*uRainSky);
+  float warm=H.y*(1.-.45*lowSun())*(1.-.2*uRainSky)*(H.w>.5?uMurk.x:1.);
   vec3 high=uSkyCol*mix(vec3(.24,.29,.34),vec3(.385,.325,.245),warm)*(1.+1.3*lowSun());
   vec3 mid=uHorizon*mix(vec3(.46,.49,.51),vec3(.68,.52,.31),warm);
   vec3 c=mix(mid,high,smoothstep(0.,.95,1.-exp(-up*2.3)));
@@ -1460,12 +1461,18 @@ vec3 skyClouds(vec3 d,vec3 back,out float hid){
   float sd=max(dot(d,uSunDir),0.);
   float moon=moonUp()*(.6+3.*pow(sd,18.));
   // Thin edges near the sun light up.
-  float warm=uHeaven.y*(1.-.45*lowSun())*(1.-.2*uRainSky);
+  float warm=uHeaven.y*(1.-.45*lowSun())*(1.-.2*uRainSky)*uMurk.x;
   vec3 sunC=uSunCol*mix(vec3(.93,1.,1.08),vec3(1.24,.96,.62),warm)*(.1+.05*pow(sd,4.)+.17*pow(sd,22.));
   vec3 skyC=uSkyCol*mix(vec3(1.),vec3(1.2,.92,.68),warm)*(.27+.17*uRainSky);
   float dusk=1.+1.1*lowSun(); sunC*=dusk; skyC*=dusk;
   vec3 c=mix(m.a*(sunC*.42+skyC*.55),m.r*sunC+m.g*skyC,uHeaven.z);
   return back*(1.-m.a)+max(c,vec3(0.))*uHeaven.x+m.r*vec3(.6,.72,1.)*.02*moon;
+}
+// Thick air lies over the sky as it does over the city: all but a wall along the bottom, thinner the higher you look, and the same colour as
+// what the far buildings go into (applyFog), so they fade into the sky behind them and the clouds soften away overhead. Nothing on a dry day.
+vec3 skyMurk(vec3 d,vec3 col){
+  if(uHeaven.w<.5||uMurk.y<=0.) return col;
+  return mix(uFogCol+uSunCol*pow(max(dot(d,uSunDir),0.),6.)*.05,col,exp(-uMurk.y/(max(d.y,0.)+uMurk.z)));
 }
 `;
 
@@ -1578,7 +1585,7 @@ void main(){
   float hid;
   vec3 skyR=skyOpen(r);
   if(uHeaven.w>.5) skyR=skyClouds(r,skyR,hid);
-  skyR*=1.15;
+  skyR=skyMurk(r,skyR)*1.15;
   // Far out the sea is still the sea: never all mirror at that low angle, and what it mirrors a shade duller than the sky itself,
   // so it reads as a darker, bluer band under the horizon rather than more sky.
   float far2=smoothstep(250.,1400.,dist);
@@ -1762,11 +1769,11 @@ void main(){
     }
     past*=(1.-hid)*(1.-hid);
   }
-  col+=past;
+  col=skyMurk(d,col+past);
   // Haze near the horizon and below it.
   float below=smoothstep(.2,-.01,d.y);
   // (The haze has the same heat in it as the sky over it.)
-  col=mix(col,uFogCol*mix(vec3(1.),vec3(1.16,1.,.76),uHeaven.w>.5?uHeaven.y*(1.-.4*uRainSky)*(1.-uNight):0.),below*below);
+  col=mix(col,uFogCol*mix(vec3(1.),vec3(1.16,1.,.76),uHeaven.w>.5?uHeaven.y*(1.-.4*uRainSky)*(1.-uNight)*uMurk.x:0.),below*below);
   // Under the horizon there is nothing to see but the ground, so steeply down the sky goes to a dark grassy green: if a hole ever opens
   // in the world underfoot, it reads as shadowed ground, not a window onto bright sky. Darker still at night. Just under the horizon,
   // though, anything showing through is a long way off, across the haze, the bay or the far country, so there it stays the haze.

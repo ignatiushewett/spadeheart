@@ -22,6 +22,8 @@ export const QUALITY = {
 // `hours` is when it turns, by the evening clock (the morning is the same backwards; the sun sets at 18): the sun starts to fail, is gone,
 // the sky starts to darken, and is as dark as it gets. Then the haze: how thick, how much of that is left at night (and of the mist near
 // you, which the lamps need some of to show up in), and how much more there is in the rain. Rain takes away `sun` of the sunlight.
+// Thicker than on a dry day, the haze lies over the sky as well (murk): how much of it, how far up it is at its thickest, and how much of
+// the warmth in the sky it takes away.
 export const SKY = {
   day: { sun: [1.75, 1.66, 1.5], sky: [.68, .71, .74], horizon: [.62, .63, .61], ground: [.32, .3, .27] },
   dusk: { sun: [1.9, .92, .42], sky: [.32, .27, .3], horizon: [.72, .42, .28], ground: [.15, .11, .1] },
@@ -29,7 +31,9 @@ export const SKY = {
   hours: { sunFails: 16.75, sunGone: 20, dusk: 17, dark: 21 },
   fog: { density: .004, night: 0, mist: .4, tint: .35, bright: .5 },
   rain: { sun: .86, fog: 2.7 },
+  murk: { amount: .115, reach: .11, cool: .8 },
 };
+const CLEAR = .004;   // the haze of a dry day, which the sky is painted with as it is
 
 // The picture as a whole: how much light it is exposed for, how bright it comes out after grading, and how much of the mist, and of each part
 // of the rain (in the air, falling, on the ground, on what you are holding), there is against what the weather asks for.
@@ -669,6 +673,12 @@ export class Renderer {
     c.next = [0, 1, 2].find((i) => i !== c.from && i !== c.to);
   }
 
+  // What thick air does to the sky (skyMurk in shaders.js). It goes by how much thicker than on a dry day the haze is, so it comes and goes with it.
+  murk() {
+    const M = SKY.murk, k = Math.max(0, (this.sky.fogDensity || 0) / CLEAR - 1);
+    return [1 - M.cool * (1 - Math.exp(-k * 1.2)), M.amount * k, Math.max(.01, M.reach)];
+  }
+
   bindClouds(p) {
     const gl = this.gl, c = this.clouds, H = HEAVENS;
     if (!p.u.uHeaven) return;
@@ -678,6 +688,7 @@ export class Renderer {
     gl.uniform1f(p.u.uDomeMix, c.strip / DOME.strips);
     if (p.u.uMoon) gl.uniform1f(p.u.uMoon, this.sky.isSun ? 0 : 1);
     if (p.u.uRainSky) gl.uniform1f(p.u.uRainSky, this.rain || 0);
+    if (p.u.uMurk) gl.uniform3fv(p.u.uMurk, this.murk());
     // Your eyes opening up indoors do not touch it: the sky stays as it is, whatever you are standing under.
     gl.uniform4f(p.u.uHeaven, H.light / Math.max(1, this.exposure || 1), H.warm, H.shape, 1);
   }

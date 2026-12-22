@@ -1,6 +1,6 @@
 // Run before uploading a Steam build: node desktop/stamp-version.js
-// The menu shows the commit the game is at by reading the git folder, which a Steam build does not have. This writes that commit into
-// version.txt next to index.html, and the menu reads it from there instead. (version.txt is not committed: it belongs to the build only.)
+// The dev menu (F4) shows the commit the game is at by reading the git folder, which a Steam build does not have. This writes that commit into
+// version.txt next to index.html, and the game reads it from there instead. (version.txt is not committed: it belongs to the build only.)
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

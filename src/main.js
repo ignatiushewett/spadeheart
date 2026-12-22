@@ -117,9 +117,9 @@ SALVAGE.set(M.LOG, 'block_log'); SALVAGE.set(M.SANDBAG, 'block_sandbag'); SALVAG
 const SETTINGS_KEY = 'acez.settings.v2';
 const OLD_SETTINGS_KEY = 'acez.settings.v1';
 const DB_NAME = 'acez';
-// The version name, shown only where the commit cannot be found (a copy of the files with no git folder and no stamp).
+// The version name, for where the commit cannot be found (a copy of the files with no git folder and no stamp).
 export const VERSION = 'v1';
-// The commit this copy is, once it is known (see the bottom of this file). The menu shows it; co-op players compare it.
+// The commit this copy is, once it is known (see the bottom of this file). The dev menu shows it (F4); co-op players compare it.
 export const BUILD = { commit: '' };
 // The game starts with the new settlements in it, on trial (src/shared/settlements.js); ?providence=old starts it as it was. That is another map, so it
 // keeps its saves under names of its own: no character from the game as it was is read, changed or deleted by it, nor the other way about.
@@ -513,6 +513,8 @@ class Game {
   // --- Dev menu (F4) -----------------------------------------------------------------------------
   // An overlay for trying things out by hand: what is in it is all in dev/tweaks.js. Not loaded until it is asked for.
   async tools() { return this.tinker || (this.tinker = (await import('./dev/tweaks.js')).tweaks(this)); }
+  // Which version this is, for the corner of it.
+  get version() { return BUILD.commit || VERSION; }
 
   async toggleDev(on = !this.devOpen) {
     // Up already, with the mouse still playing the game: the mouse is let go to use it.
@@ -3715,38 +3717,30 @@ window.ACEZ = game;
 // Where there is no git folder, a build stamped by desktop/stamp-version.js (the Steam upload) shows the commit from its version.txt; on
 // GitHub Pages it is the latest commit on GitHub, which is what the site was published from. Until then, and failing all of those, the
 // version name.
-{
-  const v = document.getElementById('menu-version');
-  if (v) {
-    const trial = NEW_PROVIDENCE ? ', new settlements test' : '';
-    v.textContent = VERSION + trial;
-    const show = (hash) => { BUILD.commit = hash.slice(0, 7); v.textContent = BUILD.commit + trial; };
-    (async () => {
-      const get = async (f) => { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw new Error(f); return (await r.text()).trim(); };
+(async () => {
+  const get = async (f) => { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw new Error(f); return (await r.text()).trim(); };
+  try {
+    const head = await get('.git/HEAD');
+    let hash = /^[0-9a-f]{40}$/.test(head) ? head : null;
+    const ref = head.startsWith('ref: ') ? head.slice(5) : null;
+    if (!hash && ref) {
+      try { hash = await get(`.git/${ref}`); } catch { const packed = await get('.git/packed-refs'); hash = (packed.split(/\r?\n/).find((l) => l.endsWith(` ${ref}`)) || '').split(' ')[0]; }
+    }
+    if (/^[0-9a-f]{7,40}$/.test(hash || '')) BUILD.commit = hash.slice(0, 7);
+  } catch {
+    // No git folder here: the stamped commit if there is one.
+    try { const s = await get('version.txt'); if (/^[0-9a-f]{7,40}$/.test(s)) BUILD.commit = s.slice(0, 7); } catch { /* not stamped */ }
+    // GitHub Pages: owner.github.io/repo, published from that repository's main branch.
+    if (!BUILD.commit && /\.github\.io$/.test(location.hostname)) {
       try {
-        const head = await get('.git/HEAD');
-        let hash = /^[0-9a-f]{40}$/.test(head) ? head : null;
-        const ref = head.startsWith('ref: ') ? head.slice(5) : null;
-        if (!hash && ref) {
-          try { hash = await get(`.git/${ref}`); } catch { const packed = await get('.git/packed-refs'); hash = (packed.split(/\r?\n/).find((l) => l.endsWith(` ${ref}`)) || '').split(' ')[0]; }
-        }
-        if (/^[0-9a-f]{7,40}$/.test(hash || '')) show(hash);
-      } catch {
-        // No git folder here: the stamped commit if there is one.
-        try { const s = await get('version.txt'); if (/^[0-9a-f]{7,40}$/.test(s)) show(s); } catch { /* not stamped */ }
-        // GitHub Pages: owner.github.io/repo, published from that repository's main branch.
-        if (!BUILD.commit && /\.github\.io$/.test(location.hostname)) {
-          try {
-            const owner = location.hostname.split('.')[0], repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
-            const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/HEAD`, { headers: { Accept: 'application/vnd.github.sha' } });
-            const s = r.ok ? (await r.text()).trim() : '';
-            if (/^[0-9a-f]{7,40}$/.test(s)) show(s);
-          } catch { /* offline, or GitHub said no: the version name stays */ }
-        }
-      }
-    })();
+        const owner = location.hostname.split('.')[0], repo = location.pathname.split('/').filter(Boolean)[0] || `${owner}.github.io`;
+        const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/HEAD`, { headers: { Accept: 'application/vnd.github.sha' } });
+        const s = r.ok ? (await r.text()).trim() : '';
+        if (/^[0-9a-f]{7,40}$/.test(s)) BUILD.commit = s.slice(0, 7);
+      } catch { /* offline, or GitHub said no: the version name stays */ }
+    }
   }
-}
+})();
 game.boot().catch((e) => {
   console.error(e);
   const el = document.getElementById('error');
