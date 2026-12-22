@@ -3,16 +3,15 @@
 // campaudio.js, audio.js, ui.js, main.js and index.html.
 //
 // Most of it is background, real conversation (voicelines.js): there are always people talking a little way off, never right beside you.
-// What they say is neither here nor there, but somebody always answers. Whoever you start talking to says a line of it, and so does
-// anyone with words over their head.
+// What they say is neither here nor there, but somebody always answers. Anyone with words over their head says a line of it as well.
 // The vendors have two of their own.
 import { lookOf } from '../people/people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
 // The recorded lines, in two parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
-// over their heads. `greet` is a line said straight to you as you start talking to somebody. With both off the settlements chat in words
-// over their heads with the usual blips, and only the traders are recorded.
-export const CHATTER = { on: true, greet: true };
+// over their heads. `greet` is a line said straight to you as you start talking to somebody, which is off. With both off the settlements
+// chat in words over their heads with the usual blips, and only the traders are recorded.
+export const CHATTER = { on: true, greet: false };
 
 // For a man and for a woman: what starts a conversation or carries it on, and what does for an answer.
 const OPEN = {}, REPLY = {};
@@ -112,10 +111,20 @@ export class CampVoices {
   // Nothing rested left: whichever of them was said longest ago (or never).
   oldest(list) { return list.reduce((a, k) => ((this.heardAt.get(k) ?? -Infinity) < (this.heardAt.get(a) ?? -Infinity) ? k : a)); }
 
-  // You have just started talking to them: one line, any line, and only as you start. Gives how many seconds it lasts, or 0 for nothing.
+  // Whatever they were saying to somebody else stops.
+  hush(n) {
+    const camp = this.camp, t = camp.audio.ctx.currentTime;
+    for (const v of camp.live) if (v.at === n && (SLOTS.includes(v.slot) || BARKS.includes(v.slot))) camp.stop(v);
+    for (const slot of SLOTS) if (this.chats[slot]?.pair.includes(n)) { this.chats[slot] = null; camp.next[slot] = t + between(...GAP); }
+  }
+
+  // You have just started talking to them. They leave off what they were saying and, with `greet`, say one line to you: any line, and only as
+  // you start. Gives how many seconds it lasts, or 0 for nothing.
   // Not the very short ones: an "oh, okay" is gone before you have noticed it.
   answer(g, n) {
-    if (!CHATTER.greet || !this.camp.audio.ctx || g.settings?.voices === false || n.kid || n.x === undefined || OWN_WORDS(n)) return 0;
+    if (!this.camp.audio.ctx) return 0;
+    this.hush(n);
+    if (!CHATTER.greet || g.settings?.voices === false || n.kid || n.x === undefined || OWN_WORDS(n)) return 0;
     return this.tell(n, this.any(n, 1));
   }
 
@@ -123,9 +132,8 @@ export class CampVoices {
   tell(n, name) {
     const camp = this.camp, t = camp.audio.ctx.currentTime, key = `voice_${name}`, buf = camp.audio.samples?.[key]?.[0], rate = this.about(n).rate;
     if (!name || !buf) return 0;
-    // Whatever they were saying to somebody else stops.
-    for (const v of camp.live) if (v.slot === 'voice' || (v.at === n && (SLOTS.includes(v.slot) || BARKS.includes(v.slot)))) camp.stop(v);
-    for (const slot of SLOTS) if (this.chats[slot]?.pair.includes(n)) { this.chats[slot] = null; camp.next[slot] = t + between(...GAP); }
+    for (const v of camp.live) if (v.slot === 'voice') camp.stop(v);
+    this.hush(n);
     camp.next.voice = 0;
     // Well over the talk across the yard, as far as the recording can go without breaking up.
     let peak = .4;

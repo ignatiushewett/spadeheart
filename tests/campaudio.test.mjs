@@ -7,8 +7,10 @@ import { CHATTER } from '../src/game/audio/campvoices.js';
 import { SAYS, ASKS, ANSWERS } from '../src/game/audio/voicelines.js';
 import { plainly } from '../src/game/people/people.js';
 
-// As the game comes, all of it is on. The last tests are about some or all of it off.
+// As the game comes, the world's voices are on, and the line said to you as you start talking to somebody is off. What is here about that
+// line is tested with it on; the last tests are about how the game comes, and about all of it off.
 const COMES = { ...CHATTER };
+CHATTER.greet = true;
 
 const dir = new URL('../assets/sounds/sfx/voice/', import.meta.url);
 const TALK = [...SAYS, ...ASKS, ...ANSWERS];
@@ -271,9 +273,28 @@ test('with the recorded chatter off, nobody chats in recordings, and the traders
   } finally { Object.assign(CHATTER, { on: true, greet: true }); }
 });
 
-test('with only the line said to you off, people around you are still heard', () => {
-  assert.deepEqual(COMES, { on: true, greet: true });
-  CHATTER.greet = false;
+test('as the game comes, somebody you talk to says no recorded line, leaves off what they were saying, and the traders keep theirs', () => {
+  Object.assign(CHATTER, COMES);
+  try {
+    const { camp, ctx } = rig(), g = town(0), v = camp.voices;
+    for (let i = 0; i < 4; i++) g.npcs.list.push(g.person(16 + i * 3, 40));
+    const talking = () => [...camp.live].find((x) => x.slot.startsWith('talk') && !x.done);
+    for (let i = 0; i < 400 && !talking(); i++) step(camp, ctx, g, .1);
+    const n = talking()?.at, lines = v.lately.length;
+    assert.ok(n, 'somebody was in the middle of a line');
+    assert.equal(v.answer(g, n), 0);
+    assert.ok(![...camp.live].some((x) => x.at === n && /^(talk|bark|voice)/.test(x.slot)), 'they stop');
+    assert.ok(!Object.values(v.chats).some((c) => c?.pair.includes(n)), 'and are not called on again');
+    assert.equal(v.lately.length, lines, 'and say nothing to you');
+    const shop = g.person(20, 58, { kind: 'vendor' });
+    g.ui.modal = 'trade'; g.ui.tradeNpc = shop; step(camp, ctx, g, 2);
+    assert.ok(v.lately.slice(lines).includes('what_can_i_do'));
+  } finally { CHATTER.greet = true; }
+});
+
+test('as the game comes, people around you are heard', () => {
+  assert.deepEqual(COMES, { on: true, greet: false });
+  Object.assign(CHATTER, COMES);
   const random = Math.random;
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 55);
