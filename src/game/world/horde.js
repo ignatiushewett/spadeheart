@@ -719,15 +719,33 @@ export class Horde {
   }
 
   // Anything that has walked past the camera goes round again, far off in the haze.
-  menuStream(x, z, halfWidth) {
+  menuStream({ x, z, half, long }) {
     const w = this.world, { px, py, pz, state } = this;
     for (let i = 0; i < this.n; i++) {
-      if (!state[i] || pz[i] > z - 10) continue;
-      const sx = Math.floor(x + (rand() - .5) * 2 * halfWidth), sz = Math.floor(z + 300 + rand() * 120);
+      if (!state[i] || pz[i] > z - 6) continue;
+      const sx = Math.floor(x + (rand() - .5) * 2 * half), sz = Math.floor(z + long * (.8 + rand() * .3));
       if (!w.walk[(sx >> 1) + (sz >> 1) * w.walkW]) continue;
       px[i] = sx + rand(); pz[i] = sz + rand(); py[i] = w.terrainTop(sx, sz);
     }
   }
+
+  // And its fight: `count` of them kept coming at a settlement, over the ground between x0,z0 and x1,z1. The first lot are all over it;
+  // whoever takes the place of the fallen after that starts from the far side (`from`: the share of the way across that is far enough).
+  menuAssault(c, [x0, z0, x1, z1], count, from) {
+    const w = this.world;
+    let here = 0;
+    for (let i = 0; i < this.n; i++) if (this.siege[i] === c.id + 1) here++;
+    for (let k = 0; k < (count - here) * 4 && here < count; k++) {
+      const sx = Math.floor(x0 + (from + (1 - from) * rand()) * (x1 - x0)), sz = Math.floor(z0 + rand() * (z1 - z0));
+      if (!w.walk[(sx >> 1) + (sz >> 1) * w.walkW]) continue;
+      const i = this.spawnOne(sx + rand(), w.terrainTop(sx, sz), sz + rand(), S_CHASE);
+      if (i < 0) break;
+      this.siege[i] = c.id + 1; here++;
+    }
+  }
+
+  // A few of them stood about, just there: [x, z] each, on whatever ground there is.
+  menuStand(spots) { for (const [x, z] of spots) this.spawnOne(x, this.world.terrainTop(Math.floor(x), Math.floor(z)), z, S_IDLE); }
 
   // Build the initial crowd instantly when a game starts or after fast travel.
   fillAround(px, pz) {

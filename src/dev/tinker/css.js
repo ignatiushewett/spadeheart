@@ -85,7 +85,7 @@ export function css({ at = 'UI', src = 'styles' } = {}) {
     Object.assign(w, { get: () => names.map((n) => px(read(s, n))), set: (a) => names.forEach((n, i) => { put(s, n, `${a[i]}px`); if (a[i]) put(s, n.replace('width', 'style'), 'solid'); }), own: own(s, ...names, ...names.map((n) => n.replace('width', 'style'))) });
     const c = t.home(path).rows.find((r) => r.key === 'border').spec, cols = SIDES.map((x) => `border-${x}-color`);
     Object.assign(c, { get: () => read(s, cols[SIDES.findIndex((x) => px(read(s, `border-${x}-width`)))] || cols[0]) || '#000000', set: (v) => cols.forEach((n) => put(s, n, v)), own: own(s, ...cols) });
-    t.layout();
+    t.reveal(path);
   }
 
   // Point at it, click it. Everything can be pointed at while picking, even what the page lets clicks through.
@@ -94,7 +94,7 @@ export function css({ at = 'UI', src = 'styles' } = {}) {
     open.textContent = '* { pointer-events: auto !important; cursor: crosshair !important; }';
     document.head.append(open);
     box = document.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:2147483001;border:1px solid #4296fa;background:rgba(66,150,250,.2);pointer-events:none!important;display:none';
+    box.style.cssText = 'position:fixed;z-index:2147483001;border:2px solid #dba844;border-radius:3px;background:rgba(219,168,68,.18);pointer-events:none!important;display:none';
     t.root.append(box);
     let over = null;
     const find = (e) => {
@@ -108,7 +108,7 @@ export function css({ at = 'UI', src = 'styles' } = {}) {
     const click = (e) => { stop(e); end(); let on = over; while (on && !on.id && !styled(on).size && on.parentElement && on.parentElement !== document.body) on = on.parentElement; if (on) rows(on); };
     const key = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); end(); } };
     const blocked = ['pointerdown', 'mousedown', 'mouseup', 'pointerup'];
-    const end = () => { open.remove(); box.remove(); removeEventListener('pointermove', move, true); removeEventListener('click', click, true); removeEventListener('keydown', key, true); for (const k of blocked) removeEventListener(k, stop, true); };
+    const end = () => { open.remove(); box.remove(); t.note(''); removeEventListener('pointermove', move, true); removeEventListener('click', click, true); removeEventListener('keydown', key, true); for (const k of blocked) removeEventListener(k, stop, true); };
     addEventListener('pointermove', move, true); addEventListener('click', click, true); addEventListener('keydown', key, true);
     for (const k of blocked) addEventListener(k, stop, true);
     t.note('Click something. Esc to cancel');

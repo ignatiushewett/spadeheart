@@ -108,7 +108,7 @@ export const CREW_ARMOUR = [
 ];
 // The guns a settlement's armourer will fit a companion out with, and their price.
 export const CREW_GUNS = { pistol: 160, shotgun: 440, smg: 520, crossbow: 600, sniper: 760, rifle: 980, lmg: 2100 };
-export const CREW_GUN_NAMES = { pistol: '9mm Pistol', shotgun: 'Pump Shotgun', smg: 'MP5 SMG', crossbow: 'Crossbow', sniper: 'Deer Rifle', rifle: 'M4 Carbine', lmg: 'M249 LMG', bat: 'Baseball Bat', machete: 'Machete', katana: 'Sword', axe: 'Fire Axe', spear: 'Spear' };
+export const CREW_GUN_NAMES = { pistol: '9mm Pistol', shotgun: 'Pump Shotgun', smg: 'MP5 SMG', crossbow: 'Crossbow', sniper: 'Deer Rifle', rifle: 'M4 Assault Rifle', lmg: 'M249 LMG', bat: 'Baseball Bat', machete: 'Machete', katana: 'Sword', axe: 'Fire Axe', spear: 'Spear' };
 export const crewGunStats = (w) => NPC_GUNS[w] || null;
 // Which armour someone is wearing, read off their clothes: a fatigues-wearing soldier already counts as padded.
 export const crewArmourTier = (n) => {
@@ -3675,11 +3675,10 @@ export class NPCs {
   }
 
   // --- Update ----------------------------------------------------------------------------------
-  // The same people doing the same things, on the menu, with no one to fight: no raiders, no roamers, and nobody hunting them.
+  // The same people doing the same things, on the menu, with no one to fight: no raiders, no roamers, and nobody hunting them. (Unless the
+  // scene there is a fight: then `fight` is the settlement that has one, and its guards see to the dead as they would.)
   showcaseUpdate(dt) {
-    this.raidT = 1e3;
-    this.roamTimer = 1e3;
-    this.wanderT = 1e3;
+    this.raidT = this.roamTimer = this.wanderT = this.runT = this.roadT = 1e3;
     this.update(dt);
     this.g.horde.humans = [];
   }
@@ -3701,7 +3700,7 @@ export class NPCs {
       const d = Math.hypot(c.cx - P.x, c.cz - P.z);
       if (d < 380) this.activateCamp(c);
       else if (d > 470 && !this.showcase) this.deactivateCamp(c);
-      if (P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && !P.discovered[c.id] && g.campSim.state[c.id].status === 'holding') {
+      if (!this.showcase && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && !P.discovered[c.id] && g.campSim.state[c.id].status === 'holding') {
         P.discovered[c.id] = true;
         g.ui.banner(c.name, c.blurb);
       }
@@ -3709,7 +3708,7 @@ export class NPCs {
       if (st.active) {
         this.updateGates(c, st, dt);
         st.scanT -= dt;
-        if (st.scanT <= 0 && !this.showcase) { st.scanT = .25; this.defendCamp(c, st, .25); this.campRockets(c, st, .25); }
+        if (st.scanT <= 0 && (!this.showcase || this.fight === c.id)) { st.scanT = .25; this.defendCamp(c, st, .25); this.campRockets(c, st, .25); }
         const S = g.campSim.state[c.id];
         if (st.freshGates) { st.freshGates = false; st.gateWatchT = 10; this.manGates(c, st, true); }
         if ((st.gateWatchT = (st.gateWatchT ?? 2) - dt) <= 0) { st.gateWatchT = 10; this.manGates(c, st); }
@@ -3740,7 +3739,7 @@ export class NPCs {
     this.raiders.length = 0;
     // Patrols leave you alone unless you shot at one. A camp only cares once you are back inside its wall.
     const onRoad = P.wanted[-1] > 0;
-    const within = g.horde.campAt(P.x, P.z) ? g.horde.inCamp(P.x, P.z) : null;
+    const within = !this.showcase && g.horde.campAt(P.x, P.z) ? g.horde.inCamp(P.x, P.z) : null;
     const angry = this.angry || (this.angry = []);
     this.watchTrespass(within, dt);
     // A camp only minds you inside its wall, unless you have killed there: then its guards fire on you anywhere they can see you from
@@ -4916,7 +4915,7 @@ export class NPCs {
         q.sum += a; q.sq = (q.sq || 0) + a * a;
         q.n++;
       }
-      if (out >= 0 && out < 3.5 && H.state[i] && H.py[i] < STREET_Y + 2) sim.addPressure(c, S, H.px[i], H.pz[i], step);
+      if (out >= 0 && out < 3.5 && H.state[i] && H.py[i] < STREET_Y + 2 && !this.showcase) sim.addPressure(c, S, H.px[i], H.pz[i], step);
     });
     S.inside = insiders.length;
     // How much of the camp they have got to: the share of its blocks with a real number of them standing in it.

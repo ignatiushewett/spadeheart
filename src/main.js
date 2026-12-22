@@ -40,6 +40,7 @@ import { LORE } from './game/camps/camplore.js';
 import { damp } from './engine/math.js';
 import { MapTiles } from './game/map/maptiles.js';
 import { MENU_DEFAULTS } from './game/ui/mainmenu.js';
+import { Backdrop } from './game/world/menuscenes.js';
 import { Coop, BODY_WEAPON, bodyVariant } from './game/net/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -47,7 +48,7 @@ const rand = Math.random;
 // The timeout keeps boot moving in a background tab, where animation frames stop.
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 120); });
 const DAY_SECONDS = 1500;
-const keptTweaks = () => { try { return /"(values|plugins)":\{"/.test(localStorage.getItem('tinker:spadeheart') || ''); } catch { return false; } };
+const keptTweaks = () => { try { const s = localStorage.getItem('tinker:spadeheart') || ''; return !s.includes('"started":true') || /"(values|plugins)":\{"/.test(s); } catch { return false; } };
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
 const CAMPS_V = new URLSearchParams(location.search).get('providence') === 'old' ? 6 : 7;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;
@@ -116,18 +117,6 @@ SALVAGE.set(M.LOG, 'block_log'); SALVAGE.set(M.SANDBAG, 'block_sandbag'); SALVAG
 const SETTINGS_KEY = 'acez.settings.v2';
 const OLD_SETTINGS_KEY = 'acez.settings.v1';
 const DB_NAME = 'acez';
-// Where the title flight ends: out over the bay to the east-south-east of her, looking back west-north-west past her and The Docks to
-// Weston, the plateau and Albion on the skyline, with the edge of the map only far off in the haze.
-// How far out the title screen builds the city in full. The view there holds still, so it can afford to see a long way.
-const MENU_VIEW = 704;
-// The title screen follows the graphics setting: on Ultra it sees as far as it can and is drawn supersampled; lower settings see less
-// (with the haze brought in to match) and are drawn plain, down to Potato.
-const MENU_FIDELITY = { potato: { view: 192, fog: 1.4, ss: false }, low: { view: 320, fog: .9, ss: false }, medium: { view: 448, fog: .6, ss: false }, high: { view: 576, fog: .4, ss: true }, ultra: { view: MENU_VIEW, fog: .3, ss: true } };
-const MENU_VEIL_MAX = 45;   // seconds the title screen waits on black for the view to build, at most
-const MENU_SHOT = { angle: -.18, dist: 185, height: 88, turn: -.32, pitch: -.14, fov: 1.05, flight: 125, startHeight: 30, startOff: 44, startPitch: -.1 };
-// From that shot the camera drifts slowly up the coast: out over the sea past the end of the spit, then north along the shore, turning
-// a little to the left to keep the land in view. At the end it goes to black and starts again from the beginning.
-const MENU_DRIFT = { via: { x: 4905, z: 3560 }, end: { x: 4960, z: 2980 }, secs: 380, turn: -.38, fade: 2.6 };
 // The version name, shown only where the commit cannot be found (a copy of the files with no git folder and no stamp).
 export const VERSION = 'v1';
 // The commit this copy is, once it is known (see the bottom of this file). The menu shows it; co-op players compare it.
@@ -303,6 +292,7 @@ class Game {
   async boot() {
     const canvas = document.getElementById('gl');
     this.renderer = new Renderer(canvas);
+    this.backdrop = new Backdrop(this);
     this.ui = new UI(this);
     this.ui.loading('', .05, '', false, true);
     await nextFrame();
@@ -377,8 +367,9 @@ class Game {
     this.horde.resetPopulation();
     this.refreshCityLights();
     this.wakeSound();
-    // Anything changed by hand in the dev menu last time, put back (nothing is loaded if there is nothing).
-    if (keptTweaks()) await this.tools().catch((e) => console.error('Dev menu:', e));
+    // Anything changed by hand in the dev menu last time, put back, and the first time, the preset the game starts on (nothing is loaded if
+    // there is nothing). Before the title is up, so it comes up that way.
+    if (keptTweaks()) await this.tools().then((t) => t.tick()).catch((e) => console.error('Dev menu:', e));
     this.enterMenu();
     if (this.devSoon) this.toggleDev(true);
     await this.refreshContinue();
@@ -966,6 +957,7 @@ class Game {
     }
     // Buildings that have been burning for weeks: the only light for blocks around.
     for (const f of this.layout.fireSpots) lights.push({ x: f.x, z: f.z, r: 44, k: 3, i: .62 });
+    for (const f of this.backdrop.burning) lights.push({ x: f.x, z: f.z, r: 40, k: 3, i: .7 });
     this.renderer.paintCityLights(lights);
   }
 
@@ -2094,64 +2086,12 @@ class Game {
     this.state = 'menu';
     if (this.far && this.far.horde) this.far.horde.show = false;
     this.audio.menuMusic(true);
-    // A clean slate for the people down there, whatever the last game left behind. The save already has it.
-    this.campSim.reset();
-    this.npcs.list.length = 0;
-    this.dogs.reset();
-    this.npcs.followers.length = 0;
-    this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; c.guards = []; });
-    this.npcs.showcase = true;
-    if (this.campSim) { this.campSim.alarm = null; this.campSim.alarmLevel = 0; }
     this.ui.showHUD(false);
     this.ui.open('menu', false);
     // The buttons come up after the view does, not with it.
     clearTimeout(this.menuUiT);
     document.getElementById('menu').classList.add('wait');
-    // Dawn coming up over the sea.
-    this.tod = .232 + rand() * .035;
-    this.weather.randomise();
-    this.menuDrift = 0;
-    this.menuDriftFade = 0;
-    this.menuUp = false;
-    this.menuBuiltT = 0;
-    // (The flight is framed on the old marina lots in the bay, where the Docks used to be.)
-    const lady = this.layout.structs.find((s) => s.type === 'statue'), bat = { cx: 4120, cz: 3400 };
-    const bx = bat.cx - lady.x, bz = bat.cz - lady.z, bd = Math.hypot(bx, bz);
-    // What gets loaded in full is everything from the foot of the light to the far side of the Docks, whichever of them the camera is nearer to.
-    this.menuCenter = { x: lady.x + bx * .63, z: lady.z + bz * .63, lx: lady.x, lz: lady.z, ux: bx / bd, uz: bz / bd, bd, bx: bat.cx, bz: bat.cz };
-    this.menuT = rand() * 100;
-    this.menuY = undefined;
-    // Where the flight starts and finishes, and a point off to the side that bends it out over open water, well clear of her.
-    {
-      const ca = Math.cos(MENU_SHOT.angle), sa = Math.sin(MENU_SHOT.angle), M0 = this.menuCenter;
-      const to = { x: M0.lx - (M0.ux * ca - M0.uz * sa) * MENU_SHOT.dist, z: M0.lz - (M0.ux * sa + M0.uz * ca) * MENU_SHOT.dist };
-      // Off the near wall of the Docks, out over the bay.
-      const from = { x: bat.cx - M0.ux * (MENU_SHOT.startOff + 115) + M0.uz * 20, z: bat.cz - M0.uz * (MENU_SHOT.startOff + 115) - M0.ux * 20 };
-      const mx = (from.x + to.x) / 2, mz = (from.z + to.z) / 2, nx = mx - M0.lx, nz = mz - M0.lz, nd = Math.hypot(nx, nz) || 1;
-      // Facing the camp at the start and past her at the end, and always the long way round to the left.
-      const yawFrom = Math.atan2(bat.cx - from.x, from.z - bat.cz);
-      let yawTo = Math.atan2(M0.lx - to.x, to.z - M0.lz) - MENU_SHOT.turn;
-      while (yawTo >= yawFrom) yawTo -= Math.PI * 2;
-      this.menuPath = { from, to, yawFrom, yawTo, bend: { x: mx + nx / nd * 40, z: mz + nz / nd * 40 } };
-      // No flight: the title holds the one shot, still, from the start.
-      this.menuFlight = 1;
-    }
-    this.horde.bankAll();
-    // The crowd is around the Battery and a long way off. It does not have to be big, only there.
-    this.horde.settings.radius = 300;
-    this.horde.menu = true;
-    this.horde.settings.activeCap = Math.min(this.settings.cap, 7000);
-    this.fadeK = 0;
-    this.player.alive = true;
-    this.menuFilled = false;
-    // Black until it is all there: nobody sees the city build itself.
-    const veil = document.getElementById('menu-veil');
-    veil.className = 'on';
-    this.menuVeilT = 0;
-    this.npcs.list.length = 0;
-    this.dogs.reset();
-    this.npcs.followers.length = 0;
-    this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; });
+    this.backdrop.enter();
   }
 
   // The title's buttons, once the view is there to be seen: a moment after the black has gone.
@@ -2476,6 +2416,7 @@ class Game {
   }
 
   beginLoad(title, after) {
+    this.backdrop.leave();
     this.audio.menuMusic(false);
     this.audio.deathMusic(false);
     this.npcs.showcase = false;
@@ -2927,32 +2868,33 @@ class Game {
     if (!paused && this.state !== 'loading') this.updateWeather(dt);
     if (this.state === 'play' && !paused) this.updateFires(dt);
     // The title screen sees further than the game does; back in the game it is whatever the settings say again.
-    const mf = MENU_FIDELITY[this.settings.quality] || MENU_FIDELITY.ultra;
-    const wantView = this.state === 'menu' ? Math.max(this.settings.view, mf.view) : this.settings.view;
+    const back = this.backdrop, wantView = this.state === 'menu' ? back.view : this.settings.view;
     if (this.world && this.state !== 'loading' && this.world.viewRadius !== wantView) { this.world.viewRadius = wantView; this.world.lastCX = -999; }
-    // Off the title screen before it had finished building: the black goes with it.
-    if (this.state !== 'menu' && this.menuVeilT !== -1e9 && this.menuVeilT !== undefined) { document.getElementById('menu-veil').className = ''; this.menuVeilT = -1e9; }
-    if (this.state === 'menu') { this.updateMenu(dt); this.tacmap.pump(5); }
-    else if (this.state === 'play' && !paused) this.updatePlay(dt);
+    if (this.state === 'menu') {
+      back.update(dt); this.tacmap.pump(5);
+      if (back.scene.flat) { this.showRate(); return; }   // drawn on a canvas of its own: there is nothing of the city to draw
+    } else if (this.state === 'play' && !paused) this.updatePlay(dt);
     else if (this.state === 'play') this.world.update(this.player.x, this.player.z);
     r.setTimeOfDay(this.tod);
     // Where the settlement flags' poles are, so they can be waved out from them.
     if (!r.flagPoles && this.layout) r.flagPoles = new Float32Array(this.layout.camps.flatMap((c) => c.parts.filter((q) => q.t === 'flag').map((q) => [q.x0, q.z0, 0])).slice(0, 24).flat());
-    r.zNear = this.state === 'menu' ? 3 : .2;
+    r.zNear = this.state === 'menu' ? back.scene.near || .2 : .2;
     // The title screen's slow drift keeps its far edges from crawling by laying each frame over the last (Renderer: HISTORY_FS).
-    r.history = this.state === 'menu';
+    r.history = this.state === 'menu' && !!back.scene.still;
     r.grain = this.settings.grain ?? .3;
     r.grassWave = !!this.settings.grassWave;
     r.swayK = this.settings.sway ?? 1;
     this.statueLights(paused);
     this.drawScene(dt, paused);
     if (this.state === 'play') this.ui.updateHUD(dt);
-    // F3 works anywhere there is something being drawn, the menu included.
-    if (this.state === 'play' || this.state === 'menu') {
-      const W = this.world;
-      if (!this.showFPS && this.settings.showFps) this.ui.setFPS(`${this.fps.toFixed(0)} fps`, true);
-      else this.ui.setFPS(`${this.fps.toFixed(0)} fps  cpu ${this.cpuMs.toFixed(1)} ms\nzombies ${this.horde.n}  near ${this.horde.nearCount}  drawn ${this.horde.visibleCount}  hunting ${this.horde.chasers}\nisland ${this.horde.totalPopulation()}\ndraws ${r.stats.draws}  tris ${(r.stats.tris / 1e6).toFixed(2)}M  quads ${(W.stats.quads / 1e6).toFixed(2)}M\nfx ${this.particles.cn} cubes ${this.particles.sn} sprites  npcs ${this.npcs.list.length}\nxyz ${this.player.x.toFixed(0)} ${this.player.y.toFixed(0)} ${this.player.z.toFixed(0)}  edits ${W.edits.size}`, this.showFPS);
-    }
+    if (this.state === 'play' || this.state === 'menu') this.showRate();
+  }
+
+  // F3 works anywhere there is something being drawn, the menu included.
+  showRate() {
+    const W = this.world, r = this.renderer;
+    if (!this.showFPS && this.settings.showFps) this.ui.setFPS(`${this.fps.toFixed(0)} fps`, true);
+    else this.ui.setFPS(`${this.fps.toFixed(0)} fps  cpu ${this.cpuMs.toFixed(1)} ms\nzombies ${this.horde.n}  near ${this.horde.nearCount}  drawn ${this.horde.visibleCount}  hunting ${this.horde.chasers}\nisland ${this.horde.totalPopulation()}\ndraws ${r.stats.draws}  tris ${(r.stats.tris / 1e6).toFixed(2)}M  quads ${(W.stats.quads / 1e6).toFixed(2)}M\nfx ${this.particles.cn} cubes ${this.particles.sn} sprites  npcs ${this.npcs.list.length}\nxyz ${this.player.x.toFixed(0)} ${this.player.y.toFixed(0)} ${this.player.z.toFixed(0)}  edits ${W.edits.size}`, this.showFPS);
   }
 
   // The top of any glass over (x, z) above height y, open to the sky: where a drop lands if there is a pane in the way. -1 if the sky
@@ -2992,10 +2934,9 @@ class Game {
     r.rainIndoor = play ? Math.min(1, Math.max(0, (1 - P.skyVis) / .92)) : 0;
     if (play) this.drips.update(dt, cam);
     // The title screen holds still, so it can afford to be drawn supersampled: sharper, and with clean edges.
-    const mfi = MENU_FIDELITY[this.settings.quality] || MENU_FIDELITY.ultra;
-    r.superK = this.state === 'menu' && mfi.ss ? 2 : 1;
+    r.superK = this.state === 'menu' && this.backdrop.sharp ? 2 : 1;
     // Thin enough on the menu to see across the harbour, the distance fading in over a long way rather than a short one.
-    r.fogK = play ? 1 : this.state === 'menu' ? mfi.fog : 1.5;
+    r.fogK = play ? 1 : this.state === 'menu' ? this.backdrop.fog : 1.5;
     r.rainFloor = r.sky.night * (this.state === 'menu' ? .09 : .12);
     // In the game, at night, the streaks also get more body: out in the dark they are all you have to tell it is raining.
     r.rainNight = play ? r.sky.night * 1.1 : 0;
@@ -3046,78 +2987,6 @@ class Game {
         if (my < cam.y + 2) fx.sprite(0, mx, my + .6, mz, w.windX * 4, .15, w.windZ * 4, 2.6, 1.6, .55, .57, .6, .1 * w.rain, 2.4);
       }
     }
-  }
-
-  updateMenu(dt) {
-    this.menuT += dt;
-    const t = this.menuT * .06;
-    const C = this.menuCenter;
-    const cam = this.cam;
-    // Once the Battery has loaded: away from its wall, out across the harbour, past her, and into the wide view of all of it, where it stays and drifts.
-    if (this.menuFilled) this.menuFlight = Math.min(1, this.menuFlight + dt / MENU_SHOT.flight);
-    const R = this.menuPath, k = this.menuFlight * this.menuFlight * (3 - 2 * this.menuFlight), q = 1 - k;
-    const look = k;
-    const px = q * q * R.from.x + 2 * q * k * R.bend.x + k * k * R.to.x, pz = q * q * R.from.z + 2 * q * k * R.bend.z + k * k * R.to.z;
-    // At the end of it, the camera holds still on the view.
-    cam.x = px;
-    cam.z = pz;
-    cam.y = STREET_Y + MENU_SHOT.startHeight + (MENU_SHOT.height - MENU_SHOT.startHeight) * k;
-    // Looking at the camp to begin with, then turning steadily left as it backs away, so she comes into view on the right.
-    cam.yaw = R.yawFrom + (R.yawTo - R.yawFrom) * look;
-    cam.pitch = MENU_SHOT.startPitch + (MENU_SHOT.pitch - MENU_SHOT.startPitch) * look;
-    cam.roll = Math.sin(k * Math.PI) * .012;
-    this.menuFocus = Math.hypot(C.bx - cam.x, C.bz - cam.z) * (1 - look) + MENU_SHOT.dist * look;
-    cam.fov = MENU_SHOT.fov;
-    // Then up the coast, once the view is up: easing away from the shot and easing to a stop at the far end (along a curve that goes
-    // through the point off the spit, so it never crosses the land), then black, and back to the start.
-    if (this.menuFlight >= 1) {
-      const D = MENU_DRIFT, veil = document.getElementById('menu-veil');
-      if (this.menuFilled && this.menuUp) this.menuDrift = Math.min(D.secs, (this.menuDrift || 0) + dt);
-      if (this.menuDrift >= D.secs) {
-        if (!this.menuDriftFade) { this.menuDriftFade = D.fade; veil.className = 'dim'; }
-        else if ((this.menuDriftFade -= dt) <= 0) { this.menuDriftFade = 0; this.menuDrift = 0; veil.className = 'out'; }
-      }
-      const s0 = (this.menuDrift || 0) / D.secs, s = s0 * s0 * (3 - 2 * s0), q = 1 - s;
-      const A = R.to, B = D.end, cx = 2 * D.via.x - (A.x + B.x) / 2, cz = 2 * D.via.z - (A.z + B.z) / 2;
-      cam.x = q * q * A.x + 2 * q * s * cx + s * s * B.x;
-      cam.z = q * q * A.z + 2 * q * s * cz + s * s * B.z;
-      cam.yaw = R.yawTo + D.turn * s;
-    }
-    // What is loaded in full sits out ahead of the camera, not round it: a little of what is at its feet, and as far up the bay as the
-    // distance allows, out towards the far end of Severn.
-    const ahead = Math.max(0, this.world.viewRadius - 230);
-    this.world.update(cam.x + Math.sin(cam.yaw) * ahead, cam.z - Math.cos(cam.yaw) * ahead);
-    const W = this.world, built = W.columns && W.columns.length ? (W.scan || 0) / W.columns.length : 0;
-    this.menuVeilT = (this.menuVeilT || 0) + dt;
-    // Up only once all of it is built, out to the edge of the view, and has had a moment to settle: nothing pops in once you can see
-    // it. (If it never quite gets there, the wait gives up in the end and shows what there is.)
-    this.menuBuiltT = built >= 1 && this.menuFilled ? (this.menuBuiltT || 0) + dt : 0;
-    if (this.menuVeilT >= 0 && (this.menuBuiltT > .6 || this.menuVeilT > MENU_VEIL_MAX)) {
-      this.menuVeilT = -1e9;
-      this.menuUp = true;
-      const veil = document.getElementById('menu-veil');
-      if (veil.classList.contains('on')) { veil.classList.add('out'); veil.classList.remove('on'); }
-      this.menuShowUi();
-    }
-    if (!this.menuFilled && (this.world.loadMask[(Math.floor(C.bx) >> 5) + (Math.floor(C.bz) >> 5) * CW] || built > .985)) {
-      this.menuFilled = true;
-      this.horde.fillAround(C.bx, C.bz);
-    }
-    this.horde.nightK = 0;
-    this.horde.update(dt, { x: C.bx, y: STREET_Y, z: C.bz, stealth: 0, alive: false });
-    // The camp goes about its day under the camera. It wakes up when the camera is near enough, and is let go once it is too far off to see.
-    if (this.menuFilled) {
-      this.player.x = cam.x;
-      this.player.z = cam.z;
-      this.frameDt = dt;
-      this.npcs.showcaseUpdate(dt);
-    }
-    this.audio.setListener(cam.x, cam.y, cam.z, cam.yaw);
-    const w = this.weather, H = this.horde;
-    this.audio.tick(dt, { nearZombies: H.nearCount, rain: w.rain * .18, wind: Math.hypot(w.windX, w.windZ), gust: w.gust, height: 20, night: this.renderer.sky.night, insects: .2 * Math.max(0, 1 - k / .55) });
-    this.particles.update(dt);
-    this.tickAtmosphere(dt, cam.x, cam.z);
-    this.flareSun();
   }
 
   // Camp fires out in the open drown in a real downpour: the flames go, the light goes, and it is just wet ash. Once it eases off,
@@ -3796,7 +3665,7 @@ class Game {
       aperture = .55;
       r.focus = Math.max(1, Math.hypot(n.x - cam.x, n.y + 2 - cam.y, n.z - cam.z));
     } else if (modal && isPlay) { aperture = 1.8; r.focus = 1.2; }
-    if (this.state === 'menu') { aperture = .18; r.focus = this.menuFocus || MENU_SHOT.dist; }
+    if (this.state === 'menu') { aperture = this.backdrop.blur; r.focus = this.backdrop.S.focus; }
     if (this.wakeFx && this.wakeFx.blur > .05) { aperture = this.wakeFx.blur; r.focus = .6; }
     if (isPlay && !P.alive) { aperture = 1.1; r.focus = 1.5; }
     r.aperture = aperture;

@@ -3,15 +3,16 @@
 // campaudio.js, audio.js, ui.js, main.js and index.html.
 //
 // Most of it is background, real conversation (voicelines.js): there are always people talking a little way off, never right beside you.
-// What they say is neither here nor there, but somebody always answers. Anyone with words over their head says a line of it as well.
+// What they say is neither here nor there, but somebody always answers. Whoever you start talking to says a line of it, and so does
+// anyone with words over their head.
 // The vendors have two of their own.
 import { lookOf } from '../people/people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
 // The recorded lines, in two parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
-// over their heads. `greet` is a line said straight to you as you start talking to somebody, off because that close it sounds like the
-// recording it is. With both off the settlements chat in words over their heads with the usual blips, and only the traders are recorded.
-export const CHATTER = { on: true, greet: false };
+// over their heads. `greet` is a line said straight to you as you start talking to somebody. With both off the settlements chat in words
+// over their heads with the usual blips, and only the traders are recorded.
+export const CHATTER = { on: true, greet: true };
 
 // For a man and for a woman: what starts a conversation or carries it on, and what does for an answer.
 const OPEN = {}, REPLY = {};

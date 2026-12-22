@@ -11,9 +11,23 @@ export const MENU_LAYOUTS = {
   tiles: { name: 'Tiles', buttons: 'boxes' },          // a block of large tiles
   corner: { name: 'Corner', buttons: 'boxes' },        // small, and out of the way of the view
   terminal: { name: 'Terminal', buttons: 'plain' },    // a numbered list in a frame, like a screen in a guard post
+  right: { name: 'Right column', buttons: 'boxes' },   // down the right, for a view with everything on its left
+  top: { name: 'Top bar', buttons: 'boxes' },          // name and buttons along the top edge
+  panel: { name: 'Side panel', buttons: 'plain' },     // solid, from top to bottom, with the view beside it
+  cinema: { name: 'Cinema', buttons: 'plain' },        // black above and below, and the words in the black
+  cards: { name: 'Cards', buttons: 'boxes' },          // a row of tall ones
+  headlines: { name: 'Headlines', buttons: 'plain' },  // the list as large as it will go
+  steps: { name: 'Steps', buttons: 'boxes' },          // each one further in than the last
+  frame: { name: 'Frame', buttons: 'plain' },          // a line round the whole view
+  notice: { name: 'Notice', buttons: 'plain' },        // a sheet of paper, as pinned up on a gate
+  dock: { name: 'Dock', buttons: 'plain' },            // one small strip, floating
 };
-export const MENU_BUTTONS = { own: 'As designed', boxes: 'Boxes', outline: 'Outlines', plain: 'Plain text', solid: 'Solid' };
-export const MENU_DEFAULTS = { menuLayout: 'bar', menuButtons: 'own', menuSize: 1, menuShade: 0 };
+export const MENU_BUTTONS = { own: 'As designed', boxes: 'Boxes', outline: 'Outlines', plain: 'Plain text', solid: 'Solid', light: 'Light' };
+export const MENU_DEFAULTS = { menuLayout: 'bar', menuButtons: 'own', menuSize: 1, menuShade: 0, menuTitle: 1, menuGap: 0, menuX: 0, menuY: 0, menuGlass: 1, menuRound: 0, menuBehind: 1, menuAccent: '#c8453a',
+  menuScene: 'harbour', menuHour: 'own', menuSky: 'own', menuFog: 1, menuFocus: 1, menuMove: 1, menuZoom: 1,
+  menuLook: 'own', menuBright: 1, menuContrast: 1, menuColour: 1, menuWarmth: 0, menuVignette: 0, menuBlur: 0, menuGrain: 0, menuLines: 0, menuBars: 0 };
+
+const MOVED = [['menuTitle', '--menu-title', ''], ['menuGap', '--menu-gap', 'px'], ['menuX', '--menu-x', ''], ['menuY', '--menu-y', ''], ['menuGlass', '--menu-glass', ''], ['menuRound', '--menu-round', 'px'], ['menuBehind', '--menu-behind', ''], ['menuAccent', '--amber', '']];
 
 export function dressMenu(menu, s) {
   const layout = MENU_LAYOUTS[s.menuLayout] ? s.menuLayout : MENU_DEFAULTS.menuLayout, own = MENU_LAYOUTS[layout].buttons;
@@ -21,4 +35,6 @@ export function dressMenu(menu, s) {
   menu.dataset.buttons = s.menuButtons !== 'own' && MENU_BUTTONS[s.menuButtons] ? s.menuButtons : own;
   menu.style.setProperty('--menu-size', s.menuSize > 0 ? s.menuSize : 1);
   menu.style.setProperty('--menu-shade', s.menuShade || 0);
+  // Only what has been moved off what the layout has: the rest is the styles' own to say.
+  for (const [key, name, unit] of MOVED) { const v = s[key]; if (v == null || v === MENU_DEFAULTS[key]) menu.style.removeProperty(name); else menu.style.setProperty(name, v + unit); }
 }

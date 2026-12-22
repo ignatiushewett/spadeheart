@@ -25,6 +25,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink); font: 14px/1.4 var(--sans); user-select: none; }
 canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+canvas#menu-flat { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
 .layer { position: fixed; inset: 0; pointer-events: none; }
 .screen { position: fixed; inset: 0; display: none; pointer-events: auto; }
 .screen.on { display: flex; }
@@ -47,8 +48,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu .menu-title, #menu #menu-version { transition: opacity 1.4s ease; }
 #menu.wait { pointer-events: none; }
 #menu.wait .menu-title, #menu.wait .menu-list button, #menu.wait #menu-version { opacity: 0; transition: none; }
-#menu .menu-list { gap: 6px; width: 224px; }
-#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: var(--m-bg); border: 1px solid var(--m-edge); backdrop-filter: var(--m-behind); text-shadow: var(--m-lift); transition: color .12s, background .12s, border-color .12s, opacity 1.4s ease; }
+#menu .menu-list { gap: calc(6px + var(--menu-gap, 0px)); width: 224px; }
+#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--m-ink, var(--ink)); border-radius: var(--menu-round, 0px); background: var(--m-bg); border: 1px solid var(--m-edge); backdrop-filter: var(--m-behind); text-shadow: var(--m-lift); transition: color .12s, background .12s, border-color .12s, opacity 1.4s ease; }
 #menu .menu-list button:hover, #menu .menu-list button:focus-visible { color: var(--m-hot); background: var(--m-hot-bg); border-color: var(--m-hot-edge); transform: none; outline: none; }
 #menu .menu-list button[disabled] { display: none; }
 .menu-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -58,14 +59,17 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 
 /* Main menu layouts (mainmenu.js; F4 > Main menu). First how the buttons look, then where everything goes and how big it is. The first
    layout, Classic, is what is above. */
-#menu { --m-bg: rgba(14,14,13,.62); --m-edge: rgba(233,228,216,.16); --m-behind: blur(6px); --m-lift: none; --m-hot: var(--amber); --m-hot-bg: rgba(42,17,15,.78); --m-hot-edge: var(--amber); }
-#menu[data-buttons=outline] { --m-bg: rgba(14,14,13,.14); --m-edge: rgba(233,228,216,.5); --m-behind: none; --m-lift: 0 1px 4px rgba(0,0,0,.8); --m-hot: var(--ink); --m-hot-bg: rgba(200,69,58,.34); }
-#menu[data-buttons=plain] { --m-bg: transparent; --m-edge: transparent; --m-behind: none; --m-lift: 0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(0,0,0,.65); --m-hot: #ee6a5c; --m-hot-bg: transparent; --m-hot-edge: transparent; }
-#menu[data-buttons=solid] { --m-bg: #171613; --m-edge: #171613; --m-behind: none; --m-hot: #fff; --m-hot-bg: #a8382e; --m-hot-edge: #a8382e; }
+#menu { --m-glass: var(--menu-glass, 1); --m-bg: rgba(14,14,13,calc(.62 * var(--m-glass))); --m-edge: rgba(233,228,216,.16); --m-behind: blur(6px); --m-lift: none; --m-hot: var(--amber); --m-hot-bg: color-mix(in srgb, color-mix(in srgb, var(--amber) 22%, #0a0a09) 78%, transparent); --m-hot-edge: var(--amber); }
+#menu[data-buttons=outline] { --m-bg: rgba(14,14,13,calc(.14 * var(--m-glass))); --m-edge: rgba(233,228,216,.5); --m-behind: none; --m-lift: 0 1px 4px rgba(0,0,0,.8); --m-hot: var(--ink); --m-hot-bg: color-mix(in srgb, var(--amber) 34%, transparent); }
+#menu[data-buttons=plain] { --m-bg: transparent; --m-edge: transparent; --m-behind: none; --m-lift: 0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(0,0,0,.65); --m-hot: color-mix(in srgb, var(--amber) 76%, #fff); --m-hot-bg: transparent; --m-hot-edge: transparent; }
+#menu[data-buttons=solid] { --m-bg: rgba(23,22,19,var(--m-glass)); --m-edge: transparent; --m-behind: none; --m-hot: #fff; --m-hot-bg: color-mix(in srgb, var(--amber) 84%, #000); --m-hot-edge: transparent; }
+#menu[data-buttons=light] { --m-bg: rgba(226,220,204,calc(.92 * var(--m-glass))); --m-edge: transparent; --m-behind: none; --m-ink: #1a1814; --m-low: #5e584b; --m-hot: #fff; --m-hot-bg: color-mix(in srgb, var(--amber) 84%, #000); --m-hot-edge: transparent; }
 /* (A name as wide as the window has to stop growing where the window ends: its size is held to that, whatever Size says.) */
-#menu .menu-title, #menu .menu-list { zoom: var(--menu-size, 1); }
+#menu .menu-title, #menu .menu-list { zoom: var(--menu-size, 1); translate: calc(var(--menu-x, 0) * 1vw) calc(var(--menu-y, 0) * 1vh); }
+#menu .menu-title { zoom: calc(var(--menu-size, 1) * var(--menu-title, 1)); }
 /* Behind it all: the shade a layout needs where its words are, and as much more over the whole view as you ask for. */
 #menu::before, #menu::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; transition: opacity 1.4s ease; }
+#menu::before { opacity: var(--menu-behind, 1); }
 #menu::after { background: #000; opacity: var(--menu-shade, 0); }
 #menu.wait::before, #menu.wait::after { opacity: 0; transition: none; }
 #menu .menu-list { transition: background-color 1.4s ease, border-color 1.4s ease; }
@@ -76,7 +80,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=column]::before { background: linear-gradient(90deg, rgba(0,0,0,.7), rgba(0,0,0,.42) 26%, transparent 52%); }
 #menu[data-layout=column] .menu-title { width: auto; margin: 0 0 34px -2px; }
 #menu[data-layout=column] .menu-title h1 { font-size: 66px; }
-#menu[data-layout=column] .menu-list { width: 330px; gap: 2px; border-left: 2px solid rgba(233,228,216,.22); }
+#menu[data-layout=column] .menu-list { width: 330px; gap: calc(2px + var(--menu-gap, 0px)); border-left: 2px solid rgba(233,228,216,.22); }
 #menu[data-layout=column] .menu-list button { position: relative; padding: 9px 20px; font-size: 23px; text-align: left; }
 #menu[data-layout=column] .menu-list button::before { content: ''; position: absolute; left: -3px; top: -1px; bottom: -1px; width: 4px; background: var(--amber); opacity: 0; transition: opacity .12s; }
 #menu[data-layout=column] .menu-list button:is(:hover, :focus-visible)::before { opacity: 1; }
@@ -87,7 +91,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=split]::before { background: linear-gradient(90deg, rgba(0,0,0,.5), transparent 46%, transparent 62%, rgba(0,0,0,.5)); }
 #menu[data-layout=split] .menu-title { width: auto; margin: 0; }
 #menu[data-layout=split] .menu-title h1 { font-size: min(clamp(44px, 6.6vw, 118px), calc((84vw - 330px * var(--menu-size, 1)) / (6.6 * var(--menu-size, 1)))); }
-#menu[data-layout=split] .menu-list { width: 280px; flex: none; gap: 8px; }
+#menu[data-layout=split] .menu-list { width: 280px; flex: none; gap: calc(8px + var(--menu-gap, 0px)); }
 #menu[data-layout=split] .menu-list button { padding: 14px 20px; font-size: 18px; text-align: right; }
 
 /* Bottom bar: one strip along the foot of the screen, a cell to each. */
@@ -95,7 +99,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=bar]::before { background: linear-gradient(0deg, rgba(0,0,0,.66), transparent 38%); }
 #menu[data-layout=bar] .menu-title { width: auto; justify-content: flex-start; margin: 0 0 22px 28px; align-self: flex-start; }
 #menu[data-layout=bar] .menu-title h1 { font-size: 60px; }
-#menu[data-layout=bar] .menu-list { flex-direction: row; align-items: stretch; width: 100%; gap: 0; border-top: 1px solid rgba(233,228,216,.2); }
+#menu[data-layout=bar] .menu-list { flex-direction: row; align-items: stretch; width: 100%; gap: var(--menu-gap, 0px); border-top: 1px solid rgba(233,228,216,.2); }
 #menu[data-layout=bar] .menu-list button { flex: 1 1 0; min-width: 0; min-height: 76px; padding: 10px 8px; font-size: 18px; border-width: 0 1px 0 0; }
 #menu[data-layout=bar] .menu-list button:last-child { border-right-width: 0; }
 #menu[data-layout=bar] .menu-list button:is(:hover, :focus-visible) { box-shadow: inset 0 3px var(--amber); }
@@ -106,7 +110,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=poster] .menu-title { width: auto; margin: 0; }
 #menu[data-layout=poster] .menu-title::before { display: none; }
 #menu[data-layout=poster] .menu-title h1 { font-size: min(clamp(56px, 11.4vw, 300px), calc(14.2vw / var(--menu-size, 1))); letter-spacing: .02em; }
-#menu[data-layout=poster] .menu-list { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; max-width: 92%; gap: 4px 10px; margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(233,228,216,.34); }
+#menu[data-layout=poster] .menu-list { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; max-width: 92%; gap: calc(4px + var(--menu-gap, 0px)) calc(10px + var(--menu-gap, 0px)); margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(233,228,216,.34); }
 #menu[data-layout=poster] .menu-list button { width: auto; padding: 9px 18px; font-size: 19px; }
 
 /* Tiles: large ones, with a word on what each is for, and Continue the largest. */
@@ -114,9 +118,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=tiles] .menu-title { width: 860px; max-width: 92%; justify-content: flex-start; margin-bottom: 20px; }
 #menu[data-layout=tiles] .menu-title::before { display: none; }
 #menu[data-layout=tiles] .menu-title h1 { font-size: 58px; }
-#menu[data-layout=tiles] .menu-list { display: grid; grid-template-columns: 1.35fr 1fr 1fr; align-items: stretch; gap: 10px; width: 860px; max-width: 92%; }
+#menu[data-layout=tiles] .menu-list { display: grid; grid-template-columns: 1.35fr 1fr 1fr; align-items: stretch; gap: calc(10px + var(--menu-gap, 0px)); width: 860px; max-width: 92%; }
 #menu[data-layout=tiles] .menu-list button { display: flex; flex-direction: column; justify-content: flex-end; min-height: 104px; padding: 14px 16px; font-size: 20px; line-height: 1.2; text-align: left; }
-#menu[data-layout=tiles] .menu-list button::after { content: attr(data-about); margin-top: 3px; color: var(--dim); font-size: 13px; font-weight: 400; }
+#menu[data-layout=tiles] .menu-list button::after { content: attr(data-about); margin-top: 3px; color: var(--m-low, var(--dim)); font-size: 13px; font-weight: 400; }
 #menu[data-layout=tiles][data-buttons=solid] .menu-list button:is(:hover, :focus-visible)::after { color: inherit; }
 #menu[data-layout=tiles] #m-continue { grid-row: 1 / span 3; font-size: 36px; }
 #menu[data-layout=tiles] #m-continue[disabled] { display: none; }
@@ -129,7 +133,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=corner]::before { background: radial-gradient(ellipse 46% 70% at 0% 100%, rgba(0,0,0,.6), transparent); }
 #menu[data-layout=corner] .menu-title { width: auto; margin: 0 0 12px; }
 #menu[data-layout=corner] .menu-title h1 { font-size: 30px; }
-#menu[data-layout=corner] .menu-list { width: 188px; gap: 0; }
+#menu[data-layout=corner] .menu-list { width: 188px; gap: var(--menu-gap, 0px); }
 #menu[data-layout=corner] .menu-list button { padding: 7px 12px; font-size: 14px; text-align: left; }
 #menu[data-layout=corner] .menu-list button + button { margin-top: -1px; }
 #menu[data-layout=corner] .menu-list button:is(:hover, :focus-visible) { position: relative; }
@@ -139,13 +143,117 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=terminal] .menu-title { width: 520px; max-width: 92%; justify-content: flex-start; margin: 0; padding: 13px 20px; filter: none; background: rgba(14,14,13,.92); border: 1px solid rgba(233,228,216,.2); border-top: 3px solid var(--amber); }
 #menu[data-layout=terminal] .menu-title::before { display: none; }
 #menu[data-layout=terminal] .menu-title h1 { font-size: 24px; }
-#menu[data-layout=terminal] .menu-list { counter-reset: row; width: 520px; max-width: 92%; gap: 0; padding: 10px 0; background-color: rgba(14,14,13,.82); border: 1px solid rgba(233,228,216,.2); border-top: 0; }
+#menu[data-layout=terminal] .menu-list { counter-reset: row; width: 520px; max-width: 92%; gap: var(--menu-gap, 0px); padding: 10px 0; background-color: rgba(14,14,13,.82); border: 1px solid rgba(233,228,216,.2); border-top: 0; }
 #menu[data-layout=terminal] .menu-list button { counter-increment: row; display: flex; align-items: baseline; padding: 8px 20px; font: 500 17px/1.4 var(--mono); text-align: left; text-shadow: none; }
 #menu[data-layout=terminal] .menu-list button[disabled] { display: none; }
 #menu[data-layout=terminal] .menu-list button::before { content: counter(row, decimal-leading-zero); margin-right: 18px; color: var(--faint); }
 #menu[data-layout=terminal][data-buttons=plain] .menu-list button:is(:hover, :focus-visible) { color: #14130f; background: var(--ink); }
 #menu[data-layout=terminal] .menu-list button:is(:hover, :focus-visible)::before { color: inherit; }
 #menu[data-layout=terminal] #m-continue small { margin-left: auto; font-size: 14px; opacity: .75; }
+
+/* Right column: the left one's mirror, for a view with everything on its left. */
+#menu[data-layout=right] { align-items: flex-end; padding-right: 6%; }
+#menu[data-layout=right]::before { background: linear-gradient(270deg, rgba(0,0,0,.72), rgba(0,0,0,.42) 26%, transparent 52%); }
+#menu[data-layout=right] .menu-title { width: auto; margin: 0 0 30px; }
+#menu[data-layout=right] .menu-title h1 { font-size: 58px; }
+#menu[data-layout=right] .menu-list { width: 320px; gap: calc(5px + var(--menu-gap, 0px)); }
+#menu[data-layout=right] .menu-list button { padding: 11px 20px; font-size: 19px; text-align: right; border-width: 0 3px 0 0; }
+
+/* Top bar: everything along the top edge, and the whole view under it. */
+#menu[data-layout=top] { flex-direction: row; justify-content: flex-start; align-items: flex-start; }
+#menu[data-layout=top]::before { background: linear-gradient(180deg, rgba(0,0,0,.6), transparent 30%); }
+#menu[data-layout=top] .menu-title { width: auto; height: 64px; margin: 0; padding: 0 30px; flex: none; }
+#menu[data-layout=top] .menu-title h1 { font-size: 34px; }
+#menu[data-layout=top] .menu-list { flex: 1; flex-direction: row; align-items: stretch; width: auto; min-width: 0; height: 64px; gap: var(--menu-gap, 0px); border-bottom: 1px solid rgba(233,228,216,.2); }
+#menu[data-layout=top] .menu-list button { flex: 1 1 auto; width: auto; min-width: 0; padding: 0 10px; font-size: 16px; border-width: 0 0 0 1px; }
+#menu[data-layout=top] .menu-list button:is(:hover, :focus-visible) { box-shadow: inset 0 -3px var(--amber); }
+
+/* Side panel: solid, from top to bottom, and the view beside it. */
+#menu[data-layout=panel] { align-items: flex-start; justify-content: flex-start; padding: 13vh 0 0 38px; }
+#menu[data-layout=panel]::before { right: auto; width: calc(338px * var(--menu-size, 1) + 38px); background: rgba(17,16,14,.93); border-right: 1px solid rgba(233,228,216,.16); box-shadow: 0 0 60px rgba(0,0,0,.55); }
+#menu[data-layout=panel] .menu-title { width: 262px; margin: 0 0 9vh; justify-content: flex-start; filter: none; }
+#menu[data-layout=panel] .menu-title::before { display: none; }
+#menu[data-layout=panel] .menu-title h1 { font-size: 41px; }
+#menu[data-layout=panel] .menu-list { width: 300px; gap: var(--menu-gap, 0px); border-top: 1px solid rgba(233,228,216,.16); }
+#menu[data-layout=panel] .menu-list button { padding: 14px 4px; font-size: 17px; text-align: left; text-shadow: none; border-width: 0 0 1px; border-color: rgba(233,228,216,.12); }
+#menu[data-layout=panel] .menu-list button:is(:hover, :focus-visible) { padding-left: 12px; border-color: var(--amber); }
+#menu[data-layout=panel] #menu-version { left: 38px; bottom: 26px; }
+
+/* Cinema: black above and below, as wide a picture as there is, and the words in the black. */
+#menu[data-layout=cinema] { justify-content: space-between; align-items: center; }
+#menu[data-layout=cinema]::before { background: linear-gradient(180deg, #000 13vh, transparent 13vh, transparent 87vh, #000 87vh); }
+#menu[data-layout=cinema] .menu-title { width: auto; height: calc(13vh / var(--menu-size, 1)); margin: 0; filter: none; }
+#menu[data-layout=cinema] .menu-title::before { display: none; }
+#menu[data-layout=cinema] .menu-title h1 { font-size: 40px; letter-spacing: .34em; margin-right: -.34em; }
+#menu[data-layout=cinema] .menu-list { flex-direction: row; justify-content: center; align-items: center; width: auto; height: calc(13vh / var(--menu-size, 1)); gap: calc(8px + var(--menu-gap, 0px)); }
+#menu[data-layout=cinema] .menu-list button { width: auto; padding: 8px 18px; font-size: 16px; letter-spacing: .06em; }
+#menu[data-layout=cinema] #menu-version { bottom: calc(13vh + 12px); }
+
+/* Cards: a hand of tall ones, which come up to meet you. */
+#menu[data-layout=cards]::before { background: linear-gradient(0deg, rgba(0,0,0,.62), rgba(0,0,0,.2) 60%, transparent 85%); }
+#menu[data-layout=cards] .menu-title { width: auto; margin: 0 0 34px; }
+#menu[data-layout=cards] .menu-title h1 { font-size: 72px; }
+#menu[data-layout=cards] .menu-list { flex-direction: row; justify-content: center; align-items: stretch; width: calc(94vw / var(--menu-size, 1)); max-width: 1220px; gap: calc(12px + var(--menu-gap, 0px)); }
+#menu[data-layout=cards] .menu-list button { flex: 1 1 0; min-width: 0; max-width: 176px; min-height: 232px; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 15px; font-size: 18px; line-height: 1.2; text-align: left; border-top-width: 4px; transition: translate .16s ease, color .1s, background-color .1s, border-color .1s; }
+#menu[data-layout=cards] .menu-list button[disabled] { display: none; }
+#menu[data-layout=cards] .menu-list button::after { content: attr(data-about); margin-top: 6px; color: var(--m-low, var(--dim)); font-size: 13px; font-weight: 400; line-height: 1.35; min-height: 2.7em; }
+#menu[data-layout=cards] .menu-list button:is(:hover, :focus-visible) { translate: 0 -12px; }
+
+/* Headlines: the list itself is the picture, as large as it will go. */
+#menu[data-layout=headlines] { align-items: flex-start; padding-left: 4.5%; }
+#menu[data-layout=headlines]::before { background: linear-gradient(90deg, rgba(0,0,0,.62), rgba(0,0,0,.3) 40%, transparent 66%); }
+#menu[data-layout=headlines] .menu-title { width: auto; margin: 0 0 2.4vh 3px; }
+#menu[data-layout=headlines] .menu-title h1 { font-size: 27px; color: var(--amber); }
+#menu[data-layout=headlines] .menu-list { width: auto; gap: var(--menu-gap, 0px); }
+#menu[data-layout=headlines] .menu-list button { width: auto; padding: 0 14px 0 0; font: 700 min(10.4vh, 7vw)/1.02 var(--title); text-align: left; letter-spacing: -.01em; }
+#menu[data-layout=headlines] .menu-list button:is(:hover, :focus-visible) { padding-left: 2.2vw; }
+#menu[data-layout=headlines] #m-continue small { font: 500 17px var(--mono); letter-spacing: 0; vertical-align: middle; }
+
+/* Steps: each one further in than the last. */
+#menu[data-layout=steps] { align-items: flex-start; padding-left: 6%; }
+#menu[data-layout=steps]::before { background: linear-gradient(62deg, rgba(0,0,0,.68), rgba(0,0,0,.34) 38%, transparent 62%); }
+#menu[data-layout=steps] .menu-title { width: auto; margin: 0 0 24px; }
+#menu[data-layout=steps] .menu-title h1 { font-size: 78px; }
+#menu[data-layout=steps] .menu-list { counter-reset: step; width: auto; gap: calc(7px + var(--menu-gap, 0px)); }
+#menu[data-layout=steps] .menu-list button { width: 300px; padding: 11px 20px; font-size: 18px; text-align: left; border-left: 4px solid var(--amber); }
+#menu[data-layout=steps] .menu-list button:nth-child(2) { margin-left: 34px; }
+#menu[data-layout=steps] .menu-list button:nth-child(3) { margin-left: 68px; }
+#menu[data-layout=steps] .menu-list button:nth-child(4) { margin-left: 102px; }
+#menu[data-layout=steps] .menu-list button:nth-child(5) { margin-left: 136px; }
+#menu[data-layout=steps] .menu-list button:nth-child(6) { margin-left: 170px; }
+#menu[data-layout=steps] .menu-list button:nth-child(7) { margin-left: 204px; }
+#menu[data-layout=steps] .menu-list button:is(:hover, :focus-visible) { width: 330px; }
+
+/* Frame: a line round the whole view, with the name on the top of it and the rest along the foot. */
+#menu[data-layout=frame] { justify-content: space-between; padding: 52px 52px 50px; }
+#menu[data-layout=frame]::before { inset: 28px; border: 1px solid rgba(233,228,216,.55); box-shadow: 0 0 0 200vmax rgba(0,0,0,.42), inset 0 0 120px rgba(0,0,0,.4); }
+#menu[data-layout=frame] .menu-title { width: auto; margin: 0; }
+#menu[data-layout=frame] .menu-title h1 { font-size: 64px; letter-spacing: .1em; margin-right: -.1em; }
+#menu[data-layout=frame] .menu-list { flex-direction: row; justify-content: space-between; align-items: center; width: calc((100vw - 140px) / var(--menu-size, 1)); gap: var(--menu-gap, 0px); }
+#menu[data-layout=frame] .menu-list button { width: auto; padding: 9px 14px; font-size: 18px; }
+#menu[data-layout=frame] #menu-version { left: 44px; top: 40px; bottom: auto; }
+
+/* Notice: a sheet of paper, as they are pinned up on a gate. */
+#menu[data-layout=notice] { align-items: flex-start; padding-left: 8%; --m-ink: #1d1b16; --m-low: #6a6355; --m-lift: none; --m-hot: #9c2f25; }
+#menu[data-layout=notice]::before { background: linear-gradient(90deg, rgba(0,0,0,.34), transparent 60%); }
+#menu[data-layout=notice] .menu-title { width: 400px; margin: 0; padding: 26px 30px 16px; justify-content: flex-start; filter: none; background: #d8cfb9; border-top: 10px solid var(--amber); }
+#menu[data-layout=notice] .menu-title::before { inset: auto 30px 0; height: 4px; z-index: 0; background: none; border: solid #1d1b16; border-width: 1px 0; }
+#menu[data-layout=notice] .menu-title h1 { color: #1d1b16; font-size: 47px; }
+#menu[data-layout=notice] .menu-list { width: 400px; gap: var(--menu-gap, 0px); padding: 12px 30px 26px; background-color: #d8cfb9; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+#menu[data-layout=notice] .menu-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 10px 2px; font-size: 18px; text-align: left; border-width: 0 0 1px; border-color: rgba(29,27,22,.3); }
+#menu[data-layout=notice] .menu-list button[disabled] { display: none; }
+#menu[data-layout=notice] .menu-list button:not(:has(small))::after { content: attr(data-about); color: var(--m-low); font: 400 12px var(--mono); }
+#menu[data-layout=notice] #m-continue small { color: var(--m-low); font: 400 12px var(--mono); opacity: 1; }
+
+/* Dock: one small strip, floating. */
+#menu[data-layout=dock] { justify-content: flex-end; padding-bottom: 34px; }
+#menu[data-layout=dock]::before { background: linear-gradient(0deg, rgba(0,0,0,.4), transparent 22%); }
+#menu[data-layout=dock] .menu-title { width: auto; margin: 0 0 14px; }
+#menu[data-layout=dock] .menu-title h1 { font-size: 32px; }
+#menu[data-layout=dock] .menu-list { flex-direction: row; justify-content: center; align-items: center; width: auto; gap: calc(2px + var(--menu-gap, 0px)); padding: 6px; background-color: rgba(17,16,14,.84); border: 1px solid rgba(233,228,216,.18); border-radius: 999px; }
+#menu[data-layout=dock] .menu-list button { width: auto; padding: 9px 18px; font-size: 15px; border-radius: 999px; text-shadow: none; }
+#menu[data-layout=dock] #m-continue small { display: none; }
+#menu[data-layout=dock][data-buttons=plain] .menu-list button:is(:hover, :focus-visible) { color: #14130f; background: var(--ink); }
 
 /* Panels */
 .center { align-items: center; justify-content: center; background: rgba(0,0,0,.42); }
@@ -449,11 +557,11 @@ body.waking #hud > * { visibility: hidden; }
 #sleep-veil.on { opacity: 1; transition: opacity 1s ease-in; }
 /* What has just happened, at the left, half way up: a name, on one line if it will go, and a line or two under it. One soft shadow falls
    from both, down and to the right. */
-#banner { position: absolute; left: 26px; top: 47%; transform: translateY(-50%); width: 64vw; text-align: left; color: var(--ink); opacity: 0; transition: opacity .6s; filter: drop-shadow(2px 3px 2px rgba(0,0,0,.7)) drop-shadow(1px 2px 7px rgba(0,0,0,.5)); }
+#banner { position: absolute; left: 26px; top: 47%; transform: translateY(-50%); width: 64vw; text-align: left; color: var(--ink); opacity: 0; transition: opacity .6s; filter: drop-shadow(2px 3px 2px rgba(0,0,0,.85)) drop-shadow(3px 5px 9px rgba(0,0,0,.75)) drop-shadow(2px 6px 22px rgba(0,0,0,.6)); }
 #banner h2, #banner p { color: var(--ink); text-shadow: none; }
-#banner h2 { font-size: 32px; line-height: 1.1; }
+#banner h2 { font-size: 32px; line-height: 1.1; filter: drop-shadow(1px 2px 4px rgba(0,0,0,.8)); }
 #banner h2 canvas { display: block; margin: 0 0 0 -8px; max-width: calc(100% + 8px); height: auto; }
-#banner p { text-shadow: 1px 2px 2px rgba(0,0,0,.75); max-width: min(440px, 36vw); margin: 5px 0 0; font-size: 16px; line-height: 1.4; text-wrap: pretty; }
+#banner p { text-shadow: 1px 2px 3px rgba(0,0,0,.9), 2px 3px 10px rgba(0,0,0,.7); max-width: min(440px, 36vw); margin: 5px 0 0; font-size: 16px; line-height: 1.4; text-wrap: pretty; }
 #dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #dmg i { position: absolute; left: -70px; top: -220px; width: 140px; height: 54px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(216,50,40,.8), rgba(216,50,40,0) 70%); transform-origin: 70px 220px; animation: dmg .9s forwards; }
 @keyframes dmg { to { opacity: 0; } }
@@ -856,6 +964,24 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 @keyframes suit-turn { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
 #loading.boot #load-title, #loading.boot #load-sub { display: none; }
 /* Black over the title screen until the view behind it has been built, then a slow fade up into it. */
+/* Title screen looks (menulook.js): plain layers between the view and the menu. The filter itself is on the canvas. */
+#menu-look { display: none; }
+#menu-look.on { display: contents; }   /* no box of its own, or its layers would only ever blend with each other */
+#menu-look > * { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+#menu-look .tint { background: var(--look-tint); opacity: var(--look-warm); mix-blend-mode: soft-light; }
+#menu-look .plan { display: none; background: repeating-linear-gradient(0deg, rgba(214,230,240,.13) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(214,230,240,.13) 0 1px, transparent 1px 40px); }
+#menu-look.grid .plan { display: block; }
+#menu-look .vig { background: radial-gradient(ellipse 72% 72% at 50% 50%, rgba(0,0,0,0) 42%, rgba(0,0,0,.62) 82%, #000 118%); opacity: var(--look-vignette); }
+#menu-look .lines { background: repeating-linear-gradient(0deg, rgba(0,0,0,.55) 0 1px, transparent 1px 3px); opacity: var(--look-lines); }
+#menu-look .grain { inset: -100px; background-size: 192px 192px; mix-blend-mode: overlay; opacity: var(--look-grain); animation: menu-grain .7s steps(1) infinite; }
+@keyframes menu-grain { 0% { transform: translate(0, 0); } 16% { transform: translate(-53px, 31px); } 33% { transform: translate(41px, -67px); } 50% { transform: translate(-22px, -44px); } 66% { transform: translate(67px, 58px); } 83% { transform: translate(-71px, 12px); } }
+#menu-look .strip { height: calc(var(--look-bars) * 24vh); background: #000; bottom: auto; }
+#menu-look .strip + .strip { top: auto; bottom: 0; }
+#menu-look .cam, #menu-look .clock { display: none; inset: 34px auto auto 40px; font: 500 20px var(--mono); color: #e4e6df; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+#menu-look .clock { left: auto; right: 40px; }
+#menu-look.label .cam, #menu-look.label .clock { display: block; }
+#menu-look .static { display: none; background: repeating-linear-gradient(0deg, rgba(190,194,188,.5) 0 2px, rgba(20,20,20,.9) 2px 7px, rgba(120,124,118,.6) 7px 8px, rgba(12,12,12,.95) 8px 15px); }
+#menu-look.label.cut .static { display: block; }
 #menu-veil { position: fixed; inset: 0; z-index: 99; background: #000; opacity: 0; pointer-events: none; }
 /* The title screen's buttons sit over the black while the view behind them builds: the menu is there at once, and the city fades in under it. */
 #menu.screen.on { z-index: 100; }
@@ -917,6 +1043,9 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 </head>
 <body>
 <canvas id="gl"></canvas>
+<canvas id="menu-flat"></canvas>
+<div id="menu-look"><div class="tint"></div><div class="plan"></div><div class="static"></div><div class="lines"></div><div class="grain"></div><div class="vig"></div><div class="strip"></div><div class="strip"></div><div class="cam"></div><div class="clock"></div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="menu-look-filter" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"></filter></svg>
 
 <div id="scope"></div>
 <div id="hud" class="layer">
@@ -1038,7 +1167,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
         <div class="row" data-hint="Everything you hear."><label>Master volume</label><input type="range" id="s-vol" data-k="volume" min="0" max="1" step="0.05"><output id="s-vol-o"></output></div>
         <div class="row" data-hint="The title-screen music, as a share of the master volume."><label>Music volume</label><input type="range" id="s-music" data-k="music" min="0" max="1" step="0.05"><output id="s-music-o"></output></div>
         <div class="row" data-hint="Silences settlement alarm sirens. You still get the warning on screen."><label>Mute siren</label><input type="checkbox" id="s-siren" data-k="muteSiren"><span></span></div>
-        <div class="row" data-hint="Recorded voices for the traders over the counter. Off leaves them to the usual blips, like everyone else."><label>Recorded voices</label><input type="checkbox" id="s-voices" data-k="voices"><span></span></div>
+        <div class="row" data-hint="Recorded voices for the people in the settlements and the traders. Off leaves them all to the usual blips."><label>Recorded voices</label><input type="checkbox" id="s-voices" data-k="voices"><span></span></div>
       </div>
       <div class="s-page" data-page="controls">
         <div class="row" data-hint="How far the view turns for a given mouse movement."><label>Mouse sensitivity</label><input type="range" id="s-sens" data-k="sens" min="0.3" max="3" step="0.05"><output id="s-sens-o"></output></div>

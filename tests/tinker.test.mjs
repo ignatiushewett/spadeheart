@@ -98,6 +98,20 @@ test('presets: saved, switched, reverted to, deleted, and all of it undone', () 
   t.undoLast(); assert.deepEqual(Object.keys(t.saved.presets).sort(), ['Seven', 'Two']);
 });
 
+test('the preset that is on is still on next time, however soon the page is closed', () => {
+  const store = shelf(), start = (settings) => { const t = make(store), o = { a: 1 }; t.add('G', o, { a: { range: [0, 10] } }); t.add('S', settings, { v: { range: [0, 1] } }, { saved: true }); run(t); return { t, o }; };
+  const s = { v: 0 };
+  let { t, o } = start(s);
+  row(t, 'G/a').edit(7); row(t, 'S/v').edit(.5); run(t); t.savePreset('Mine');
+  for (const [name, a, v] of [['', 1, 0], ['Mine', 7, .5], ['', 1, 0], ['Mine', 7, .5]]) {
+    t.loadPreset(name);   // and closed, without another frame
+    ({ t, o } = start(s));
+    assert.deepEqual([t.saved.preset, t.edited, o.a, s.v], [name, false, a, v]);
+  }
+  t.deletePreset('Mine');
+  assert.deepEqual(Object.keys(start(s).t.saved.presets), []);
+});
+
 test('before shows it as it was; the copied text says from, to and where, and can be pasted back', () => {
   const o = { fog: .1 }, t = make().add('Look', o, { fog: [0, 1] }, { src: 'src/sky.js FOG' });
   row(t, 'Look/fog').edit(.3);
@@ -137,6 +151,35 @@ test('presets that come with the game cannot be saved over or deleted; what was 
   t.savePreset('Old'); t.deletePreset('Old'); assert.deepEqual(Object.keys(t.saved.presets), []);
   t.loadPreset(''); run(t); assert.equal(o.a, 2);
   open(); assert.equal(times, 1);
+});
+
+test('a preset to begin on is put on once, for anyone with nothing of their own, and Default is still the game as it is', () => {
+  const Try = { values: { 'G/a': { to: 7 }, 'S/v': { from: 0, to: .5 } }, plugins: {} };
+  const open = (store, s) => { const t = new Tinker({ id: 't', store, raf: () => {}, presets: { Try }, start: 'Try' }), o = { a: 1 }; t.add('G', o, { a: [0, 9] }).add('S', s, { v: [0, 1] }, { saved: true }); run(t); return { t, o }; };
+  const seen = (store, s) => { const { t, o } = open(store, s); return [t.saved.preset, t.edited, o.a, s.v]; };
+  let store = shelf(), s = { v: 0 };
+  assert.deepEqual(seen(store, s), ['Try', false, 7, .5]);
+  assert.deepEqual(seen(store, s), ['Try', false, 7, .5], 'and on again next time');
+  open(store, s).t.loadPreset('');
+  for (let i = 0; i < 2; i++) assert.deepEqual(seen(store, s), ['', false, 1, 0], 'Default stays once it is picked');
+  assert.deepEqual(seen(shelf(), { v: .8 }), ['Try', true, 7, .8], 'what somebody had set on the settings page is left as it is');
+  for (const [kept, want] of [[{ values: { 'G/a': { from: 1, to: 3 } } }, ['', true, 3, 0]], [{ presets: { Mine: { values: {}, plugins: {} } } }, ['', false, 1, 0]]]) {
+    store = shelf({ 't': '', 'tinker:t': JSON.stringify(kept) });
+    assert.deepEqual(seen(store, { v: 0 }), want, 'nor is anything done to what they have of their own');
+  }
+});
+
+test('one of your own keeps its name when the game brings out one called the same, and what is set on the settings page since stands', () => {
+  const store = shelf({ 'tinker:t': JSON.stringify({ values: { 'S/v': { from: 0, to: .5 } }, presets: { Try: { values: { 'S/v': { from: 0, to: .5 } }, plugins: {} } }, preset: 'Try' }) }), s = { v: .5 };
+  const open = () => { const t = new Tinker({ id: 't', store, raf: () => {}, presets: { Try: { values: { 'S/v': { from: 0, to: .9 } }, plugins: {} } }, start: 'Try' }).add('S', s, { v: [0, 1] }, { saved: true }); run(t); return t; };
+  let t = open();
+  assert.deepEqual([t.saved.preset, t.edited, s.v], ['Try', false, .5]);
+  row(t, 'S/v').edit(.6); run(t); t.savePreset('Try'); assert.equal(t.edited, false, 'and can still be saved to');
+  s.v = .2;   // on the settings page
+  t = open(); assert.equal(s.v, .2);
+  t.revert(); run(t); assert.equal(s.v, .6);
+  t.deletePreset('Try'); assert.equal(t.saved.preset, 'Try'); t.revert(); run(t); assert.equal(s.v, .9, 'the one that comes with the game');
+  t.loadPreset(''); run(t); assert.equal(s.v, 0);
 });
 
 test('what there is no use for just now is not shown, and is let go of; what is kept stays as it is', () => {

@@ -9,7 +9,7 @@ import { ITEMS } from './items.js';
 // Few parts, each a clean shape of the right size, in two or three tones: the metal, whatever is not metal, and black where there is a hole.
 // The shader takes the edges off every box (shaders.js, BOX_FS), so nothing here needs drawn-on lines to look solid.
 const STEEL = 0x4f4e4d, DARK = 0x2d2c2c, POLY = 0x3b3b39, MID = 0x6a6968, HOLE = 0x0b0b0c, WOOD = 0x63462b, WOOD_D = 0x4a331e, OLIVE = 0x474b37, OLIVE_D = 0x383c2a, RED = 0x7a2a22, EDGE = 0x8d9096, BRASS = 0xb08a3c, DOT = 0xd8d6cc, FUSE = 0xa89a78;
-// The carbine's furniture: a redder brown than the hunting guns' walnut.
+// The assault rifle's furniture: a redder brown than the hunting guns' walnut.
 const STOCK = 0x70452a, STOCK_D = 0x5f3922;
 // In place of a glow: the box has the world's own texture painted on it, four squares across, each a shade off the next.
 const GRAIN = -1;
@@ -87,7 +87,7 @@ export const MODELS = {
     [0, -.04, .02, .01, .02, .008, DARK], [0, -.052, .052, .01, .007, .068, DARK], [0, -.038, .056, .006, .022, .007, MID],
     [0, -.03, .135, .038, .062, .08, WOOD], [0, -.052, .15, .036, .05, .05, WOOD_D], [0, -.034, .235, .042, .082, .15, WOOD], [0, -.04, .316, .044, .104, .016, DARK],
   ],
-  // The carbine: a plain steel receiver with its sights straight on it, warm brown wood for everything you touch (the handguard in two
+  // The assault rifle: a plain steel receiver with its sights straight on it, warm brown wood for everything you touch (the handguard in two
   // halves, the grip, a stock that drops away towards the shoulder), and a curved steel magazine.
   rifle: [
     [0, .03, -.05, .042, .052, .27, STEEL], [0, -.014, -.03, .036, .04, .18, POLY], [.0212, .034, -.055, .002, .022, .07, HOLE], [.0235, .012, -.012, .008, .014, .022, MID],

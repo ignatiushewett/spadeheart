@@ -15,7 +15,9 @@ import { POSES } from '../game/player/viewmodel.js';
 import { OP_PAY } from '../game/people/npcs.js';
 import { NEED } from '../game/quests/requests.js';
 import { CHATTER } from '../game/audio/campvoices.js';
-import { MENU_LAYOUTS, MENU_BUTTONS } from '../game/ui/mainmenu.js';
+import { MENU_LAYOUTS, MENU_BUTTONS, MENU_DEFAULTS } from '../game/ui/mainmenu.js';
+import { MENU_LOOKS } from '../game/ui/menulook.js';
+import { MENU_SCENES, MENU_ORDERS, MENU_HOURS, MENU_SKIES } from '../game/world/menuscenes.js';
 import { volume, carry } from '../game/audio/campaudio.js';
 
 // The look before the one there is now, to go back to.
@@ -25,8 +27,21 @@ const LEGACY = { values: {
   'Look/Rain at night/amount': to(0), 'Look/Picture/handsEase': to(0), 'Look/Picture/lampVeil': to(0), 'Look/Picture/lampGlow': to(0), 'Look/Picture/handsShade': to(0), 'Look/grain': to(.48), 'Look/Picture/exposure': to(.88), ...Object.fromEntries(['gain', 'mist', 'rainMist', 'rainFalling', 'rainGround', 'handsWet', 'handsRain'].map((k) => [`Look/Picture/${k}`, to(1)])),
 }, plugins: {} };
 
-// What was tried out as 'Experimental' is the game's own look now (base 2). Changes are kept against the look they were made on: that one,
-// left on, would be laid on top of itself. So it goes, and anything else from before goes on top of Legacy, which is what it was made on.
+// What is being tried out just now. The game starts on it (START) for anyone who has changed nothing themselves; Default, the game as it is
+// in the code, is there to pick as ever. To start on Default again, take START out.
+const menu = (path, v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [`Main menu${path}/${k}`, { from: MENU_DEFAULTS[k], to: x }]));
+const EXPERIMENTAL = { values: {
+  'Look/Picture/mist': to(2), 'Look/Sky/Fog/mist': to(2), 'Look/Sky/Fog/night': to(1.004),
+  ...menu('', { menuScene: 'storm', menuLayout: 'poster', menuButtons: 'plain' }),
+  ...menu('/Layout', { menuTitle: .5, menuBehind: .6, menuAccent: '#db0000' }),
+  ...menu('/Scene', { menuSky: 'storm', menuHour: 'night', menuFog: .5, menuMove: 1.5 }),
+  ...menu('/Picture', { menuBright: 1.141, menuContrast: .9585, menuColour: 1.233, menuShade: .3711, menuVignette: .2505, menuBlur: .5, menuGrain: .1 }),
+}, plugins: {} };
+export const PRESETS = { Experimental: EXPERIMENTAL, Legacy: LEGACY }, START = 'Experimental';
+
+// What was tried out as 'Experimental' before that is the game's own look now (base 2). Changes are kept against the look they were made
+// on: that one, left on, would be laid on top of itself. So it goes, and anything else from before goes on top of Legacy, which is what it
+// was made on.
 const TRIED = { uRainNow: 1.249, uWetVM: 2.005, uRainVM: .75, uExposure: .85, uFade: 1.196, uVolDensity: 1.245, uRainHaze: 1.997, uRainAlpha: .75, uGradeAmt: 1.501 };
 const some = (s) => Object.keys(s.values || {}).length + Object.keys(s.plugins || {}).length > 0;
 const close = (a, b) => Math.abs(a - b) <= .01 * Math.abs(b);
@@ -50,7 +65,7 @@ export function rebase(saved, dropped = () => {}) {
 export function tweaks(g) {
   // A setting changed along with what is dropped goes back with it: the game keeps those itself.
   function unset(values) { const v = values['Look/vibrance']; if (v && g.settings.vibrance === v.to) { g.settings.vibrance = v.from; g.saveSettings(); } }
-  const t = new Tinker({ id: 'spadeheart', title: 'Spadeheart', presets: { Legacy: LEGACY }, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
+  const t = new Tinker({ id: 'spadeheart', title: '', theme: { font: 'Quantico, Bahnschrift, "Segoe UI", sans-serif', mono: '"Kode Mono", Consolas, monospace' }, presets: PRESETS, start: START, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
   // It opens anywhere, so what is in it goes by where you are. NOW is how things stand just now, not kept. LIVE is that for a game being
   // played: not at the title, nor for a guest in co-op, whose world is the host's. OWN is what the game is tuned with, for anyone but a guest.
   const guest = () => !!(g.coop && g.coop.guest), NOW = { keep: false }, HERE = { ...NOW, when: () => !guest() }, LIVE = { ...NOW, when: () => g.state === 'play' && !guest() }, OWN = { when: () => !guest() };
@@ -60,9 +75,24 @@ export function tweaks(g) {
   const S = { src: 'settings', saved: true }, light = { ...S, on: () => { g.saveSettings(); g.ui.fillSettings?.(); } };
   const rebuild = later(() => { g.saveSettings(); g.applySettings(true); g.ui.fillSettings?.(); }), heavy = { ...S, on: rebuild };
 
-  t.add('Main menu', g.settings, { menuLayout: { label: 'Layout', options: Object.fromEntries(Object.entries(MENU_LAYOUTS).map(([k, l]) => [l.name, k])) },
-    menuButtons: { label: 'Buttons', options: Object.fromEntries(Object.entries(MENU_BUTTONS).map(([k, name]) => [name, k])) }, menuSize: { label: 'Size', range: [.6, 1.6, .05] }, menuShade: { label: 'Darken the view', range: [0, .8] } },
-  { ...S, on: () => { g.ui.dressMenu(); g.saveSettings(); } });
+  // The title screen. A scene picked here is the one behind the menu there and then, if that is where you are.
+  let owed = false;   // written a moment after the last change, or as the page is closed
+  const put = later(() => { owed = false; g.saveSettings(); }), kept = () => { owed = true; put(); };
+  addEventListener('pagehide', () => { if (owed) g.saveSettings(); });
+  const named = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v.name || v, k])), back = g.backdrop, titled = (f) => () => { kept(); if (g.state === 'menu') f(); };
+  const sky = { ...S, on: titled(() => back.sky()) }, picture = { ...S, on: titled(() => back.picture()) }, laid = { ...S, on: () => { g.ui.dressMenu(); kept(); } };
+  t.add('Main menu', g.settings, { menuScene: { label: 'Scene', options: { ...named(MENU_SCENES), ...named(MENU_ORDERS) } } }, { ...S, on: titled(() => back.enter()) });
+  t.add('Main menu', g.settings, { menuLook: { label: 'Picture', options: named(MENU_LOOKS) } }, picture);
+  t.add('Main menu', g.settings, { menuLayout: { label: 'Layout', options: named(MENU_LAYOUTS) }, menuButtons: { label: 'Buttons', options: named(MENU_BUTTONS) } }, laid);
+  t.add('Main menu', null, { next: { kind: 'button', label: 'Another scene', set: () => { if (g.state === 'menu') back.enter(back.another()); } } }, { ...NOW, when: () => g.state === 'menu' });
+  t.add('Main menu/Picture', g.settings, { menuVignette: { label: 'Vignette', range: [0, 1] }, menuBright: { label: 'Brightness', range: [.4, 2] }, menuContrast: { label: 'Contrast', range: [.5, 1.8] }, menuColour: { label: 'Colour', range: [0, 2] },
+    menuWarmth: { label: 'Warmth', range: [-1, 1] }, menuBlur: { label: 'Blur', range: [0, 16, .5] }, menuGrain: { label: 'Grain', range: [0, 1] }, menuLines: { label: 'Scan lines', range: [0, 1] }, menuBars: { label: 'Black bars', range: [0, 1] } }, picture);
+  t.add('Main menu/Picture', g.settings, { menuShade: { label: 'Darken', range: [0, .9] } }, laid);
+  const own = (o) => Object.fromEntries(Object.keys(o).map((k) => [k === 'own' ? 'Scene default' : k[0].toUpperCase() + k.slice(1), k]));
+  t.add('Main menu/Scene', g.settings, { menuHour: { label: 'Time', options: own(MENU_HOURS) }, menuSky: { label: 'Weather', options: own(MENU_SKIES) } }, sky);
+  t.add('Main menu/Scene', g.settings, { menuFog: { label: 'Fog', range: [0, 4] }, menuFocus: { label: 'Out of focus', range: [0, 4] }, menuMove: { label: 'Camera movement', range: [0, 3] }, menuZoom: { label: 'Zoom', range: [.5, 2] } }, { ...S, on: kept });
+  t.add('Main menu/Layout', g.settings, { menuSize: { label: 'Size', range: [.6, 1.6] }, menuTitle: { label: 'Name size', range: [.5, 2] }, menuGap: { label: 'Between buttons', range: [0, 40, 1] }, menuX: { label: 'Across', range: [-40, 40, .5] }, menuY: { label: 'Down', range: [-40, 40, .5] },
+    menuGlass: { label: 'Button darkness', range: [0, 1.6] }, menuRound: { label: 'Rounded corners', range: [0, 40, 1] }, menuBehind: { label: 'Shade behind text', range: [0, 1] }, menuAccent: { label: 'Accent', kind: 'color' } }, laid);
 
   t.add('Time', g, { hour: { range: [0, 24], get: () => g.tod * 24, set: (v) => { g.tod = Math.min(.9999, v / 24); } } }, HERE);
   t.add('Time', g, { day: { kind: 'read' },
@@ -100,7 +130,7 @@ export function tweaks(g) {
   }, LIVE);
   t.add('Player', () => g.player, { health: [0, 100], stamina: [0, 100], infection: [0, 100], hunger: [0, 100], rest: [0, 100], scrip: { label: 'Spades', range: [0, 10000, 1] },
     position: { kind: 'vector', names: 'xyz', step: 1, get: () => [g.player.x, g.player.y, g.player.z], set: ([x, y, z]) => Object.assign(g.player, { x, y, z, vx: 0, vy: 0, vz: 0 }) } }, LIVE);
-  t.add('Player', null, { bike: { kind: 'button', label: 'Motorbike', set: () => { g.bikes.spawn().owned = true; } }, companion: { kind: 'choice', options: { Bat: 0, Pistol: 1, Carbine: 2, LMG: 3 }, set: (v) => t.note(`${g.npcs.devCompanion(v).name} joined`) } }, LIVE);
+  t.add('Player', null, { bike: { kind: 'button', label: 'Motorbike', set: () => { g.bikes.spawn().owned = true; } }, companion: { kind: 'choice', options: { Bat: 0, Pistol: 1, 'Assault Rifle': 2, LMG: 3 }, set: (v) => t.note(`${g.npcs.devCompanion(v).name} joined`) } }, LIVE);
   t.add('Player/Movement', MOVE, null, { ...OWN, src: 'src/game/player/player.js MOVE' });
 
   for (const [id, w] of Object.entries(ITEMS)) {

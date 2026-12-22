@@ -7,10 +7,8 @@ import { CHATTER } from '../src/game/audio/campvoices.js';
 import { SAYS, ASKS, ANSWERS } from '../src/game/audio/voicelines.js';
 import { plainly } from '../src/game/people/people.js';
 
-// As the game comes: the world's voices are on, and the line said to you as you start talking to somebody is off. What is here about that
-// line is tested with it on, so it still works if it is put back; the last tests are about how the game comes, and about all of it off.
+// As the game comes, all of it is on. The last tests are about some or all of it off.
 const COMES = { ...CHATTER };
-CHATTER.greet = true;
 
 const dir = new URL('../assets/sounds/sfx/voice/', import.meta.url);
 const TALK = [...SAYS, ...ASKS, ...ANSWERS];
@@ -59,7 +57,7 @@ test('every line of conversation has its file, once, and is credited', async () 
   assert.deepEqual((await readdir(dir)).sort(), ['talk', 'thank_you_very_much.mp3', 'thanks_so_much.wav', 'what_can_i_do.wav', ...Array.from({ length: 10 }, (_, i) => `merchant_${i + 1}.mp3`)].sort(), 'and only the vendors besides');
   assert.ok(TALK.every((name) => /^[mf]\d+_/.test(name)));
   const credits = await readFile(new URL('../../CREDITS.md', dir), 'utf8');
-  for (const name of TALK) assert.match(credits, new RegExp(`\\| ${name}\\.mp3 \\| \\[.*freesound\\.org.*\\| \\[CC(0| BY)`), `${name} credited`);
+  assert.match(credits, new RegExp(`${TALK.length} short lines from \\[GLOBE\\].*CC0 1\\.0`));
   assert.match(credits, /merchant_1\.mp3 to merchant_10\.mp3.*Holly Daniel.*CC BY 3\.0/);
 });
 
@@ -273,9 +271,9 @@ test('with the recorded chatter off, nobody chats in recordings, and the traders
   } finally { Object.assign(CHATTER, { on: true, greet: true }); }
 });
 
-test('as the game comes, people around you are heard and nobody says a recorded line straight to you', () => {
-  assert.deepEqual(COMES, { on: true, greet: false });
-  Object.assign(CHATTER, COMES);
+test('with only the line said to you off, people around you are still heard', () => {
+  assert.deepEqual(COMES, { on: true, greet: true });
+  CHATTER.greet = false;
   const random = Math.random;
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 55);

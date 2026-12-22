@@ -1,4 +1,4 @@
-// Tinker: an overlay for adjusting a running game by hand, in the style of Dear ImGui. No dependencies, and it knows nothing about the game.
+// Tinker: an overlay for adjusting a running game by hand. No dependencies, and it knows nothing about the game.
 //
 //   const t = new Tinker({ id: 'mygame' });
 //   t.add('World/Fog', fog, { density: [0, .1], colour: 'color', on: true });   // these values, as these controls
@@ -191,11 +191,11 @@ class Row {
 // Each is given its row and returns { el, show(value) }. Add to these to make a new kind: Tinker.controls.curve = (row) => ({ el, show }).
 
 // Drag for a number. `at(event, start)` says where the pointer puts it; Ctrl-click or double-click types it in.
-function dragger(box, row, { get, set, at }) {
+function dragger(box, row, { get, set, at, field = box, click }) {
   const t = row.t, start = () => t.mark(row);
   let from = null, first = { at: -1e9 };
   box.addEventListener('pointerdown', (e) => {
-    if (e.button || box.querySelector('input')) return;
+    if (e.button || field.querySelector('input')) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) { type(); return; }
     if (e.timeStamp - first.at > 500) first = { at: e.timeStamp, steps: t.undo.length };
@@ -204,20 +204,20 @@ function dragger(box, row, { get, set, at }) {
     from = { x: e.clientX, v: get(), moved: false };
   });
   box.addEventListener('pointermove', (e) => { if (from && (from.moved || Math.abs(e.clientX - from.x) > 1)) { from.moved = true; set(at(e, from)); } });
-  const up = (e) => { if (from && !from.moved && e.type === 'pointerup' && box.dataset.jump) set(at(e, from)); from = null; };
+  const up = (e) => { const still = from && !from.moved && e.type === 'pointerup'; from = null; if (still && click) click(e, type); };
   box.addEventListener('pointerup', up);
   box.addEventListener('pointercancel', up);
   // The two clicks of a double-click were not meant as clicks: undone first.
   box.addEventListener('dblclick', () => { while (t.undo.length > first.steps) t.undoLast(); type(); });
   function type() {
-    if (box.querySelector('input')) return;
+    if (field.querySelector('input')) return;
     const i = el('input');
     i.value = +(get() ?? 0).toPrecision(6);
     let done = false;
     const end = (ok) => { if (done) return; done = true; const v = parseFloat(i.value); i.remove(); if (ok && Number.isFinite(v)) { start(); set(v, true); } };
     i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); end(e.key === 'Enter'); } });
     i.addEventListener('blur', () => end(true));
-    box.appendChild(i);
+    field.appendChild(i);
     i.focus(); i.select();
   }
 }
@@ -251,6 +251,7 @@ const boxes = (n, row, { get, set, step, names = '' }) => {
       get: () => get()[i],
       set: (v, typed) => { const a = get().slice(); a[i] = typed ? v : snap(v, step); set(a); },
       at: (e, f) => f.v + (e.clientX - f.x) * (e.shiftKey ? .1 : 1) * (step || Math.max(.002, Math.abs(f.v) * .01)),
+      click: (e, type) => type(),
     });
     wrap.append(c); cells.push(txt);
   }
@@ -258,22 +259,20 @@ const boxes = (n, row, { get, set, step, names = '' }) => {
 };
 
 const controls = {
+  // A track to slide along, and the number itself beside it: click that to type one, or drag it to nudge.
   number(row) {
-    const s = row.spec, box = el('div', 'num slide'), fill = el('i'), txt = el('span');
-    box.dataset.jump = 1;
-    box.append(fill, txt);
-    dragger(box, row, {
-      get: () => row.read(),
-      set: (v, typed) => { if (typed) { if (v > s.max) s.max = v; if (v < s.min) s.min = v; } row.edit(typed ? v : clamp(snap(v, s.step), s.min, s.max)); },
-      at: (e, f) => {
-        const r = box.getBoundingClientRect();
-        return e.shiftKey ? f.v + (e.clientX - f.x) / r.width * (s.max - s.min) * .1 : s.min + (e.clientX - r.left) / r.width * (s.max - s.min);
-      },
-    });
-    return { el: box, show(v) {
+    const s = row.spec, wrap = el('div', 'slide'), track = el('div', 'track'), fill = el('i'), knob = el('b'), box = el('div', 'num'), txt = el('span');
+    track.append(fill, knob); box.append(txt); wrap.append(track, box);
+    const get = () => row.read(), set = (v, typed) => { if (typed) { if (v > s.max) s.max = v; if (v < s.min) s.min = v; } row.edit(typed ? v : clamp(snap(v, s.step), s.min, s.max)); };
+    const along = (e) => { const r = track.getBoundingClientRect(); return s.min + (e.clientX - r.left) / r.width * (s.max - s.min); };
+    const nudge = (e, f) => f.v + (e.clientX - f.x) / track.clientWidth * (s.max - s.min) * (e.shiftKey ? .1 : 1);
+    dragger(track, row, { get, set, field: box, at: (e, f) => (e.shiftKey ? nudge(e, f) : along(e)), click: (e) => set(along(e)) });
+    dragger(box, row, { get, set, at: nudge, click: (e, type) => type() });
+    return { el: wrap, show(v) {
       if (s.loose && isNum(v) && (v > s.max || v < s.min)) { const [a, b] = rangeFor(v); s.min = Math.min(s.min, a); s.max = Math.max(s.max, b); }
-      txt.textContent = num(v);
-      fill.style.left = `${clamp((v - s.min) / (s.max - s.min || 1), 0, 1) * 100}%`;
+      const at = `${+(clamp((v - s.min) / (s.max - s.min || 1), 0, 1) * 100).toFixed(2)}%`, said = num(v);
+      if (txt.textContent !== said) txt.textContent = said;
+      if (knob.style.left !== at) { knob.style.left = at; fill.style.width = at; }
     } };
   },
   check(row) {
@@ -281,11 +280,20 @@ const controls = {
     b.addEventListener('click', () => { row.t.mark(row); row.edit(!row.read()); });
     return { el: b, show: (v) => b.classList.toggle('on', !!v) };
   },
+  // A few short ones side by side; more than that in a list, with a step to the one before and the one after.
   select(row) {
-    const s = el('select'), opts = row.spec.options;
+    const opts = row.spec.options, to = (i) => { row.t.mark(row); row.edit(opts[i][1]); }, now = (v) => opts.findIndex(([, o]) => same(o, v));
+    if (opts.length > 1 && opts.length <= 4 && opts.reduce((n, [name]) => n + name.length + 2, 0) <= 26) {
+      const seg = el('div', 'seg'), all = opts.map(([name], i) => { const b = el('button', '', name); b.addEventListener('click', () => to(i)); seg.append(b); return b; });
+      return { el: seg, show: (v) => { const i = now(v); all.forEach((b, k) => b.classList.toggle('on', k === i)); } };
+    }
+    const wrap = el('div', 'list'), s = el('select');
     opts.forEach(([name], i) => { const o = el('option', '', name); o.value = i; s.append(o); });
-    s.addEventListener('change', () => { row.t.mark(row); row.edit(opts[+s.value][1]); s.blur(); });
-    return { el: s, show: (v) => { const i = opts.findIndex(([, o]) => same(o, v)); if (+s.value !== i || s.selectedIndex < 0) s.value = i; } };
+    s.addEventListener('change', () => { to(+s.value); s.blur(); });
+    const step = (name, d) => { const b = el('button', 'btn', name); b.title = d < 0 ? 'The one before' : 'The next one'; b.addEventListener('click', () => to((now(row.read()) + d + opts.length) % opts.length)); return b; };
+    wrap.append(s);
+    if (opts.length > 2) wrap.append(step('\u2039', -1), step('\u203a', 1));
+    return { el: wrap, show: (v) => { const i = now(v); if (+s.value !== i || s.selectedIndex < 0) s.value = i; } };
   },
   // A row of buttons, one for each thing it can be set to.
   choice(row) {
@@ -325,97 +333,157 @@ const controls = {
     b.el.prepend(sw);
     return { el: b.el, show() { const p = get(), k = Math.max(1, p[0], p[1], p[2]); b.show(p); const c = row.read(), h = c?.isColor ? `#${c.getHexString()}` : `#${p.slice(0, 3).map((x) => hex2(x / k)).join('')}`; if (sw.value !== h && !sw.matches(':focus')) sw.value = h; } };
   },
-  // How a number has been going lately.
+  // How a number has been going lately, beside what it is now.
   plot(row) {
     const c = el('canvas', 'plot'), past = [];
-    c.width = 160; c.height = 34;
+    c.width = 440; c.height = 60;
     return { el: c, show(v) {
       past.push(+v || 0); if (past.length > 80) past.shift();
       const x = c.getContext('2d'), top = Math.max(row.spec.max || 0, ...past) || 1;
-      x.clearRect(0, 0, 160, 34); x.beginPath(); x.strokeStyle = '#9c9c9b';
-      past.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](i * 2, 33 - p / top * 31)); x.stroke();
-      x.fillStyle = '#fff'; x.font = '11px monospace'; x.fillText(num(Math.round(v * 10) / 10), 4, 12);
+      x.clearRect(0, 0, 440, 60); x.beginPath(); x.strokeStyle = '#b3ab9b'; x.lineWidth = 2.5; x.lineJoin = 'round';
+      past.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](112 + i * 4, 53 - p / top * 45)); x.stroke();
+      x.fillStyle = '#e9e4d8'; x.font = `24px ${THEME.mono}`; x.textBaseline = 'middle'; x.fillText(num(Math.round(v * 10) / 10), 16, 31);
     } };
   },
 };
 
+// The look of it, which a page can have its own way: new Tinker({ theme: { accent: '#c8453a', font: 'Quantico, sans-serif' } }).
+const THEME = { panel: '#1b1916', rail: '#141210', ink: '#e9e4d8', accent: '#c8453a', changed: '#dba844', font: 'system-ui, "Segoe UI", sans-serif', mono: 'ui-monospace, Consolas, monospace' };
 const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.win { position: fixed; z-index: 2147483000; display: none; flex-direction: column; min-width: 260px; max-width: 96vw; max-height: 96vh; overflow: hidden; resize: both; outline: 0;
-  background: rgba(15,15,15,.94); border: 1px solid rgba(110,110,128,.5); color: #fff; font: 12px/1.35 Consolas, "DejaVu Sans Mono", Menlo, monospace; user-select: none; }
+.win { --dim: color-mix(in srgb, var(--ink) 56%, var(--panel)); --line: color-mix(in srgb, var(--ink) 13%, transparent); --well: color-mix(in srgb, var(--ink) 9%, transparent); --well-hot: color-mix(in srgb, var(--ink) 17%, transparent);
+  position: fixed; z-index: 2147483000; display: none; flex-direction: column; min-width: 380px; max-width: 96vw; max-height: 98vh; overflow: hidden; outline: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 96%, transparent); border: 1px solid var(--line); box-shadow: 0 18px 60px rgba(0,0,0,.55); color: var(--ink); font: 13px/1.35 var(--font); user-select: none; }
 .win.on { display: flex; }
-.win.shut { resize: none; height: auto !important; }
-.win.shut > :not(.title) { display: none; }
-.title { flex: none; display: flex; gap: 6px; padding: 3px 6px; background: #294a7a; cursor: move; }
-.title b { font-weight: 400; flex: 1; }
-.title .arrow { cursor: pointer; width: 12px; }
-.bar { flex: none; display: flex; gap: 4px; padding: 6px; }
-.bar input, .bar select { flex: 1; min-width: 40px; }
-.sets { padding-bottom: 0; }
-.bar button:disabled { opacity: .4; pointer-events: none; }
-.body { flex: 1; overflow-y: auto; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: #4f4f4f #050505; }
-.foot { flex: none; padding: 2px 6px 4px; color: #a0a0a0; min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.foot:empty { display: none; }
-button, input, select { font: inherit; color: #fff; border: 0; border-radius: 0; outline: 0; margin: 0; }
-input, select, .num { height: 19px; padding: 2px 5px; background: rgba(41,74,122,.54); }
-input:focus, select:focus { background: rgba(66,150,250,.4); }
-select option { background: #141414; }
-.btn, .bar button { padding: 2px 7px; background: rgba(66,150,250,.4); cursor: pointer; white-space: nowrap; }
-.btn:hover, .bar button:hover { background: #4296fa; }
-.btn:active, .bar button:active, .bar button.on { background: #0f87fa; }
-.group { margin-top: 3px; }
-.group .group { margin-left: 10px; }
-.head { padding: 3px 5px; background: rgba(66,150,250,.31); cursor: pointer; }
-.group .group > .head { background: none; padding: 2px 3px; }
-.head:hover, .group .group > .head:hover { background: rgba(66,150,250,.6); }
-.head::before, .arrow::before { content: '\\25b6'; display: inline-block; width: 14px; font-size: 9px; }
-.open > .head::before, .win:not(.shut) .arrow::before { content: '\\25bc'; }
-.rows { padding: 3px 0 3px 4px; }
-.row { display: grid; grid-template-columns: minmax(0, 58%) minmax(0, 1fr) 15px 15px; gap: 6px; align-items: center; margin: 3px 0; }
+.win.shut { height: auto !important; }
+.win.shut > :not(.title, .edge) { display: none; }
+.edge { position: absolute; z-index: 2; touch-action: none; }
+.edge.l { left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.edge.r { right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.edge.b { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+.win.shut .edge.b { display: none; }
+.title { flex: none; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px 0 16px; background: var(--rail); border-bottom: 1px solid var(--line); cursor: move; touch-action: none; }
+.win.shut .title { border-bottom: 0; }
+.title b { flex: 1; font-weight: 700; font-size: 15px; letter-spacing: .02em; }
+.title.bare { height: 26px; padding: 0 5px; }
+.bare b { height: 4px; margin: 0 auto 0 calc(50% - 18px); flex: 0 0 36px; border-radius: 2px; background: var(--well-hot); }
+.bare:hover b { background: var(--dim); }
+.bare .fold { height: 22px; }
+.fold { width: 28px; height: 28px; padding: 0; border-radius: 7px; background: none; cursor: pointer; }
+.fold:hover { background: var(--well-hot); }
+.fold::before, .head::before { content: ''; display: block; width: 7px; height: 7px; border: solid var(--dim); border-width: 0 2px 2px 0; }
+.fold::before { margin: 0 auto; transform: translateY(2px) rotate(-135deg); }
+.win.shut .fold::before { transform: translateY(-2px) rotate(45deg); }
+.main { flex: 1; min-height: 0; display: flex; }
+.side { flex: none; width: 138px; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); }
+.side .find { margin: 10px 8px 8px; }
+.nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; scrollbar-width: none; }
+.nav button, .tally { display: flex; align-items: center; width: 100%; padding: 7px 9px; border-radius: 7px; background: none; color: var(--dim); text-align: left; cursor: pointer; }
+.nav button:hover, .tally:hover { color: var(--ink); background: var(--well); }
+.nav button.on { color: var(--ink); background: var(--well-hot); box-shadow: inset 3px 0 var(--accent); }
+.nav button.some::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--changed); }
+.nav button.none { opacity: .4; }
+.tally { flex: none; width: auto; margin: 0 8px 8px; }
+.tally i { min-width: 22px; margin-left: auto; padding: 1px 6px; border-radius: 9px; background: var(--well); color: var(--dim); font: normal 12px/1.4 var(--mono); text-align: center; }
+.tally.any i { background: var(--changed); color: #1a1610; }
+.tally.on { color: var(--ink); background: var(--well-hot); box-shadow: inset 3px 0 var(--changed); }
+.page { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 14px 18px 16px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent; }
+.page h2 { margin: 0 0 10px; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.page .empty { color: var(--dim); }
+.foot { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 10px; background: var(--rail); border-top: 1px solid var(--line); }
+.foot select, .foot input { flex: 1; min-width: 96px; }
+.note { flex-basis: 100%; color: var(--changed); padding: 0 3px; }
+.note:empty { display: none; }
+button, input, select { font: inherit; color: inherit; border: 0; outline: 0; margin: 0; }
+:is(button, input, select):focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 45%, transparent); }
+input, select, .num { height: 26px; padding: 0 8px; border-radius: 7px; background: var(--well); }
+input::placeholder { color: var(--dim); }
+input:hover, select:hover, .num:hover { background: var(--well-hot); }
+select { appearance: none; padding-right: 24px; cursor: pointer; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(-45deg, transparent 50%, var(--dim) 50%); background-size: 5px 5px; background-position: calc(100% - 14px) 11px, calc(100% - 9px) 11px; background-repeat: no-repeat; }
+select option { background: var(--panel); color: var(--ink); }
+.btn { height: 26px; padding: 0 11px; border-radius: 7px; background: var(--well); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--well-hot); }
+.btn:active { background: var(--accent); }
+.btn:disabled { opacity: .35; pointer-events: none; }
+.group { margin-top: 10px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.group .group { margin: 6px 0 4px; }
+.head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; font-weight: 700; cursor: pointer; }
+.head:hover { background: var(--well); }
+.head::before { flex: none; transform: rotate(-45deg); }
+.open > .head::before { transform: translateY(-2px) rotate(45deg); }
+.rows { padding: 0 12px 10px; }
+.row { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr) 34px; gap: 10px; align-items: center; min-height: 32px; }
+.row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--ink) 82%, var(--panel)); }
 .row > select, .row > input { width: 100%; }
-.row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row.wide { display: inline-block; margin: 2px 4px 2px 0; }
-.row.wide > label, .row.wide > .lock, .row.wide > .back { display: none; }
-.num { position: relative; overflow: hidden; text-align: center; cursor: ew-resize; touch-action: none; }
-.num span { position: relative; pointer-events: none; }
-.num:hover { background: rgba(66,150,250,.4); }
-.num input { position: absolute; inset: 0; width: 100%; text-align: center; background: #16304f; }
-.num i { position: absolute; top: 2px; bottom: 2px; width: 9px; margin-left: -4px; background: #3d85e0; pointer-events: none; }
-.slide { padding: 2px 6px; }
-.many { display: flex; gap: 3px; }
-.many.wrap { flex-wrap: wrap; }
-.many .num { flex: 1; min-width: 0; padding: 2px 1px; }
-.swatch { flex: none; width: 21px; padding: 0; background: none; cursor: pointer; }
-.swatch::-webkit-color-swatch-wrapper { padding: 1px; }
-.swatch::-webkit-color-swatch { border: 1px solid rgba(110,110,128,.5); border-radius: 0; }
-.check { width: 19px; height: 19px; background: rgba(41,74,122,.54); position: relative; cursor: pointer; }
-.check:hover { background: rgba(66,150,250,.4); }
-.check.on::after { content: ''; position: absolute; left: 6px; top: 2px; width: 6px; height: 11px; border: solid #4296fa; border-width: 0 2px 2px 0; transform: rotate(40deg); }
-.read { color: #b8b8b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plot { width: 100%; height: 34px; background: rgba(41,74,122,.54); }
-.lock, .back { width: 15px; height: 15px; padding: 0; background: none; color: #6a6a6a; cursor: pointer; font-size: 11px; line-height: 15px; text-align: center; }
-.lock { opacity: .35; }
-.row:hover .lock, .lock.on { opacity: 1; }
-.lock.on { color: #ffb84a; }
-.lock:hover, .back:hover { color: #fff; }
+.row.wide { display: inline-block; min-height: 0; margin: 5px 6px 3px 0; }
+.row.wide > label, .row.wide > .acts { display: none; }
+.acts { display: flex; justify-content: flex-end; }
+.num { position: relative; overflow: hidden; text-align: center; cursor: ew-resize; touch-action: none; font: 12px/26px var(--mono); }
+.num span { pointer-events: none; }
+.num input { position: absolute; inset: 0; width: 100%; padding: 0 4px; text-align: center; background: var(--ink); color: var(--panel); }
+.slide { display: flex; align-items: center; gap: 10px; }
+.slide .num { flex: none; width: 60px; padding: 0 4px; }
+.track { flex: 1; min-width: 0; height: 26px; position: relative; cursor: pointer; touch-action: none; }
+.track::before, .track i { content: ''; position: absolute; left: 0; top: 11px; height: 4px; border-radius: 2px; background: var(--well-hot); }
+.track::before { right: 0; }
+.track i { background: color-mix(in srgb, var(--ink) 62%, var(--panel)); }
+.track b { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.5); transition: scale .1s; }
+.track:hover b { scale: 1.15; }
+.track:active b { scale: 1.3; }
+.many { display: flex; gap: 4px; }
+.many.wrap { flex-wrap: wrap; gap: 5px; }
+.many .num { flex: 1; min-width: 0; padding: 0 1px; font-size: 11px; letter-spacing: -.04em; }
+.many .num[data-n]::before { content: attr(data-n); margin-right: 4px; color: var(--dim); text-transform: uppercase; }
+.seg { display: flex; padding: 2px; border-radius: 8px; background: var(--well); }
+.seg button { flex: 1 1 auto; height: 22px; padding: 0 7px; border-radius: 6px; background: none; color: var(--dim); cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--ink); color: var(--panel); }
+.list { display: flex; gap: 4px; }
+.list select { flex: 1; min-width: 0; }
+.list .btn { flex: none; width: 24px; padding: 0; }
+.swatch { flex: none; width: 34px; padding: 0; background: none; cursor: pointer; }
+.swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 7px; }
+.check { width: 42px; height: 22px; padding: 0; border-radius: 11px; background: var(--well-hot); position: relative; cursor: pointer; transition: background .12s; }
+.check::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--dim); transition: translate .12s, background .12s; }
+.check.on { background: var(--accent); }
+.check.on::after { translate: 20px 0; background: #fff; }
+.read { color: var(--dim); font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot { width: 100%; height: 30px; margin: 3px 0; border-radius: 7px; background: var(--well); }
+.lock, .back { width: 17px; height: 20px; padding: 0; background: none; color: var(--dim); cursor: pointer; font-size: 13px; line-height: 20px; text-align: center; }
+.lock { opacity: 0; font-size: 10px; }
+.row:hover .lock, .lock:focus-visible, .lock.on { opacity: 1; }
+.lock.on { color: var(--accent); }
+.lock:hover, .back:hover { color: var(--ink); }
 .back { visibility: hidden; }
-.changed > .back { visibility: visible; color: #4296fa; }
-.changed > label { color: #9cc8ff; }
+.changed .back { visibility: visible; color: var(--changed); }
+.changed label { color: var(--changed); }
+.changed .track i { background: var(--changed); }
 `;
 
 const NOTHING = { values: {}, plugins: {} };
+// A copy of a set of changes, each marked as still to be put on, and why.
+const due = (snap, why) => { const s = JSON.parse(JSON.stringify(snap)); for (const v of Object.values(s.values)) v.due = why; return s; };
 
 export class Tinker {
   // presets: ones that come with the game, by name, each as Copy gives it. base and rebase: when the game's own values have moved, a higher
-  // number, and rebase(saved) to put what was kept from before in order (once).
-  constructor({ id = 'tinker', title = 'Tinker', store, raf, presets = {}, base = 1, rebase } = {}) {
-    Object.assign(this, { id, title, builtIn: presets, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
+  // number, and rebase(saved) to put what was kept from before in order (once). start: the preset to begin on, put on the first time for
+  // anyone with nothing of their own. theme: its colours and typefaces (THEME).
+  constructor({ id = 'tinker', title = 'Tinker', store, raf, presets = {}, start, base = 1, rebase, theme = {} } = {}) {
+    Object.assign(this, { id, title, theme, builtIn: presets, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
     this.store = store !== undefined ? store : globalThis.localStorage;
     this.raf = raf || globalThis.requestAnimationFrame?.bind(globalThis) || (() => {});
     this.saved = { values: {}, plugins: {}, presets: {}, preset: '', ui: {} };
     try { Object.assign(this.saved, JSON.parse(this.store.getItem(`tinker:${id}`) || '{}')); } catch { /* nothing kept, or no storage */ }
     if ((this.saved.base ?? 1) < base) { if (rebase) rebase(this.saved); this.saved.base = base; this.save(); }
+    if (presets[start] && !this.saved.started) {
+      const s = this.saved, own = s.preset || [s.values, s.plugins, s.presets].some((o) => Object.keys(o).length);
+      if (!own) Object.assign(s, { ...due(presets[start], 'first'), preset: start });
+      s.started = true; this.save();
+    }
+    // Closed with a change not written yet.
+    if (this.store) globalThis.addEventListener?.('pagehide', () => { if (this.saveIn > 0) this.save(); });
   }
 
   // True if there is anything kept from last time to put back, without having to make one of these to find out.
@@ -539,24 +607,25 @@ export class Tinker {
     this.did(() => this.swap(was, had));
   }
   swap(snap, preset) {
-    snap = JSON.parse(JSON.stringify({ ...NOTHING, ...snap }));
+    snap = due({ ...NOTHING, ...snap }, 'now');
     for (const r of this.allRows()) if (!r.spec.own && (r.locked || r.isChanged)) r.reset();
     for (const p of this.plugins) if (p.reset) p.reset();
     Object.assign(this.saved, { values: snap.values, plugins: snap.plugins, preset });
     for (const r of this.allRows()) if (!r.spec.own && snap.values[r.id]) this.waiting.set(r, snap.values[r.id]);
     for (const p of this.plugins) if (p.load && snap.plugins[p.name]) p.load(snap.plugins[p.name]);
-    this.changedAt();
+    this.keepNow();
   }
 
   preset(name) { return this.saved.presets[name] || this.builtIn[name]; }
   loadPreset(name) { const p = this.preset(name); this.putOn(p || NOTHING, p ? name : ''); }
-  savePreset(name) { if (!name || this.builtIn[name]) { this.note('That name is taken'); return; } this.saved.presets[name] = this.snapshot(); this.saved.preset = name; this.changedAt(); }
+  // One of your own can have the name of one that comes with the game, if it had it first: it is yours that is used, until it is deleted.
+  savePreset(name) { if (!name || (this.builtIn[name] && !this.saved.presets[name])) { this.note('That name is taken'); return; } this.saved.presets[name] = this.snapshot(); this.saved.preset = name; this.keepNow(); }
   deletePreset(name) {
     const p = this.saved.presets[name];
     if (!p) return;
-    delete this.saved.presets[name]; this.saved.preset = '';
-    this.did(() => { this.saved.presets[name] = p; this.saved.preset = name; this.changedAt(); });
-    this.changedAt();
+    delete this.saved.presets[name]; this.saved.preset = this.builtIn[name] ? name : '';
+    this.did(() => { this.saved.presets[name] = p; this.saved.preset = name; this.keepNow(); });
+    this.keepNow();
   }
   revert() { this.loadPreset(this.saved.preset); }
   resetAll() { this.loadPreset(''); }
@@ -569,6 +638,8 @@ export class Tinker {
 
   // Kept for next time, a moment after the last change.
   changedAt() { this.saveIn = 20; this.wake(); }
+  // Which preset is on is kept there and then: the page may be closed the moment after.
+  keepNow() { this.changedAt(); this.save(); }
   save() {
     const now = this.snapshot(), live = new Set(this.allRows().filter((r) => !r.group.opts.keep).map((r) => r.id));
     this.saved.values = Object.fromEntries(Object.entries(now.values).filter(([id]) => !live.has(id)));
@@ -577,14 +648,20 @@ export class Tinker {
     if (this.pick) this.presets();
   }
 
-  // Put back what was kept, once there is something to put it on. If the game itself now has that value, there is nothing to do.
+  // Put back what was kept, once there is something to put it on. If the game itself now has that value, there is nothing to do. What the
+  // game keeps itself (`saved`) may have been changed since on its own settings page: that stands, unless a preset has just been put on (due),
+  // and the preset to begin on ('first') leaves alone what somebody has already set.
   restore(row, k) {
     const now = row.read();
     if (now === undefined) return;
     this.waiting.delete(row);
-    const there = same(now, k.to), own = row.group.opts.saved;   // `saved`: the game keeps this itself, so it is there already
+    const there = same(now, k.to), own = row.group.opts.saved;
     if (there && !k.lock && !own) { delete this.saved.values[row.id]; return; }
-    row.from = copy(there && own ? k.from : now); row.changed = true;
+    if (own && !there && k.from !== undefined) {
+      if (k.due === 'first' && !same(now, k.from)) { delete this.saved.values[row.id]; return; }
+      if (!k.due) { row.from = copy(k.from); row.changed = true; return; }
+    }
+    row.from = copy(there && own ? k.from ?? now : now); row.changed = true;
     row.write(k.to);
     if (k.lock) row.lock(true);
   }
@@ -621,29 +698,43 @@ export class Tinker {
 
   build() {
     if (this.win) return;
-    const host = this.host = el('div'), ui = this.saved.ui;
+    const host = this.host = el('div'), ui = this.saved.ui, V = 2;
+    // Where the window was, and what was open in it, are for this window: not for how it was before.
+    if (ui.v !== V) { for (const k of Object.keys(ui)) delete ui[k]; ui.v = V; }
     this.root = host.attachShadow({ mode: 'open' });
-    const style = el('style'), win = this.win = el('div', 'win');
+    const style = el('style'), win = this.win = el('div', 'win'), wide = Math.min(ui.w ?? 560, innerWidth - 16), high = Math.min(ui.h ?? 760, innerHeight - 32);
     style.textContent = CSS;
     win.tabIndex = -1;
-    Object.assign(win.style, { left: `${ui.x ?? 20}px`, top: `${ui.y ?? 20}px`, width: `${ui.w ?? 380}px`, height: `${ui.h ?? 560}px` });
-    const bar = el('div', 'title'), arrow = el('span', 'arrow'), tools = el('div', 'bar'), find = this.find = el('input');
-    bar.append(arrow, el('b', '', this.title));
-    find.placeholder = 'Filter';
-    const btn = (name, f) => { const b = el('button', '', name); if (f) b.addEventListener('click', f); tools.append(b); return b; };
-    tools.append(find);
-    this.only = btn('0 changed', () => { this.only.classList.toggle('on'); this.layout(); });
-    const hold = btn('Before');
-    hold.addEventListener('pointerdown', (e) => { hold.setPointerCapture(e.pointerId); this.before(true); });
-    for (const k of ['pointerup', 'pointercancel']) hold.addEventListener(k, () => this.before(false));
-    btn('Copy', () => { const s = this.report(); if (!s) { this.note('Nothing changed'); return; } navigator.clipboard.writeText(s).then(() => this.note(`Copied ${this.count}`), () => this.note('Could not copy')); });
-    // Presets. The first is the game as it is.
-    const sets = el('div', 'bar sets'), name = el('input');
+    for (const [k, v] of Object.entries({ ...THEME, ...this.theme })) win.style.setProperty(`--${k}`, v);
+    // Down the right-hand side, to begin with, out of the way of what most games have on the left.
+    Object.assign(win.style, { left: `${clamp(ui.x ?? innerWidth, 0, Math.max(0, innerWidth - wide - 16))}px`, top: `${clamp(ui.y ?? 16, 0, Math.max(0, innerHeight - 60))}px`, width: `${wide}px`, height: `${high}px` });
+    const btn = (box, name, f) => { const b = el('button', 'btn', name); if (f) b.addEventListener('click', f); box.append(b); return b; };
+
+    // With no title there is only a grip to move it by.
+    const bar = el('div', this.title ? 'title' : 'title bare'), fold = el('button', 'fold');
+    fold.title = 'Fold away';
+    bar.append(el('b', '', this.title), fold);
+
+    // Down the side: a search over everything, what has been changed, and what there is.
+    const main = el('div', 'main'), side = el('div', 'side'), find = this.find = el('input', 'find');
+    find.placeholder = 'Search'; find.spellcheck = false;
+    this.only = el('button', 'tally', 'Changed');
+    this.tally = el('i');
+    this.only.append(this.tally);
+    this.only.addEventListener('click', () => { this.only.classList.toggle('on'); this.layout(); this.body.scrollTop = 0; });
+    this.nav = el('div', 'nav');
+    this.body = el('div', 'page');
+    side.append(find, this.only, this.nav);
+    main.append(side, this.body);
+
+    // Along the foot: presets (the first is the game as it is), and what to do with your changes.
+    const foot = el('div', 'foot'), name = el('input');
+    this.foot = el('div', 'note');
     this.pick = el('select');
     name.placeholder = 'Name'; name.style.display = 'none';
     const ask = (on) => { name.style.display = on ? '' : 'none'; this.pick.style.display = on ? 'none' : ''; if (on) { name.value = ''; name.focus(); } };
-    const act = (label, f) => { const b = el('button', '', label); b.addEventListener('click', () => { f(); this.presets(); }); sets.append(b); return b; };
-    sets.append(this.pick, name);
+    const act = (label, f) => btn(foot, label, () => { f(); this.presets(); });
+    foot.append(this.foot, this.pick, name);
     this.pick.addEventListener('change', () => { this.loadPreset(this.pick.value); this.pick.blur(); this.presets(); });
     name.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== 'Escape') return; e.stopPropagation(); if (e.key === 'Enter') this.savePreset(name.value.trim()); ask(false); this.presets(); });
     name.addEventListener('blur', () => ask(false));
@@ -651,24 +742,32 @@ export class Tinker {
     act('Save as', () => ask(true));
     this.undoEdits = act('Revert', () => this.revert());
     this.bin = act('Delete', () => this.deletePreset(this.saved.preset));
-    this.body = el('div', 'body');
-    this.foot = el('div', 'foot');
-    win.append(bar, sets, tools, this.body, this.foot);
+    const hold = btn(foot, 'Before');
+    hold.title = 'Hold to see it without your changes';
+    hold.addEventListener('pointerdown', (e) => { hold.setPointerCapture(e.pointerId); this.before(true); });
+    for (const k of ['pointerup', 'pointercancel']) hold.addEventListener(k, () => this.before(false));
+    btn(foot, 'Copy', () => { const s = this.report(); if (!s) { this.note('Nothing changed'); return; } navigator.clipboard.writeText(s).then(() => this.note(`Copied ${this.count}`), () => this.note('Could not copy')); });
+    win.append(bar, main, foot);
     this.root.append(style, win);
     document.body.append(host);
 
-    arrow.addEventListener('click', () => { win.classList.toggle('shut'); this.keepUI(); });
+    fold.addEventListener('click', () => { win.classList.toggle('shut'); this.keepUI(); });
     if (ui.shut) win.classList.add('shut');
-    bar.addEventListener('pointerdown', (e) => {
-      if (e.target === arrow) return;
-      const r = win.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-      bar.setPointerCapture(e.pointerId);
-      const move = (m) => { win.style.left = `${clamp(m.clientX - dx, 60 - r.width, innerWidth - 40)}px`; win.style.top = `${clamp(m.clientY - dy, 0, innerHeight - 24)}px`; };
-      const up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); this.keepUI(); };
-      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
+    // Moved by its title, and made larger or smaller by its edges.
+    const drag = (box, begin) => box.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target === fold) return;
+      const move = begin(win.getBoundingClientRect(), e);
+      box.setPointerCapture(e.pointerId);
+      const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); this.keepUI(); };
+      box.addEventListener('pointermove', move); box.addEventListener('pointerup', up);
     });
-    new ResizeObserver(() => { if (this.open) this.keepUI(); }).observe(win);
-    find.addEventListener('input', () => this.layout());
+    drag(bar, (r, e) => (m) => { win.style.left = `${clamp(r.left + m.clientX - e.clientX, 80 - r.width, innerWidth - 60)}px`; win.style.top = `${clamp(r.top + m.clientY - e.clientY, 0, innerHeight - 42)}px`; });
+    const edge = (k, begin) => { const b = el('div', `edge ${k}`); win.append(b); drag(b, begin); };
+    edge('l', (r, e) => (m) => { const w = clamp(r.width - m.clientX + e.clientX, 380, r.right); win.style.width = `${w}px`; win.style.left = `${r.right - w}px`; });
+    edge('r', (r, e) => (m) => { win.style.width = `${clamp(r.width + m.clientX - e.clientX, 380, innerWidth - r.left)}px`; });
+    edge('b', (r, e) => (m) => { win.style.height = `${clamp(r.height + m.clientY - e.clientY, 260, innerHeight - r.top)}px`; });
+    find.addEventListener('input', () => { this.layout(); this.body.scrollTop = 0; });
+    find.addEventListener('keydown', (e) => { if (e.key === 'Escape' && find.value) { e.stopPropagation(); find.value = ''; this.layout(); } });
     // What is done in here stays in here: no clicks through to the game, and no keys either while something is being typed (function keys
     // aside, which are likely what opens and shuts this).
     for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu']) host.addEventListener(k, (e) => e.stopPropagation());
@@ -687,7 +786,7 @@ export class Tinker {
   presets() {
     const { presets, preset } = this.saved, edited = this.edited;
     this.pick.textContent = '';
-    for (const n of ['', ...Object.keys(this.builtIn), ...Object.keys(presets).sort()]) { const o = el('option', '', (n || 'Default') + (n === preset && edited ? ' *' : '')); o.value = n; this.pick.append(o); }
+    for (const n of new Set(['', ...Object.keys(this.builtIn), ...Object.keys(presets).sort()])) { const o = el('option', '', (n || 'Default') + (n === preset && edited ? ' *' : '')); o.value = n; this.pick.append(o); }
     this.pick.value = preset;
     this.undoEdits.disabled = !edited;
     this.bin.disabled = !presets[preset];
@@ -701,66 +800,96 @@ export class Tinker {
     this.changedAt();
   }
 
-  isOpen(path) { return (this.saved.ui.open || []).includes(path); }
+  // Each part of a page folds. One that nobody has folded either way is open if it is short, and not one of a great many.
+  isOpen(path) {
+    const said = this.saved.ui.folds?.[path];
+    if (said !== undefined) return said;
+    const g = this.groups.get(path), top = path.split('/')[0];
+    return path === top || (!!g && !g.fill && g.rows.length <= 14 && path.split('/').length === 2 && [...this.groups.keys()].filter((p) => p.startsWith(`${top}/`)).length <= 6);
+  }
 
-  // The tree of groups, or with a filter (or only what has been changed) just the ones with something to show, all of them open.
+  // The parts there are down the side, and the one you are on beside them. With a search, or only what has been changed, everything that
+  // fits, whichever part it is in.
   layout() {
     if (!this.win) return;
     this.dirty = false;
-    const q = this.find.value.trim().toLowerCase(), only = this.only.classList.contains('on'), sift = !!q || only;
+    const q = this.find.value.trim().toLowerCase(), only = this.only.classList.contains('on'), sift = !!q || only, ui = this.saved.ui;
     const words = q.split(/\s+/), hit = (g, r) => r.here && (!only || r.isChanged) && words.every((w) => `${g.path} ${r.label}`.toLowerCase().includes(w));
-    if (sift) for (const g of this.groups.values()) this.fill(g);
-    const keep = this.body.scrollTop;
+    if (sift) for (const g of [...this.groups.values()]) this.fill(g);
+    const there = (g) => (sift ? g.rows.some((r) => hit(g, r)) : !!g.fill || g.rows.some((r) => r.here)), top = (g) => g.path.split('/')[0];
+    const tops = new Map();
+    for (const g of this.groups.values()) if (g.fill || g.rows.some((r) => r.here)) tops.set(top(g), tops.get(top(g)) || there(g));
+    if (!tops.has(ui.at)) ui.at = tops.keys().next().value;
+
+    this.nav.textContent = '';
+    this.links = new Map();
+    for (const [name, any] of tops) {
+      const b = el('button', `${!sift && name === ui.at ? 'on' : ''}${any ? '' : ' none'}`, name);
+      b.addEventListener('click', () => { this.find.value = ''; this.only.classList.remove('on'); ui.at = name; this.changedAt(); this.layout(); this.body.scrollTop = 0; });
+      this.nav.append(b); this.links.set(name, b);
+    }
+
+    const keep = this.body.scrollTop, nodes = new Map();
     this.body.textContent = '';
-    const nodes = new Map();
+    this.body.append(el('h2', '', q ? 'Found' : only ? 'Changed' : ui.at || ''));
+    // Without a search, the part itself has no fold: it is the page.
     const node = (path) => {
       if (nodes.has(path)) return nodes.get(path);
-      const cut = path.lastIndexOf('/'), up = cut < 0 ? null : node(path.slice(0, cut));
-      const box = el('div', 'group'), head = el('div', 'head', path.slice(cut + 1)), inner = el('div', 'rows'), open = sift || this.isOpen(path);
-      const n = { box, inner, path, open };
-      box.classList.toggle('open', open);
+      const cut = path.lastIndexOf('/'), up = cut < 0 ? null : node(path.slice(0, cut)), open = sift || this.isOpen(path), inner = el('div', 'rows');
+      const n = { inner, open };
+      nodes.set(path, n);
+      if (!up && !sift) { inner.className = ''; this.body.append(inner); return n; }
+      const box = el('div', `group${open ? ' open' : ''}`), head = el('div', 'head', path.slice(cut + 1));
       box.append(head);
       if (open) box.append(inner);
-      head.addEventListener('click', () => {
-        const list = new Set(this.saved.ui.open || []);
-        if (list.has(path)) list.delete(path); else list.add(path);
-        this.saved.ui.open = [...list];
-        this.changedAt(); this.layout();
-      });
+      head.addEventListener('click', () => { if (sift) return; (ui.folds ||= {})[path] = !open; this.changedAt(); this.layout(); });
       (up ? up.inner : this.body).append(box);
-      nodes.set(path, n);
       return n;
     };
     this.live = [];
     for (const g of [...this.groups.values()]) {
-      if (sift ? !g.rows.some((r) => hit(g, r)) : !g.fill && !g.rows.some((r) => r.here)) continue;
+      if (!there(g) || (!sift && top(g) !== ui.at)) continue;
       const n = node(g.path);
-      if (!n.open || !this.shownAll(g.path, sift)) continue;
+      if (!sift && !this.shownAll(g.path)) continue;
       this.fill(g);
       const rows = el('div');
       for (const r of g.rows) if (sift ? hit(g, r) : r.here) { if (!r.view) this.draw(r); rows.append(r.view.box); this.live.push(r); }
       n.inner.prepend(rows);
     }
+    if (sift && !this.live.length) this.body.append(el('div', 'empty', only && !q ? 'Nothing changed yet' : 'Nothing by that name'));
     this.body.scrollTop = keep;
     this.show();
   }
 
-  shownAll(path, sift) { if (sift) return true; const p = path.split('/'); return p.every((_, i) => this.isOpen(p.slice(0, i + 1).join('/'))); }
+  // Turn to it, with everything it is in unfolded.
+  reveal(path) {
+    const p = path.split('/');
+    this.saved.ui.at = p[0];
+    p.forEach((_, i) => { (this.saved.ui.folds ||= {})[p.slice(0, i + 1).join('/')] = true; });
+    this.changedAt(); this.layout();
+  }
+
+  shownAll(path) { const p = path.split('/'); return p.every((_, i) => this.isOpen(p.slice(0, i + 1).join('/'))); }
   fill(g) { if (g.fill) { const f = g.fill; g.fill = null; f(this); } }
 
   draw(r) {
-    const c = (controls[r.spec.kind] || controls.read)(r), box = el('div', `row${c.wide ? ' wide' : ''}`), lab = el('label', '', r.label), lock = el('button', 'lock', '\u25cf'), back = el('button', 'back', '\u21ba');
-    lock.title = 'Lock'; back.title = 'Reset'; lab.title = r.label;
+    const c = (controls[r.spec.kind] || controls.read)(r), box = el('div', `row${c.wide ? ' wide' : ''}`), lab = el('label', '', r.label), acts = el('div', 'acts'), lock = el('button', 'lock', '\u25cf'), back = el('button', 'back', '\u21ba');
+    lock.title = 'Hold it there'; back.title = 'Put it back'; lab.title = r.label;
     if (r.spec.own || r.spec.hold === false || ['read', 'plot', 'choice', 'button'].includes(r.spec.kind)) lock.style.visibility = 'hidden';
     lock.addEventListener('click', () => { this.mark(r); r.lock(!r.locked); });
     back.addEventListener('click', () => { this.mark(r); r.reset(); });
-    box.append(c.el, lab, lock, back);
+    acts.append(lock, back);
+    box.append(lab, c.el, acts);
     r.view = { box, lock, show: c.show };
   }
 
   show() {
     if (this.dirty) { this.layout(); return; }
-    this.only.textContent = `${this.count} changed`;
+    const n = this.count, some = new Set();
+    this.tally.textContent = n;
+    this.only.classList.toggle('any', n > 0);
+    for (const g of this.groups.values()) if (g.rows.some((r) => r.isChanged)) some.add(g.path.split('/')[0]);
+    for (const [name, b] of this.links || []) b.classList.toggle('some', some.has(name));
     for (const r of this.live || []) {
       const v = r.spec.kind === 'button' || r.spec.kind === 'choice' ? null : r.read();
       if (v !== undefined && v !== null) r.view.show(v);
