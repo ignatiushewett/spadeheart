@@ -108,7 +108,7 @@ export const CREW_ARMOUR = [
 ];
 // The guns a settlement's armourer will fit a companion out with, and their price.
 export const CREW_GUNS = { pistol: 160, shotgun: 440, smg: 520, crossbow: 600, sniper: 760, rifle: 980, lmg: 2100 };
-export const CREW_GUN_NAMES = { pistol: '9mm Pistol', shotgun: 'Pump Shotgun', smg: 'MP5 SMG', crossbow: 'Crossbow', sniper: 'Deer Rifle', rifle: 'M4 Assault Rifle', lmg: 'M249 LMG', bat: 'Baseball Bat', machete: 'Machete', katana: 'Sword', axe: 'Fire Axe', spear: 'Spear' };
+export const CREW_GUN_NAMES = { pistol: '9mm Pistol', shotgun: 'Pump Shotgun', smg: 'MP5 SMG', crossbow: 'Crossbow', sniper: 'Deer Rifle', rifle: 'Assault Rifle', lmg: 'M249 LMG', bat: 'Baseball Bat', machete: 'Machete', katana: 'Sword', axe: 'Fire Axe', spear: 'Spear' };
 export const crewGunStats = (w) => NPC_GUNS[w] || null;
 // Which armour someone is wearing, read off their clothes: a fatigues-wearing soldier already counts as padded.
 export const crewArmourTier = (n) => {
