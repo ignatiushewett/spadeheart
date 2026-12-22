@@ -1,5 +1,6 @@
 import { drawGrid, portrait } from '../people/connections.js';
-import { contactId, giverOf, meet, placeContacts, remember, strength } from '../people/relationships.js';
+import { dressMenu } from './mainmenu.js';
+import { askerOf, contactId, meet, placeContacts, remember, strength } from '../people/relationships.js';
 // HTML overlay: HUD, menus, inventory, trading, dialogue, maps.
 import { WX, WZ, CS, G } from '../../shared/constants.js';
 import { ROLES } from '../../shared/layout.js';
@@ -215,6 +216,9 @@ function companionArrow(x, px, pz, ang, k) {
   x.restore();
 }
 
+// How a quest ended, on the page of whoever it was for.
+const QUEST_END = { done: 'Completed', failed: 'Failed', left: 'Abandoned' };
+
 export class UI {
   constructor(game) {
     this.g = game;
@@ -249,8 +253,6 @@ export class UI {
     click('m-chars', () => this.openCharacters());
     click('m-continue', () => g.continueGame());
     click('ch-back', () => this.open('menu'));
-    // The structure builder is a page of its own next to the game's (builder/), in the same window.
-    click('m-builder', () => { location.href = 'tools/builder/index.html'; });
     click('m-settings', () => { this.fillSettings?.(); this.open('settings'); });
     click('m-controls', () => this.open('controls'));
     click('ng-back', () => this.open('menu'));
@@ -328,6 +330,7 @@ export class UI {
     if (remember && this.modal && this.modal !== name) this.prevModal.push(this.modal);
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('on'));
     this.modal = name;
+    if (name === 'menu') this.dressMenu();
     if (name) $(name).classList.add('on');
   }
 
@@ -553,6 +556,9 @@ export class UI {
       this.toast('Every save has been deleted.');
     });
   }
+
+  // The title screen as it is set to be laid out (mainmenu.js).
+  dressMenu() { dressMenu($('menu'), this.g.settings); }
 
   setContinue(who) {
     const b = $('m-continue');
@@ -1559,7 +1565,7 @@ export class UI {
     }
     const quests = new Map();
     for (const job of g.jobs.active) {
-      const c = giverOf(book,job);
+      const c = askerOf(book,job);
       if (c) quests.set(c.id, [...(quests.get(c.id) || []), job]);
     }
     const self = { key:'p:self', name:players[0].name, self:true, x:0, y:0,
@@ -1594,11 +1600,19 @@ export class UI {
     if (!chosen) { box.innerHTML = '<div class="dt">???</div>'; return; }
     if (chosen.player) { this.renderPlayerCard(chosen.player); return; }
     const c = chosen.contact;
-    const notes = (chosen.quest || []).map(job => {
+    // What they have had you do: anything still going first, then all of it that is over, the latest at the top. Then what they told you.
+    const going = (chosen.quest || []).map(job => {
       const desc = job.desc || stepsOf(job, this.stepCtx())?.find(step => !step.done)?.text;
       return '<div class="link-quest">'+esc(job.title)+(desc ? '<p>'+esc(desc)+'</p>' : '')+'</div>';
-    }).join('') +
-      Object.values(c?.answers || {}).map(a => '<details class="link-note"><summary>'+esc(a.ask)+'</summary>'+esc(a.answer)+'</details>').join('');
+    });
+    const over = (c?.quests || []).slice().reverse().map(q => {
+      const pay = [q.pay && SP+' '+fmt(q.pay), q.bonus && ITEMS[q.bonus]?.name].filter(Boolean).join(' and ');
+      return '<details class="link-note link-over '+q.end+'"><summary><span>'+esc(q.title)+'</span><small>'+QUEST_END[q.end]+', day '+(OUTBREAK_DAYS+q.day)+'</small></summary>'+
+        [q.note, q.text].filter(Boolean).map(esc).join('<br>')+(pay ? '<div class="pay">Paid '+pay+'</div>' : '')+'</details>';
+    });
+    const said = Object.values(c?.answers || {}).map(a => '<details class="link-note"><summary>'+esc(a.ask)+'</summary>'+esc(a.answer)+'</details>');
+    const notes = [['Quests', [...going, ...over]], ['Conversation', said]].filter(([, list]) => list.length)
+      .map(([name, list]) => '<div class="list-title">'+name+'</div>'+list.join('')).join('');
     if (!chosen.crew) {
       const where = c.campName || g.layout.camps[c.camp]?.name;
       box.innerHTML = '<div class="dt">'+esc(c.name)+'</div><div class="fac">'+

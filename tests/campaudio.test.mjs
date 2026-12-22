@@ -7,9 +7,10 @@ import { CHATTER } from '../src/game/audio/campvoices.js';
 import { SAYS, ASKS, ANSWERS } from '../src/game/audio/voicelines.js';
 import { plainly } from '../src/game/people/people.js';
 
-// The recorded chatter is off in the game for now. Everything here that is about it is tested with it on, so it still works when it is
-// put back; the last test is about it being off.
-CHATTER.on = true;
+// As the game comes: the world's voices are on, and the line said to you as you start talking to somebody is off. What is here about that
+// line is tested with it on, so it still works if it is put back; the last tests are about how the game comes, and about all of it off.
+const COMES = { ...CHATTER };
+CHATTER.greet = true;
 
 const dir = new URL('../assets/sounds/sfx/voice/', import.meta.url);
 const TALK = [...SAYS, ...ASKS, ...ANSWERS];
@@ -256,7 +257,7 @@ test('about half of a settlement goes without its colours, always the same half,
 });
 
 test('with the recorded chatter off, nobody chats in recordings, and the traders still have their lines', () => {
-  CHATTER.on = false;
+  Object.assign(CHATTER, { on: false, greet: false });
   try {
     const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 40);
     g.npcs.list.push(n, g.person(22, 41), g.person(30, 40), g.person(31, 41));
@@ -269,5 +270,42 @@ test('with the recorded chatter off, nobody chats in recordings, and the traders
     const shop = g.person(20, 58, { kind: 'vendor' });
     g.ui.modal = 'trade'; g.ui.tradeNpc = shop; step(camp, ctx, g, 2);
     assert.deepEqual(v.lately, ['what_can_i_do']);
-  } finally { CHATTER.on = true; }
+  } finally { Object.assign(CHATTER, { on: true, greet: true }); }
+});
+
+test('as the game comes, people around you are heard and nobody says a recorded line straight to you', () => {
+  assert.deepEqual(COMES, { on: true, greet: false });
+  Object.assign(CHATTER, COMES);
+  const random = Math.random;
+  try {
+    const { camp, ctx } = rig(), g = town(0), v = camp.voices, n = g.person(20, 55);
+    assert.equal(v.answer(g, n), 0);
+    Math.random = () => 0;
+    assert.equal(v.bark(g, n), true, 'words over a head are heard');
+    Math.random = random;
+    for (let i = 0; i < 6; i++) g.npcs.list.push(g.person(8 + i * 3, 40));
+    const heard = [], emit = camp.emit.bind(camp);
+    camp.emit = (slot, key, at, ...rest) => { const ok = emit(slot, key, at, ...rest); if (ok) heard.push(slot); return ok; };
+    step(camp, ctx, g, 120);
+    assert.ok(heard.filter((s) => s.startsWith('talk')).length > 10, 'and so are people talking across the yard');
+  } finally { Math.random = random; CHATTER.greet = true; }
+});
+
+test('voices turned on in the middle of a game are fetched then, once', async () => {
+  const { camp } = rig(), v = camp.voices, got = [], real = globalThis.fetch;
+  globalThis.fetch = async (url) => { got.push(url); return { ok: false }; };
+  Object.assign(CHATTER, { on: false, greet: false });
+  try {
+    v.loading = false;
+    await v.load();
+    const traders = got.length;
+    assert.ok(traders > 0 && got.every((u) => !u.includes('/talk/')), 'only the traders to begin with');
+    assert.equal(v.due, false);
+    CHATTER.on = true;
+    assert.equal(v.due, true);
+    await v.load();
+    assert.equal(got.length, traders + TALK.length);
+    assert.equal(new Set(got).size, got.length, 'nothing twice');
+    assert.equal(v.due, false);
+  } finally { globalThis.fetch = real; Object.assign(CHATTER, { on: true, greet: true }); }
 });

@@ -99,7 +99,7 @@ export class CampAudio {
     const P = g.player, rain = g.weather.rain, people = g.npcs.list;
     const voices = this.voices, talk = g.settings?.voices !== false;
     if (talk !== this.audio.recordedVoices) { this.audio.recordedVoices = talk; if (!talk) voices.clear(); }
-    if (talk && !voices.loading) voices.load();
+    if (talk && voices.due) voices.load();
     if (talk && P.alive) { voices.trade(g, t); voices.talk(g, t, calm); }
     for (const [slot, job] of this.sessions) {
       const { n, key, height } = job;

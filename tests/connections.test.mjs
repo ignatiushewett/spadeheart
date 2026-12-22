@@ -4,7 +4,7 @@ import { Dialogue } from '../src/game/people/dialogue.js';
 import { Jobs, NPCs } from '../src/game/people/npcs.js';
 import { returningToNpc } from '../src/game/quests/queststeps.js';
 import { drawGrid, pitch } from '../src/game/people/connections.js';
-import { ageRelationships, meet, remember, rewardConnection, giverOf, strength, placeContacts } from '../src/game/people/relationships.js';
+import { ageRelationships, askerOf, logQuest, meet, remember, rewardConnection, giverOf, strength, placeContacts } from '../src/game/people/relationships.js';
 
 function fixture() {
   const g = {day:2,tod:.25,player:{dlg:{met:{}},rep:0,campRep:{}}};
@@ -228,4 +228,52 @@ test('camp reload preserves faces, gives quest givers priority and respects avai
   const limited={npcs:[{kind:'resident'}]};
   jobs.keepGivers({id:1},limited);
   assert.deepEqual(limited.npcs.map(n=>n.name),['Ted']);
+});
+
+test('a quest stays on the page of whoever gave it once it is over, and is saved with them', () => {
+  const {g, person} = fixture();
+  g.stats = {jobs:0}; g.audio = {simple(){}}; g.ui = {toast(){}}; g.player.scrip = 0;
+  g.dialogue = {deed(){}, addStanding(){}}; g.npcs = {followers:[], crewRepAdd(){}, crewReply(){}, crewType(){}};
+  g.layout = {camps:[null, {id:1, key:'battery', name:'The Docks'}]}; g.saveGame = () => {};
+  const jobs = Object.assign(Object.create(Jobs.prototype), {g, active:[], crewCut:(j, n) => n, refreshCrowds(){}});
+  const clerk = {name:'Ana Reyes', kind:'clerk', camp:1, variant:195, personaSeed:7, personaId:'p:7:Ana'};
+  const c = meet(g, person), hall = meet(g, clerk);
+  const theirs = {id:4, title:'Dead Letter', desc:'Fetch it.', type:'fetch', campId:1, status:'done', reward:90, giver:{pid:person.personaId}};
+  const board = {id:5, title:'Clear Pike Street', desc:'Clear it.', type:'kill', campId:1, status:'done', reward:40, bonus:null};
+  assert.equal(askerOf(g.player.dlg.contacts, theirs), c);
+  assert.equal(askerOf(g.player.dlg.contacts, board), hall, 'the Town Hall\'s own work is its clerk\'s');
+  assert.equal(askerOf(g.player.dlg.contacts, {type:'fetch', campId:1, giver:{pid:'nobody'}}), undefined, 'and nobody else\'s is');
+  assert.equal(askerOf(g.player.dlg.contacts, {type:'defend', plan:'commission', campId:1}), undefined);
+  const trust = hall.points;
+  jobs.active.push(theirs, board);
+  jobs.turnIn(theirs); jobs.turnIn(board);
+  assert.equal(jobs.active.length, 0);
+  assert.equal(hall.points, trust, 'the clerk is only doing their job');
+  const third = {id:6, title:'Cold Comfort', desc:'Hold it.', type:'hold', campId:1, status:'active', reward:70, giver:{pid:person.personaId}};
+  jobs.active.push(third);
+  g.day = 5;
+  jobs.abandon(third);
+  const fourth = {id:7, title:'Last Orders', desc:'Get it.', type:'fetch', campId:1, status:'active', reward:70, giver:{pid:person.personaId}};
+  jobs.active.push(fourth);
+  jobs.offers = {}; jobs.offerDay = {};
+  jobs.campFell(g.layout.camps[1]);
+  const book = JSON.parse(JSON.stringify(g.player.dlg)).contacts;
+  assert.deepEqual(book[c.id].quests.map((q) => [q.title, q.end, q.day, q.pay]), [['Dead Letter','done',2,90], ['Cold Comfort','left',5,undefined], ['Last Orders','failed',5,undefined]]);
+  assert.equal(book[c.id].quests[0].text, 'Fetch it.');
+  assert.equal(book[c.id].quests[2].note, 'The Docks fell.');
+  assert.deepEqual(book[hall.id].quests.map((q) => q.title), ['Clear Pike Street']);
+});
+
+test('a favour dropped, picked up again and finished is one quest, and the list does not grow for ever', () => {
+  const {g, person} = fixture(), c = meet(g, person);
+  const favour = (id) => ({id, title:'Her Ring', favour:'ring', type:'fetch', contactId:person.personaId, reward:10});
+  logQuest(g, favour(1), 'left');
+  g.day = 4;
+  logQuest(g, favour(2), 'done');
+  assert.deepEqual(c.quests.map((q) => [q.id, q.end]), [[2,'done']]);
+  for (let i = 10; i < 200; i++) logQuest(g, {id:i, title:`Job ${i}`, giver:{pid:person.personaId}}, 'done');
+  assert.equal(c.quests.length, 100);
+  assert.equal(c.quests.at(-1).id, 199);
+  logQuest(g, {id:300, title:'Collect pay for Patrol', type:'patrol', giver:'Rosa', campId:1, reward:60}, 'done');
+  assert.equal(c.quests.at(-1).title, 'Patrol');
 });

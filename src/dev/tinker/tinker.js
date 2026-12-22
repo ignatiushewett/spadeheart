@@ -182,6 +182,9 @@ class Row {
   }
 
   get busy() { return this.settle !== undefined || this.locked; }
+
+  // Whether there is any use for it just now.
+  get here() { const w = this.group.opts.when; return !w || !!w(); }
 }
 
 // --- Controls ------------------------------------------------------------------------------------------------------------------------
@@ -425,7 +428,7 @@ export class Tinker {
   // made later, or made again), `spec` which of them and as what. No spec: all of them. More can be added to the same path, from anywhere.
   // opts: keep (put back next time, on unless said; false for how things stand just now, like health or the weather), saved (the game
   // keeps it itself), src (where they
-  // live, for Copy), on(value, row), skip and only (names), arrays ('color': three numbers are a colour), lazy(t) (add them when first opened).
+  // live, for Copy), when() (only there while this says so, and let go of when it does not), on(value, row), skip and only (names), arrays ('color': three numbers are a colour), lazy(t) (add them when first opened).
   add(path, target, spec, opts = {}) {
     const group = { path, target, opts: { keep: true, ...opts } };
     this.home(path);
@@ -597,7 +600,7 @@ export class Tinker {
   tick() {
     this.frame++;
     for (const [r, k] of [...this.waiting]) this.restore(r, k);
-    if (!this.past) for (const h of this.groups.values()) for (const r of h.rows) if (r.busy) r.tick();
+    if (!this.past) for (const h of this.groups.values()) for (const r of h.rows) if (r.busy) { if (r.locked && !r.group.opts.keep && !r.here) r.lock(false); r.tick(); }
     if (this.saveIn > 0 && --this.saveIn === 0) this.save();
     if (this.open && this.frame % 4 === 0) this.show();
   }
@@ -705,7 +708,7 @@ export class Tinker {
     if (!this.win) return;
     this.dirty = false;
     const q = this.find.value.trim().toLowerCase(), only = this.only.classList.contains('on'), sift = !!q || only;
-    const words = q.split(/\s+/), hit = (g, r) => (!only || r.isChanged) && words.every((w) => `${g.path} ${r.label}`.toLowerCase().includes(w));
+    const words = q.split(/\s+/), hit = (g, r) => r.here && (!only || r.isChanged) && words.every((w) => `${g.path} ${r.label}`.toLowerCase().includes(w));
     if (sift) for (const g of this.groups.values()) this.fill(g);
     const keep = this.body.scrollTop;
     this.body.textContent = '';
@@ -730,12 +733,12 @@ export class Tinker {
     };
     this.live = [];
     for (const g of [...this.groups.values()]) {
-      if (sift && !g.rows.some((r) => hit(g, r))) continue;
+      if (sift ? !g.rows.some((r) => hit(g, r)) : !g.fill && !g.rows.some((r) => r.here)) continue;
       const n = node(g.path);
       if (!n.open || !this.shownAll(g.path, sift)) continue;
       this.fill(g);
       const rows = el('div');
-      for (const r of g.rows) if (!sift || hit(g, r)) { if (!r.view) this.draw(r); rows.append(r.view.box); this.live.push(r); }
+      for (const r of g.rows) if (sift ? hit(g, r) : r.here) { if (!r.view) this.draw(r); rows.append(r.view.box); this.live.push(r); }
       n.inner.prepend(rows);
     }
     this.body.scrollTop = keep;

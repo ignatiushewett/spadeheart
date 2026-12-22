@@ -1,4 +1,4 @@
-// What the dev menu (F4) can change in Spadeheart. The menu itself is Tinker (/tinker), which knows nothing of the game: this is only the
+// What the dev menu (F4) can change in Spadeheart. The menu itself is Tinker (src/dev/tinker), which knows nothing of the game: this is only the
 // list. To have something more in it, add a line; to be rid of something, take its line out. Nothing else mentions either.
 // `t.add(where, object, { name: control })`, or without the last part for everything in the object. See src/dev/tinker/README.md.
 import { Tinker } from './tinker/tinker.js';
@@ -15,6 +15,7 @@ import { POSES } from '../game/player/viewmodel.js';
 import { OP_PAY } from '../game/people/npcs.js';
 import { NEED } from '../game/quests/requests.js';
 import { CHATTER } from '../game/audio/campvoices.js';
+import { MENU_LAYOUTS, MENU_BUTTONS } from '../game/ui/mainmenu.js';
 import { volume, carry } from '../game/audio/campaudio.js';
 
 // The look before the one there is now, to go back to.
@@ -49,23 +50,31 @@ export function rebase(saved, dropped = () => {}) {
 export function tweaks(g) {
   // A setting changed along with what is dropped goes back with it: the game keeps those itself.
   function unset(values) { const v = values['Look/vibrance']; if (v && g.settings.vibrance === v.to) { g.settings.vibrance = v.from; g.saveSettings(); } }
-  const t = new Tinker({ id: 'spadeheart', title: 'Spadeheart', presets: { Legacy: LEGACY }, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer, NOW = { keep: false };
+  const t = new Tinker({ id: 'spadeheart', title: 'Spadeheart', presets: { Legacy: LEGACY }, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
+  // It opens anywhere, so what is in it goes by where you are. NOW is how things stand just now, not kept. LIVE is that for a game being
+  // played: not at the title, nor for a guest in co-op, whose world is the host's. OWN is what the game is tuned with, for anyone but a guest.
+  const guest = () => !!(g.coop && g.coop.guest), NOW = { keep: false }, HERE = { ...NOW, when: () => !guest() }, LIVE = { ...NOW, when: () => g.state === 'play' && !guest() }, OWN = { when: () => !guest() };
   const later = (f, ms = 250) => { let id = 0; return () => { clearTimeout(id); id = setTimeout(f, ms); }; };
   const listed = (id) => Object.fromEntries([...document.querySelectorAll(`#${id} option`)].map((o) => [o.textContent, +o.value]));   // as the settings page has it
   // The game's own settings, which it keeps for itself (saved). Some mean making the picture's buffers again: not on every step of a drag.
   const S = { src: 'settings', saved: true }, light = { ...S, on: () => { g.saveSettings(); g.ui.fillSettings?.(); } };
   const rebuild = later(() => { g.saveSettings(); g.applySettings(true); g.ui.fillSettings?.(); }), heavy = { ...S, on: rebuild };
 
-  t.add('Time', g, { hour: { range: [0, 24], get: () => g.tod * 24, set: (v) => { g.tod = Math.min(.9999, v / 24); } }, day: { kind: 'read' },
-    skipTo: { kind: 'choice', options: { Morning: .27, Day: .4, Noon: .5, Dusk: .74, Night: .9, 'Next day': null }, set: (v) => g.skipTime(v) } }, NOW);
+  t.add('Main menu', g.settings, { menuLayout: { label: 'Layout', options: Object.fromEntries(Object.entries(MENU_LAYOUTS).map(([k, l]) => [l.name, k])) },
+    menuButtons: { label: 'Buttons', options: Object.fromEntries(Object.entries(MENU_BUTTONS).map(([k, name]) => [name, k])) }, menuSize: { label: 'Size', range: [.6, 1.6, .05] }, menuShade: { label: 'Darken the view', range: [0, .8] } },
+  { ...S, on: () => { g.ui.dressMenu(); g.saveSettings(); } });
 
-  t.add('Weather', () => g.weather, { spell: { options: { Dry: 'dry', Light: 'light', Downpour: 'pour' }, set: (v) => g.weather.cue(v, 900) }, rain: [0, 1], wet: [0, 1], gust: [0, 1], windA: { label: 'Wind direction', range: [0, 6.283] }, storm: [0, 1] }, NOW);
+  t.add('Time', g, { hour: { range: [0, 24], get: () => g.tod * 24, set: (v) => { g.tod = Math.min(.9999, v / 24); } } }, HERE);
+  t.add('Time', g, { day: { kind: 'read' },
+    skipTo: { kind: 'choice', options: { Morning: .27, Day: .4, Noon: .5, Dusk: .74, Night: .9, 'Next day': null }, set: (v) => g.skipTime(v) } }, LIVE);
+
+  t.add('Weather', () => g.weather, { spell: { options: { Dry: 'dry', Light: 'light', Downpour: 'pour' }, set: (v) => g.weather.cue(v, 900) }, rain: [0, 1], wet: [0, 1], gust: [0, 1], windA: { label: 'Wind direction', range: [0, 6.283] }, storm: [0, 1] }, HERE);
   t.add('Weather', null, {
     now: { kind: 'choice', options: { Clear: 0, Drizzle: .3, Pour: .9 }, set: (v) => { const w = g.weather; w.cue(v > .5 ? 'pour' : v ? 'light' : 'dry', 900); w.rain = v; if (v) w.wet = Math.max(w.wet, .7); } },
     bolt: { kind: 'button', set: () => { g.weather.flash(1); g.audio.thunder(.6); } },
     letGo: { kind: 'button', label: 'Own cycle', set: () => { const w = g.weather; w.spell = w.nextSpell(); w.timer = SPELLS[w.spell].min; } },
-  }, NOW);
-  t.add('Weather/Spells', SPELLS, null, { src: 'src/game/world/weather.js SPELLS' });
+  }, HERE);
+  t.add('Weather/Spells', SPELLS, null, { ...OWN, src: 'src/game/world/weather.js SPELLS' });
 
   t.add('Look', g.settings, { brightness: [.4, 1.8], vibrance: [0, 2], grade: { options: listed('s-grade') }, gradeAmt: { label: 'Grade amount', range: [0, 1.5] }, grain: [0, 1] }, light);
   t.add('Look/Picture', PICTURE, { ...Object.fromEntries(Object.keys(PICTURE).map((k) => [k, [0, 3]])), handsEase: [0, 1], handsShade: [0, 1], lampVeil: [0, 6], lampGlow: [0, 40] }, { src: 'src/engine/renderer.js PICTURE' });
@@ -88,32 +97,32 @@ export function tweaks(g) {
     ignore: { label: 'Ignored by the dead', ...cheat('ignore', (v) => { g.horde.ignorePlayer = v || !!g.photoMode; }) }, crew: { label: 'No crew limit', ...cheat('crew') },
     fly: { kind: 'check', get: () => !!g.player.fly, set: (v) => { const P = g.player; P.fly = v; P.vx = P.vy = P.vz = 0; } },
     photo: { label: 'Screenshot mode', kind: 'check', get: () => !!g.photoMode, set: photo },
-  }, NOW);
+  }, LIVE);
   t.add('Player', () => g.player, { health: [0, 100], stamina: [0, 100], infection: [0, 100], hunger: [0, 100], rest: [0, 100], scrip: { label: 'Spades', range: [0, 10000, 1] },
-    position: { kind: 'vector', names: 'xyz', step: 1, get: () => [g.player.x, g.player.y, g.player.z], set: ([x, y, z]) => Object.assign(g.player, { x, y, z, vx: 0, vy: 0, vz: 0 }) } }, NOW);
-  t.add('Player', null, { bike: { kind: 'button', label: 'Motorbike', set: () => { g.bikes.spawn().owned = true; } }, companion: { kind: 'choice', options: { Bat: 0, Pistol: 1, Carbine: 2, LMG: 3 }, set: (v) => t.note(`${g.npcs.devCompanion(v).name} joined`) } }, NOW);
-  t.add('Player/Movement', MOVE, null, { src: 'src/game/player/player.js MOVE' });
+    position: { kind: 'vector', names: 'xyz', step: 1, get: () => [g.player.x, g.player.y, g.player.z], set: ([x, y, z]) => Object.assign(g.player, { x, y, z, vx: 0, vy: 0, vz: 0 }) } }, LIVE);
+  t.add('Player', null, { bike: { kind: 'button', label: 'Motorbike', set: () => { g.bikes.spawn().owned = true; } }, companion: { kind: 'choice', options: { Bat: 0, Pistol: 1, Carbine: 2, LMG: 3 }, set: (v) => t.note(`${g.npcs.devCompanion(v).name} joined`) } }, LIVE);
+  t.add('Player/Movement', MOVE, null, { ...OWN, src: 'src/game/player/player.js MOVE' });
 
   for (const [id, w] of Object.entries(ITEMS)) {
     if (w.type !== 'gun' && w.type !== 'melee') continue;
-    t.add(`Weapons/${w.name}`, w, null, { skip: ['name', 'type', 'ammo', 'sound', 'desc'], src: `src/game/player/items.js ITEMS.${id}` });
+    t.add(`Weapons/${w.name}`, w, null, { ...OWN, skip: ['name', 'type', 'ammo', 'sound', 'desc'], src: `src/game/player/items.js ITEMS.${id}` });
     if (POSES[id]) t.add(`Weapons/${w.name}/Hold`, POSES[id], null, { src: `src/game/player/viewmodel.js POSES.${id}` });
-    if (RECOIL[id]) t.add(`Weapons/${w.name}/Recoil`, RECOIL[id], null, { src: `src/game/player/vmfeel.js RECOIL.${id}` });
+    if (RECOIL[id]) t.add(`Weapons/${w.name}/Recoil`, RECOIL[id], null, { ...OWN, src: `src/game/player/vmfeel.js RECOIL.${id}` });
   }
 
-  t.add('Horde', () => g.horde.settings, { speed: [0, 4], horde: { label: 'Numbers', range: [0, 6] }, damage: [0, 5], sight: [0, 3], activeCap: { label: 'Most at once', range: [0, 30000, 500] } }, { src: 'src/game/world/horde.js DIFFICULTY.hard' });
-  t.add('Horde', null, { send: { kind: 'button', label: 'Send horde', set: sendHorde } }, NOW);
+  t.add('Horde', () => g.horde.settings, { speed: [0, 4], horde: { label: 'Numbers', range: [0, 6] }, damage: [0, 5], sight: [0, 3], activeCap: { label: 'Most at once', range: [0, 30000, 500] } }, { ...OWN, src: 'src/game/world/horde.js DIFFICULTY.hard' });
+  t.add('Horde', null, { send: { kind: 'button', label: 'Send horde', set: sendHorde } }, LIVE);
 
   let raiders = 12;
   t.add('Settlements', null, {
     raiders: { range: [4, 40, 1], get: () => raiders, set: (v) => { raiders = v; } }, raid: { kind: 'button', label: 'Raid nearest', set: raid },
     evac: { kind: 'button', label: 'Evacuate nearest', set: evacuate }, fall: { kind: 'button', label: 'Skip to its fall', set: () => g.skipToFall((s) => t.note(s)) },
-  }, NOW);
-  t.add('Settlements/Needs help', NEED, { vendor: [0, 1], resident: [0, 1] }, { src: 'src/game/quests/requests.js NEED' });
-  t.add('Settlements/Contract pay', OP_PAY, null, { src: 'src/game/people/npcs.js OP_PAY' });
+  }, LIVE);
+  t.add('Settlements/Needs help', NEED, { vendor: [0, 1], resident: [0, 1] }, { ...OWN, src: 'src/game/quests/requests.js NEED' });
+  t.add('Settlements/Contract pay', OP_PAY, null, { ...OWN, src: 'src/game/people/npcs.js OP_PAY' });
 
   t.add('Sound', g.settings, { volume: [0, 1], music: [0, 2] }, light);
-  t.add('Sound', CHATTER, { on: { label: 'Recorded chatter' } }, { src: 'src/game/audio/campvoices.js CHATTER' });
+  t.add('Sound', CHATTER, { on: { label: 'Voices around you' }, greet: { label: 'Voice when you talk' } }, { src: 'src/game/audio/campvoices.js CHATTER' });
   t.add('Sound/Settlement volume', volume, Object.fromEntries(Object.keys(volume).map((k) => [k, [0, 5]])), { src: 'src/game/audio/campaudio.js volume' });
   t.add('Sound/Settlement reach', carry, Object.fromEntries(Object.keys(carry).map((k) => [k, { kind: 'vector', step: 1 }])), { src: 'src/game/audio/campaudio.js carry' });
 

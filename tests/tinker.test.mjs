@@ -138,3 +138,18 @@ test('presets that come with the game cannot be saved over or deleted; what was 
   t.loadPreset(''); run(t); assert.equal(o.a, 2);
   open(); assert.equal(times, 1);
 });
+
+test('what there is no use for just now is not shown, and is let go of; what is kept stays as it is', () => {
+  let playing = true;
+  const me = { health: 50 }, move = { walk: 4 }, when = () => playing;
+  const t = make().add('Player', me, { health: [0, 100] }, { keep: false, when }).add('Player/Movement', move, { walk: [0, 9] }, { when });
+  const health = row(t, 'Player/health'), walk = row(t, 'Player/Movement/walk');
+  assert.ok(health.here && walk.here);
+  health.lock(true); walk.lock(true); run(t);
+  me.health = 10; run(t); assert.equal(me.health, 50, 'held while it applies');
+  playing = false; run(t);
+  assert.ok(!health.here && !walk.here);
+  assert.equal(health.locked, false);
+  me.health = 10; run(t); assert.equal(me.health, 10, 'the game has it back');
+  assert.equal(walk.locked, true, 'a setting is not touched');
+});

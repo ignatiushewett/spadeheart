@@ -48,13 +48,104 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu.wait { pointer-events: none; }
 #menu.wait .menu-title, #menu.wait .menu-list button, #menu.wait #menu-version { opacity: 0; transition: none; }
 #menu .menu-list { gap: 6px; width: 224px; }
-#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: rgba(14,14,13,.62); border: 1px solid rgba(233,228,216,.16); backdrop-filter: blur(6px); transition: color .12s, background .12s, border-color .12s, opacity 1.4s ease; }
-#menu .menu-list button:hover, #menu .menu-list button:focus-visible { color: var(--amber); background: rgba(42,17,15,.78); border-color: var(--amber); transform: none; outline: none; }
+#menu .menu-list button { width: 100%; padding: 11px 16px; font-size: 16px; font-weight: 500; text-align: center; color: var(--ink); background: var(--m-bg); border: 1px solid var(--m-edge); backdrop-filter: var(--m-behind); text-shadow: var(--m-lift); transition: color .12s, background .12s, border-color .12s, opacity 1.4s ease; }
+#menu .menu-list button:hover, #menu .menu-list button:focus-visible { color: var(--m-hot); background: var(--m-hot-bg); border-color: var(--m-hot-edge); transform: none; outline: none; }
 #menu .menu-list button[disabled] { display: none; }
 .menu-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .menu-list button { font-size: 21px; padding: 6px 14px 6px 10px; border-left: 2px solid transparent; color: var(--ink); transition: color .1s, border-color .1s, transform .1s; }
 .menu-list button:hover, .menu-list button:focus-visible { color: var(--amber); border-left-color: var(--amber); transform: translateX(4px); outline: none; }
 .menu-list button[disabled] { color: var(--faint); cursor: default; transform: none; border-left-color: transparent; }
+
+/* Main menu layouts (mainmenu.js; F4 > Main menu). First how the buttons look, then where everything goes and how big it is. The first
+   layout, Classic, is what is above. */
+#menu { --m-bg: rgba(14,14,13,.62); --m-edge: rgba(233,228,216,.16); --m-behind: blur(6px); --m-lift: none; --m-hot: var(--amber); --m-hot-bg: rgba(42,17,15,.78); --m-hot-edge: var(--amber); }
+#menu[data-buttons=outline] { --m-bg: rgba(14,14,13,.14); --m-edge: rgba(233,228,216,.5); --m-behind: none; --m-lift: 0 1px 4px rgba(0,0,0,.8); --m-hot: var(--ink); --m-hot-bg: rgba(200,69,58,.34); }
+#menu[data-buttons=plain] { --m-bg: transparent; --m-edge: transparent; --m-behind: none; --m-lift: 0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(0,0,0,.65); --m-hot: #ee6a5c; --m-hot-bg: transparent; --m-hot-edge: transparent; }
+#menu[data-buttons=solid] { --m-bg: #171613; --m-edge: #171613; --m-behind: none; --m-hot: #fff; --m-hot-bg: #a8382e; --m-hot-edge: #a8382e; }
+/* (A name as wide as the window has to stop growing where the window ends: its size is held to that, whatever Size says.) */
+#menu .menu-title, #menu .menu-list { zoom: var(--menu-size, 1); }
+/* Behind it all: the shade a layout needs where its words are, and as much more over the whole view as you ask for. */
+#menu::before, #menu::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; transition: opacity 1.4s ease; }
+#menu::after { background: #000; opacity: var(--menu-shade, 0); }
+#menu.wait::before, #menu.wait::after { opacity: 0; transition: none; }
+#menu .menu-list { transition: background-color 1.4s ease, border-color 1.4s ease; }
+#menu.wait[data-layout] .menu-list { background-color: transparent; border-color: transparent; transition: none; }
+
+/* Left column: large, down one side, on a line that lights up where you are. */
+#menu[data-layout=column] { align-items: flex-start; padding-left: 7%; }
+#menu[data-layout=column]::before { background: linear-gradient(90deg, rgba(0,0,0,.7), rgba(0,0,0,.42) 26%, transparent 52%); }
+#menu[data-layout=column] .menu-title { width: auto; margin: 0 0 34px -2px; }
+#menu[data-layout=column] .menu-title h1 { font-size: 66px; }
+#menu[data-layout=column] .menu-list { width: 330px; gap: 2px; border-left: 2px solid rgba(233,228,216,.22); }
+#menu[data-layout=column] .menu-list button { position: relative; padding: 9px 20px; font-size: 23px; text-align: left; }
+#menu[data-layout=column] .menu-list button::before { content: ''; position: absolute; left: -3px; top: -1px; bottom: -1px; width: 4px; background: var(--amber); opacity: 0; transition: opacity .12s; }
+#menu[data-layout=column] .menu-list button:is(:hover, :focus-visible)::before { opacity: 1; }
+#menu[data-layout=column] #m-continue small { font-size: 13px; }
+
+/* Split: the name on one side and the buttons on the other. */
+#menu[data-layout=split] { flex-direction: row; justify-content: space-between; padding: 0 8%; }
+#menu[data-layout=split]::before { background: linear-gradient(90deg, rgba(0,0,0,.5), transparent 46%, transparent 62%, rgba(0,0,0,.5)); }
+#menu[data-layout=split] .menu-title { width: auto; margin: 0; }
+#menu[data-layout=split] .menu-title h1 { font-size: min(clamp(44px, 6.6vw, 118px), calc((84vw - 330px * var(--menu-size, 1)) / (6.6 * var(--menu-size, 1)))); }
+#menu[data-layout=split] .menu-list { width: 280px; flex: none; gap: 8px; }
+#menu[data-layout=split] .menu-list button { padding: 14px 20px; font-size: 18px; text-align: right; }
+
+/* Bottom bar: one strip along the foot of the screen, a cell to each. */
+#menu[data-layout=bar] { justify-content: flex-end; align-items: stretch; }
+#menu[data-layout=bar]::before { background: linear-gradient(0deg, rgba(0,0,0,.66), transparent 38%); }
+#menu[data-layout=bar] .menu-title { width: auto; justify-content: flex-start; margin: 0 0 22px 28px; align-self: flex-start; }
+#menu[data-layout=bar] .menu-title h1 { font-size: 60px; }
+#menu[data-layout=bar] .menu-list { flex-direction: row; align-items: stretch; width: 100%; gap: 0; border-top: 1px solid rgba(233,228,216,.2); }
+#menu[data-layout=bar] .menu-list button { flex: 1 1 0; min-width: 0; min-height: 76px; padding: 10px 8px; font-size: 18px; border-width: 0 1px 0 0; }
+#menu[data-layout=bar] .menu-list button:last-child { border-right-width: 0; }
+#menu[data-layout=bar] .menu-list button:is(:hover, :focus-visible) { box-shadow: inset 0 3px var(--amber); }
+#menu[data-layout=bar] #menu-version { top: 14px; bottom: auto; }
+
+/* Poster: the name right across, and everything else in a row under a line. */
+#menu[data-layout=poster]::before { background: linear-gradient(0deg, transparent 18%, rgba(0,0,0,.6) 34%, rgba(0,0,0,.34) 62%, transparent 82%); }
+#menu[data-layout=poster] .menu-title { width: auto; margin: 0; }
+#menu[data-layout=poster] .menu-title::before { display: none; }
+#menu[data-layout=poster] .menu-title h1 { font-size: min(clamp(56px, 11.4vw, 300px), calc(14.2vw / var(--menu-size, 1))); letter-spacing: .02em; }
+#menu[data-layout=poster] .menu-list { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; max-width: 92%; gap: 4px 10px; margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(233,228,216,.34); }
+#menu[data-layout=poster] .menu-list button { width: auto; padding: 9px 18px; font-size: 19px; }
+
+/* Tiles: large ones, with a word on what each is for, and Continue the largest. */
+#menu[data-layout=tiles]::before { background: radial-gradient(ellipse 60% 60% at center, rgba(0,0,0,.4), transparent); }
+#menu[data-layout=tiles] .menu-title { width: 860px; max-width: 92%; justify-content: flex-start; margin-bottom: 20px; }
+#menu[data-layout=tiles] .menu-title::before { display: none; }
+#menu[data-layout=tiles] .menu-title h1 { font-size: 58px; }
+#menu[data-layout=tiles] .menu-list { display: grid; grid-template-columns: 1.35fr 1fr 1fr; align-items: stretch; gap: 10px; width: 860px; max-width: 92%; }
+#menu[data-layout=tiles] .menu-list button { display: flex; flex-direction: column; justify-content: flex-end; min-height: 104px; padding: 14px 16px; font-size: 20px; line-height: 1.2; text-align: left; }
+#menu[data-layout=tiles] .menu-list button::after { content: attr(data-about); margin-top: 3px; color: var(--dim); font-size: 13px; font-weight: 400; }
+#menu[data-layout=tiles][data-buttons=solid] .menu-list button:is(:hover, :focus-visible)::after { color: inherit; }
+#menu[data-layout=tiles] #m-continue { grid-row: 1 / span 3; font-size: 36px; }
+#menu[data-layout=tiles] #m-continue[disabled] { display: none; }
+#menu[data-layout=tiles] #m-continue small { font-size: 17px; opacity: 1; margin-top: 4px; }
+#menu[data-layout=tiles]:has(#m-continue[disabled]) .menu-list { grid-template-columns: 1fr 1fr; }
+#menu[data-layout=tiles] #m-controls:has(+ #m-quit[style*=none]) { grid-column: span 2; }
+
+/* Corner: small, all in one block, and out of the way of the view. */
+#menu[data-layout=corner] { justify-content: flex-end; align-items: flex-start; padding: 0 0 46px 20px; }
+#menu[data-layout=corner]::before { background: radial-gradient(ellipse 46% 70% at 0% 100%, rgba(0,0,0,.6), transparent); }
+#menu[data-layout=corner] .menu-title { width: auto; margin: 0 0 12px; }
+#menu[data-layout=corner] .menu-title h1 { font-size: 30px; }
+#menu[data-layout=corner] .menu-list { width: 188px; gap: 0; }
+#menu[data-layout=corner] .menu-list button { padding: 7px 12px; font-size: 14px; text-align: left; }
+#menu[data-layout=corner] .menu-list button + button { margin-top: -1px; }
+#menu[data-layout=corner] .menu-list button:is(:hover, :focus-visible) { position: relative; }
+
+/* Terminal: a numbered list in a frame, in the other typeface. */
+#menu[data-layout=terminal]::before { background: radial-gradient(ellipse 46% 56% at center, rgba(0,0,0,.42), transparent); }
+#menu[data-layout=terminal] .menu-title { width: 520px; max-width: 92%; justify-content: flex-start; margin: 0; padding: 13px 20px; filter: none; background: rgba(14,14,13,.92); border: 1px solid rgba(233,228,216,.2); border-top: 3px solid var(--amber); }
+#menu[data-layout=terminal] .menu-title::before { display: none; }
+#menu[data-layout=terminal] .menu-title h1 { font-size: 24px; }
+#menu[data-layout=terminal] .menu-list { counter-reset: row; width: 520px; max-width: 92%; gap: 0; padding: 10px 0; background-color: rgba(14,14,13,.82); border: 1px solid rgba(233,228,216,.2); border-top: 0; }
+#menu[data-layout=terminal] .menu-list button { counter-increment: row; display: flex; align-items: baseline; padding: 8px 20px; font: 500 17px/1.4 var(--mono); text-align: left; text-shadow: none; }
+#menu[data-layout=terminal] .menu-list button[disabled] { display: none; }
+#menu[data-layout=terminal] .menu-list button::before { content: counter(row, decimal-leading-zero); margin-right: 18px; color: var(--faint); }
+#menu[data-layout=terminal][data-buttons=plain] .menu-list button:is(:hover, :focus-visible) { color: #14130f; background: var(--ink); }
+#menu[data-layout=terminal] .menu-list button:is(:hover, :focus-visible)::before { color: inherit; }
+#menu[data-layout=terminal] #m-continue small { margin-left: auto; font-size: 14px; opacity: .75; }
 
 /* Panels */
 .center { align-items: center; justify-content: center; background: rgba(0,0,0,.42); }
@@ -791,6 +882,12 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 .link-note summary { padding:10px 0; color:var(--ink); cursor:pointer; }
 .link-note[open] { padding-bottom:12px; }
 .link-quest { color:#edc35a; margin:12px 0; }
+.link-over summary { display:flex; align-items:baseline; gap:10px; }
+.link-over summary::before { content:""; flex:none; width:8px; height:8px; background:#8a8676; }
+.link-over.done summary::before { background:#8fb573; }
+.link-over.failed summary::before { background:var(--red); }
+.link-over summary small { margin-left:auto; flex:none; color:var(--faint); font-size:12px; }
+.link-over .pay { margin-top:6px; color:var(--ink); }
 #character-panel { width:min(360px,34vw); height:min(700px,90vh); margin-left:14px; }
 #connections { flex:1; position:relative; overflow:hidden; cursor:grab; touch-action:none; user-select:none;
   background-color:#11110f; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='76'%3E%3Cpath fill='%23161614' d='M20 17h36v42H20z'/%3E%3C/svg%3E"),linear-gradient(90deg,#ddd4bb12 1px,transparent 1px),linear-gradient(#ddd4bb12 1px,transparent 1px); background-size:76px 76px; }
@@ -857,17 +954,16 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 <div id="fps"></div>
 <div id="wake-lids"><i class="up"></i><i class="lo"></i><div id="wake-text"><p></p><p></p></div></div>
 
-<div id="menu" class="screen">
+<div id="menu" class="screen" data-layout="bar" data-buttons="boxes">
   <div class="menu-title"><h1 aria-label="Spadeheart">SP<span class="logo-a" aria-hidden="true"><svg viewBox="0 0 10 12"><path fill="currentColor" d="M5 0L10 5.4V8.2L8.4 9.6L5.9 8.6L6.9 12H3.1L4.1 8.6L1.6 9.6L0 8.2V5.4Z"/></svg></span>DEHEART</h1></div>
   <div class="menu-list">
-    <button id="m-continue" disabled>Continue</button>
-    <button id="m-chars">Characters</button>
-    <button id="m-sandbox">Sandbox</button>
-    <button id="m-coop">Multiplayer</button>
-    <button id="m-settings">Settings</button>
-    <button id="m-controls">Controls</button>
-    <button id="m-builder">Builder</button>
-    <button id="m-quit" style="display:none">Quit</button>
+    <button id="m-continue" data-about="Where you left off" disabled>Continue</button>
+    <button id="m-chars" data-about="Your survivors">Characters</button>
+    <button id="m-sandbox" data-about="Start anywhere, on your terms">Sandbox</button>
+    <button id="m-coop" data-about="Play with friends">Multiplayer</button>
+    <button id="m-settings" data-about="Picture, sound and play">Settings</button>
+    <button id="m-controls" data-about="Every key">Controls</button>
+    <button id="m-quit" data-about="Back to the desktop" style="display:none">Quit</button>
   </div>
   <div id="menu-version"></div>
 </div>

@@ -28,9 +28,9 @@ test('every sound on the list is there, and so is what the game loads as it runs
   assert.deepEqual(lost, []);
 });
 
-test('the ways between the game and the builder lead somewhere', () => {
-  // These start from the page, not from the file they are written in.
-  const from = { 'src/game/ui/ui.js': '', 'tools/builder/main.js': 'tools/builder/' };
+test('the way back from the builder leads to the game', () => {
+  // It starts from the page, not from the file it is written in.
+  const from = { 'tools/builder/main.js': 'tools/builder/' };
   for (const [f, page] of Object.entries(from)) {
     const ways = [...text(f).matchAll(/location\.href = '([^':]+)'/g)].map((m) => m[1]);
     assert.ok(ways.length, f);

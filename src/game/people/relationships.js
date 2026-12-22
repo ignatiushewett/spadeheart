@@ -100,6 +100,30 @@ export function giverOf(book, job) {
   return Object.values(book).find(c => c.camp === job.campId && c.name === giver);
 }
 
+// Whose quest it is, for the People page: whoever asked, or for the Town Hall's own work (which nobody in particular asks for) its clerk,
+// the last of them you met there if there has been more than one.
+export function askerOf(book, job) {
+  const asked = giverOf(book, job), hall = !job.contactId && !job.leaderName && (!job.giver || ['defended', 'patrol', 'night'].includes(job.type));
+  if (asked || !book || !hall || job.plan === 'commission' || job.type === 'migrate' || job.type === 'visit') return asked;
+  return Object.values(book).filter((c) => c.kind === 'clerk' && c.camp === job.campId).sort((a, b) => (b.last || 0) - (a.last || 0))[0];
+}
+
+// A quest that is over stays with whoever it was for, however it ended: 'done', 'failed' or 'left' (you walked away from it). Saved with
+// the rest of what you know of them. The latest hundred each, which is more than anyone but a clerk will ever see.
+const QUESTS_KEPT = 100;
+export function logQuest(g, job, end, note = '') {
+  const c = askerOf(g.player.dlg?.contacts, job);
+  if (!c) return;
+  const list = c.quests ??= [], q = { id: job.id, title: String(job.title || '').replace(/^Collect pay for /, ''), end, day: g.day };
+  if (job.desc) q.text = job.desc;
+  if (note) q.note = note;
+  if (job.favour) q.favour = job.favour;
+  if (end === 'done') { if (job.reward > 0) q.pay = job.reward; if (job.bonus) q.bonus = job.bonus; }
+  // A favour can be dropped and picked up again: it is the one quest, and how it ended is how it ended last.
+  c.quests = [...list.filter((o) => o.id !== q.id && !(q.favour && o.favour === q.favour)), q].slice(-QUESTS_KEPT);
+  return q;
+}
+
 export function rewardConnection(g, job) {
   const c = giverOf(g.player.dlg?.contacts,job);
   if (c) reinforce(g, c, 25);

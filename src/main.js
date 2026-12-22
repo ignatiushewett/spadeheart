@@ -39,6 +39,7 @@ import { Director } from './game/quests/director.js';
 import { LORE } from './game/camps/camplore.js';
 import { damp } from './engine/math.js';
 import { MapTiles } from './game/map/maptiles.js';
+import { MENU_DEFAULTS } from './game/ui/mainmenu.js';
 import { Coop, BODY_WEAPON, bodyVariant } from './game/net/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -46,7 +47,6 @@ const rand = Math.random;
 // The timeout keeps boot moving in a background tab, where animation frames stop.
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 120); });
 const DAY_SECONDS = 1500;
-const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);   // the game as it is being worked on: F4 needs no word typed first
 const keptTweaks = () => { try { return /"(values|plugins)":\{"/.test(localStorage.getItem('tinker:spadeheart') || ''); } catch { return false; } };
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
@@ -184,6 +184,8 @@ const LIVE_MODALS = new Set(['dialog', 'trade', 'map', 'inventory', 'crewpanel']
 class Game {
   constructor() {
     this.state = 'boot';
+    // F4 pressed before there is anything to open: the dev menu comes up with the title screen.
+    window.addEventListener('keydown', (e) => { if (e.code === 'F4' && this.state === 'boot') { e.preventDefault(); this.devSoon = !this.devSoon; } });
     this.time = 0;
     this.frame = 0;
     this.tod = .34;
@@ -212,7 +214,7 @@ class Game {
 
   defaultSettings() {
     return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
-      bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 11 };
+      ...MENU_DEFAULTS, bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 11 };
   }
 
   loadSettings() {
@@ -378,6 +380,7 @@ class Game {
     // Anything changed by hand in the dev menu last time, put back (nothing is loaded if there is nothing).
     if (keptTweaks()) await this.tools().catch((e) => console.error('Dev menu:', e));
     this.enterMenu();
+    if (this.devSoon) this.toggleDev(true);
     await this.refreshContinue();
     this.last = performance.now();
     this.schedule();
@@ -477,15 +480,8 @@ class Game {
       if (e.code === 'F3') { e.preventDefault(); this.showFPS = !this.showFPS; }
       // F1, out in the corner where nothing else is: the whole HUD off for a clean view, and back. Not saved: a new session has it on.
       if (e.code === 'F1') { e.preventDefault(); if (this.state === 'play') document.getElementById('hud').classList.toggle('hud-off'); }
-      // The dev tools stay hidden until someone types the word, in each game: a new or loaded game locks them again.
-      if (this.state === 'play' && !this.devUnlocked && !(this.coop && this.coop.guest) && e.code.startsWith('Key')) {
-        this.devTyped = ((this.devTyped || '') + e.code.slice(3)).slice(-5);
-        if (this.devTyped === 'IDKFA') {
-          this.devUnlocked = true;
-          this.ui.radio(null, 'Somebody on this channel knows the old codes. F4 opens the dev tools.', 'Pirate');
-        }
-      }
-      if (e.code === 'F4') { e.preventDefault(); if (this.state === 'play' && (this.devUnlocked || LOCAL) && !(this.coop && this.coop.guest)) this.toggleDev(); }
+      // The dev menu, wherever you are: the title screen, a game, paused, in a conversation.
+      if (e.code === 'F4') { e.preventDefault(); if (this.state !== 'boot') this.toggleDev(); }
       if (this.state === 'play') this.onKey(e);
     });
     window.addEventListener('keyup', (e) => { I.keys[e.code] = false; });
@@ -533,7 +529,7 @@ class Game {
     this.devOpen = on;
     if (on) document.exitPointerLock();
     (await this.tools()).toggle(on);
-    if (!on && !this.ui.modal) this.lock();
+    if (!on && this.state === 'play' && !this.ui.modal) this.lock();
   }
 
   // On to a time of day (or a whole day), for the dev menu. The world gets the time it would have had: everywhere else carries on while the
@@ -3178,9 +3174,7 @@ class Game {
   // Nothing from the last game, or from the rain on the title screen, comes into this one: every camp fire is lit, and the gun in your
   // hands is dry until the weather here says otherwise.
   freshStart() {
-    // Cheats belong to the game they were typed in. A new game, a new character or a loaded one starts without them, and locked.
-    this.devUnlocked = false;
-    this.devTyped = '';
+    // Cheats belong to the game they were turned on in. A new game, a new character or a loaded one starts without them.
     if (this.bikes) this.bikes.clear();
     this.drops = []; this.dropsAfter = []; this.dropClock = 0;
     this.partHurt = new Map();

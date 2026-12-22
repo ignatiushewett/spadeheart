@@ -3,16 +3,15 @@
 // campaudio.js, audio.js, ui.js, main.js and index.html.
 //
 // Most of it is background, real conversation (voicelines.js): there are always people talking a little way off, never right beside you.
-// What they say is neither here nor there, but somebody always answers. Whoever you start
-// talking to says a line of it, and so does anyone with words over their head. The vendors have two of their own.
+// What they say is neither here nor there, but somebody always answers. Anyone with words over their head says a line of it as well.
+// The vendors have two of their own.
 import { lookOf } from '../people/people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
-// The recorded chatter (people talking across the yard, words over heads, and the first thing said to you) is off for now: the lines
-// found so far sound too much like recordings, and the ones that stand out are heard to come round again. With it off the settlements
-// chat as they did before, in words over their heads with the usual blips, and only the traders' own lines are recorded. Set on to
-// bring it back; nothing else needs to change (the lines, their files and their credits are all still here).
-export const CHATTER = { on: false };
+// The recorded lines, in two parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
+// over their heads. `greet` is a line said straight to you as you start talking to somebody, off because that close it sounds like the
+// recording it is. With both off the settlements chat in words over their heads with the usual blips, and only the traders are recorded.
+export const CHATTER = { on: true, greet: false };
 
 // For a man and for a woman: what starts a conversation or carries it on, and what does for an answer.
 const OPEN = {}, REPLY = {};
@@ -51,12 +50,19 @@ export class CampVoices {
     this.shop = null;
     this.quiet = 0;
     this.chats = {};
+    this.had = new Set();
   }
+
+  // The files there are to have, with the chatter as it is set now: the traders' always, the rest only if it is heard at all.
+  wanted() { return FILES.filter((f) => !this.had.has(f[0]) && (CHATTER.on || CHATTER.greet || !f[1].startsWith('talk/'))); }
+  // Something to load: at the start, and again if the chatter is turned on later.
+  get due() { return !this.loading && this.wanted().length > 0; }
 
   // The conversation was recorded at 16 kHz, so it is kept at that: a third of the memory. The vendors are as they come.
   async load() {
     this.loading = true;
-    const a = this.camp.audio, low = typeof OfflineAudioContext === 'undefined' ? a.ctx : new OfflineAudioContext(1, 1, 16000), queue = FILES.filter((f) => CHATTER.on || !f[1].startsWith('talk/'));
+    const a = this.camp.audio, low = typeof OfflineAudioContext === 'undefined' ? a.ctx : new OfflineAudioContext(1, 1, 16000), queue = this.wanted();
+    for (const f of queue) this.had.add(f[0]);
     const one = async () => {
       for (let f; (f = queue.shift());) {
         try {
@@ -66,6 +72,7 @@ export class CampVoices {
       }
     };
     await Promise.all(Array.from({ length: 6 }, one));
+    this.loading = false;
   }
 
   // Paused, or switched off.
@@ -107,7 +114,7 @@ export class CampVoices {
   // You have just started talking to them: one line, any line, and only as you start. Gives how many seconds it lasts, or 0 for nothing.
   // Not the very short ones: an "oh, okay" is gone before you have noticed it.
   answer(g, n) {
-    if (!CHATTER.on || !this.camp.audio.ctx || g.settings?.voices === false || n.kid || n.x === undefined || OWN_WORDS(n)) return 0;
+    if (!CHATTER.greet || !this.camp.audio.ctx || g.settings?.voices === false || n.kid || n.x === undefined || OWN_WORDS(n)) return 0;
     return this.tell(n, this.any(n, 1));
   }
 

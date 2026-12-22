@@ -25,7 +25,7 @@ If an object is made later, or made again each game, pass a function: `t.add('Pl
 
 A value that is not simply on an object: `{ range: [0, 24], get: () => clock.hour, set: (h) => clock.setHour(h) }`.
 
-The last argument is options: `src` (where the values live in the code, for Copy), `on(value)` (run after a change), `keep: false` (for how things stand just now, like health: not kept), `skip` / `only` (names), `arrays: 'color'`.
+The last argument is options: `src` (where the values live in the code, for Copy), `on(value)` (run after a change), `keep: false` (for how things stand just now, like health: not kept), `when()` (only shown while it says so: a game being played, say), `skip` / `only` (names), `arrays: 'color'`.
 
 ## Using it
 

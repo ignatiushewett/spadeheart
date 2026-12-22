@@ -1,4 +1,4 @@
-import { contactId, rememberCrew, rewardConnection, strength } from './relationships.js';
+import { contactId, logQuest, rememberCrew, rewardConnection, strength } from './relationships.js';
 import { playingGuitar } from '../audio/campaudio.js';
 // Survivors and the jobs they hand out. A camp comes alive when you get close: hundreds of people with
 // homes, routines and work, guards on the walls, gates that open for you, patrols on the streets outside.
@@ -6657,6 +6657,7 @@ export class Jobs {
     const i = this.active.indexOf(job);
     if (i < 0) return;
     this.active.splice(i, 1);
+    logQuest(g, job, 'left');
     if (job.favour && job.campId >= 0) {
       for (const m of LORE[g.layout.camps[job.campId].key].cast) {
         const t = (m.topics || []).find((q) => q.job === job.favour);
@@ -6712,15 +6713,19 @@ export class Jobs {
       const j = this.active[i];
       if ((j.type === 'night' || j.type === 'patrol') && j.campId === c.id) {
         this.active.splice(i, 1);
+        logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell.`);
         g.ui.toast(j.earned ? `The ${SPADE} ${j.earned.toLocaleString('en-US')} you had earned on contract went with ${c.name.replace(/\.$/, '')}.` : `${j.title}: there is no wall left to work.`, 'bad');
       } else if (j.type === 'defend' && j.campId === c.id) {
         this.active.splice(i, 1);
+        logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell.`);
         if (j.pending) g.ui.toast(`${j.title}: there is nothing left to sign for.`, 'bad');
       } else if (j.type === 'defended' && j.campId === c.id) {
         this.active.splice(i, 1);
+        logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell before it paid you.`);
         g.ui.toast(`The ${j.reward.toLocaleString('en-US')} spades ${c.name} owed you went with it.`, 'bad');
       } else if ((j.favour || j.type === 'kill' || j.type === 'fetch' || j.type === 'hold' || j.type === 'bounty') && j.campId === c.id) {
         this.active.splice(i, 1);
+        logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell.`);
         g.ui.toast(`${j.title}: there is nobody left to do it for.`, 'bad');
       }
     }
@@ -6918,6 +6923,7 @@ export class Jobs {
     const g = this.g, i = this.active.indexOf(j);
     if (i >= 0) this.active.splice(i, 1);
     j.status = 'ended';
+    logQuest(g, j, 'failed', why);
     // A contract broken by not turning up: they had counted on you.
     g.dialogue.addStanding(c.id, -5);
     g.player.rep = Math.max(-100, g.player.rep - 3);
@@ -6972,6 +6978,7 @@ export class Jobs {
     this.active.splice(this.active.indexOf(j), 1);
     e.pay = this.crewCut(j, e.pay);
     g.player.scrip += e.pay;
+    logQuest(g, { ...j, reward: e.pay }, 'done', 'Settled early, at a cut.');
     g.npcs.crewRepAdd(6);
     g.stats.ops = (g.stats.ops || 0) + 1;
     g.audio.simple('coin');
@@ -7264,6 +7271,7 @@ export class Jobs {
     g.dialogue.addStanding(c.id, -2);
     g.audio.simple('beep');
     if (j.misses >= OP_PAY.strikes) {
+      logQuest(g, j, 'failed', `${OP_PAY.strikes} missed quotas.`);
       j.plan = 'commission';
       j.void = true;
       j.vKills = 0;
@@ -7331,6 +7339,7 @@ export class Jobs {
     this.active.splice(this.active.indexOf(j), 1);
     g.stats.ops = (g.stats.ops || 0) + 1;
     const lost = this.opPay(j);
+    logQuest(g, j, 'failed', `Operation ${op.name} failed.`);
     if (lost) g.ui.toast(`Operation ${op.name} failed. The ${SPADE} ${lost.toLocaleString('en-US')} you had earned went with it.`, 'bad');
     return 0;
   }
@@ -7388,6 +7397,7 @@ export class Jobs {
     rewardConnection(g, j);
     const paid = this.crewCut(j, j.reward);
     P.scrip += paid;
+    logQuest(g, { ...j, reward: paid }, 'done');
     g.dialogue.deed(j.campId, 'help');
     P.rep = Math.min(100, P.rep + 3);
     g.npcs.crewRepAdd(5);
@@ -7423,6 +7433,7 @@ export class Jobs {
       text += `, ${count}x ${ITEMS[job.bonus].name}`;
     }
     this.active.splice(this.active.indexOf(job), 1);
+    logQuest(g, stood ? { ...job, desc: `${g.layout.camps[job.campId]?.name.replace(/\.$/, '')} held.` } : job, 'done');
     g.stats.jobs++;
     g.audio.simple('coin');
     g.ui.toast(`Commission complete: ${text}`, 'good');
@@ -7585,6 +7596,7 @@ export class Jobs {
     }
     const i = this.active.indexOf(j);
     if (i >= 0) this.active.splice(i, 1);
+    logQuest(g, j, 'failed', why);
     g.ui.banner('Courier run over', why);
     g.campSim.logNews({ kind: 'contract', campId: j.campId, title: j.title, text: why });
   }
@@ -7667,6 +7679,7 @@ export class Jobs {
       const i = this.active.indexOf(j);
       if (i >= 0) this.active.splice(i, 1);
       P.scrip += j.reward;
+      logQuest(g, j, 'done');
       g.dialogue.deed(j.toId, 'help');
       P.discovered[j.toId] = true;
       g.stats.jobs++;

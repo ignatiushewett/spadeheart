@@ -738,7 +738,7 @@ export class Coop {
       return ok;
     });
     this.hookDamage(P);
-    // No cheats for guests: the dev tools stay shut.
+    // No cheats for guests: the dev menu has only the look, the sound and the menus in it for them (dev/tweaks.js).
     G.cheats = {};
     if (G.devOpen) G.toggleDev(false);
     // Nothing falls down or burns out here on its own: the host's world decides, and the edits follow.
