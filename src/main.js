@@ -196,6 +196,7 @@ class Game {
     this.cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.3 };
     this.fovSmooth = 1.3;
     this.audio = new Audio2();
+    this.audio.setMenuPiece(this.settings.menuMusic);
     this.campAudio = new CampAudio(this.audio);
     this.weather = new Weather();
     this.weather.onThunder = (delay) => this.audio.thunder(delay);
@@ -262,6 +263,7 @@ class Game {
     I.toggleAim = !!s.toggleAim;
     I.toggleCrouch = !!s.toggleCrouch;
     this.audio.setVolume(s.volume, s.music ?? 1);
+    this.audio.setMenuPiece(s.menuMusic);
     if (this.renderer) { this.renderer.brightness = s.brightness ?? 1; this.renderer.vibrance = s.vibrance ?? 1; this.renderer.gradeMode = s.grade | 0; this.renderer.gradeAmt = s.gradeAmt ?? 1; }
   }
 
@@ -2088,6 +2090,7 @@ class Game {
     this.state = 'menu';
     if (this.far && this.far.horde) this.far.horde.show = false;
     this.audio.menuMusic(true);
+    this.ui.radioMusic = -1;   // off, not only out of hearing: whoever is played next has not tuned in
     this.ui.showHUD(false);
     this.ui.open('menu', false);
     // The buttons come up after the view does, not with it.
@@ -2854,10 +2857,11 @@ class Game {
     if (this.coopHub) this.coopHub.frame();
     // Sirens belong to the game being played. Nothing else tells them to stop, so a menu, a pause or a loading screen has to.
     // (The map, the inventory, the group and a conversation are looked at with the game still going on around you: those do not stop it.)
-    // In co-op nothing stops it: the others are still playing.
+    // In co-op nothing stops it: the others are still playing. Your radio is the same, and the speakers in the settlements at the title.
     const live = !this.ui.modal || LIVE_MODALS.has(this.ui.modal) || (!!this.coop && this.state === 'play');
     if (this.state !== 'play' || !live) {
       this.audio.setAlarm(null, 0, true);
+      this.audio.stationOff(this.state !== 'play');
       if (this.campAudio.live.size) this.campAudio.clear();
     }
     if (this.state === 'loading') {

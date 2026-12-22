@@ -1,3 +1,5 @@
+import { smallSpeaker, RECORD_LEVEL } from './stationmusic.js';
+
 // The menu's music: after J.S. Bach, Prelude No. 1 (BWV 846), moved from C major into C minor and played slowly on a dark synthesised piano. Like every
 // other sound in the game, nothing is recorded. Each bar is one chord broken into the same pattern, so this is mostly a list of chords.
 const BARS = [
@@ -132,19 +134,107 @@ function waltz() {
   return { notes: out, length: t + 8 + REST };
 }
 
-// What the menu plays: one after another, starting from a different one each time the game is opened.
-export const MENU_SCORES = [SCORE, nocturne(), waltz()];
+// What the menu can play (settings.menuMusic, picked in F4 > Main menu): the piano's pieces, or the records the radio stations have. Picked
+// on its own, one comes round again after a rest. The two at random go through theirs one after another, starting from a different one
+// each time the game is opened.
+const NOCTURNE_SCORE = nocturne(), WALTZ_SCORE = waltz(), record = (f) => [`assets/sounds/records/${f}`];
+export const MENU_MUSIC = {
+  piano: { name: 'Piano (Random)', scores: [SCORE, NOCTURNE_SCORE, WALTZ_SCORE] },
+  prelude: { name: 'Piano: Prelude', scores: [SCORE] },
+  nocturne: { name: 'Piano: Nocturne', scores: [NOCTURNE_SCORE] },
+  waltz: { name: 'Piano: Waltz', scores: [WALTZ_SCORE] },
+  lament: { name: 'Piano: Lament', scores: [LAMENT_SCORE] },
+  radio: { name: 'Radio (Random)', records: [] },
+  april: { name: 'April Showers', records: record('april_showers_1921.mp3') },
+  avalon: { name: 'Avalon', records: record('avalon_1920.ogg') },
+  parade: { name: 'Parade of the Wooden Soldiers', records: record('parade_of_the_wooden_soldiers_1923.mp3') },
+  somebody: { name: 'Somebody Loves Me', records: record('somebody_loves_me_1924.mp3') },
+  wreck: { name: 'Wreck of the Old 97', records: record('wreck_of_the_old_97_1924.ogg') },
+};
+MENU_MUSIC.radio.records = Object.values(MENU_MUSIC).flatMap((m) => m.records || []);
+export const menuPlayer = (ctx, dest, key) => { const m = MENU_MUSIC[key] || MENU_MUSIC.piano; return m.records ? new MenuRecords(ctx, dest, m.records) : new MenuMusic(ctx, dest, m.scores); };
 
-export class MenuMusic {
-  constructor(ctx, dest, sc = SCORE) {
+// Something played behind a menu: in slowly, and out slowly, whatever is already sounding going on under the fade. It runs on a timer of its
+// own, so it keeps going while the game is busy loading the city. begin() starts it off, schedule() is called every so often while it is
+// on, and rest() once nobody could hear it any more.
+class Behind {
+  constructor(ctx, dest) {
     this.ctx = ctx;
+    this.fade = ctx.createGain();
+    this.fade.gain.value = 0;
+    this.fade.connect(dest);
+    this.timer = 0;
+    this.endAt = 0;
+  }
+
+  begin() {}
+  schedule() {}
+  rest() {}
+
+  ramp(to, secs) {
+    const g = this.fade.gain, now = this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to, now + secs);
+  }
+
+  play(fadeIn = 5) {
+    this.endAt = 0;
+    this.ramp(1, fadeIn);
+    if (this.timer) return;
+    this.begin();
+    this.schedule();
+    this.timer = setInterval(() => { if (this.endAt && this.ctx.currentTime >= this.endAt) this.halt(); else this.schedule(); }, 300);
+  }
+
+  stop(fadeOut = 6) {
+    if (!this.timer || this.endAt) return;
+    this.ramp(0, fadeOut);
+    this.endAt = this.ctx.currentTime + fadeOut;
+  }
+
+  halt() { clearInterval(this.timer); this.timer = 0; this.endAt = 0; this.rest(); }
+
+  // Out of the way for something else, and gone for good.
+  drop(fadeOut = 1.5) { this.stop(fadeOut); setTimeout(() => { if (this.timer) this.halt(); this.fade.disconnect(); }, fadeOut * 1000 + 400); }
+}
+
+// The radio's records, out of a small speaker as they are on the radio, each from the top.
+export class MenuRecords extends Behind {
+  constructor(ctx, dest, files) {
+    super(ctx, dest);
+    this.files = files.slice().sort(() => Math.random() - .5);
+    this.i = 0;
+    this.due = Infinity;   // when the next one goes on
+    const el = this.el = new Audio(), trim = ctx.createGain(), { level, lp } = smallSpeaker(ctx);
+    el.crossOrigin = 'anonymous';
+    el.preload = 'auto';
+    trim.gain.value = RECORD_LEVEL;
+    ctx.createMediaElementSource(el).connect(trim); trim.connect(level); lp.connect(this.fade);
+    el.addEventListener('ended', () => { this.due = ctx.currentTime + 2.5; });
+    el.addEventListener('error', () => { this.due = ctx.currentTime + 4; });
+  }
+
+  begin() { this.due = 0; }
+
+  schedule() {
+    if (this.ctx.state !== 'running' || this.ctx.currentTime < this.due) return;
+    this.due = Infinity;
+    this.el.src = this.files[this.i++ % this.files.length];
+    // (Not let play yet, or taken off again before it began.)
+    this.el.play().catch(() => { if (this.timer && this.el.paused) this.due = this.ctx.currentTime + 2; });
+  }
+
+  rest() { this.el.pause(); }
+}
+
+export class MenuMusic extends Behind {
+  constructor(ctx, dest, sc = SCORE) {
+    super(ctx, dest);
     // A list of pieces is played in turn, round and round.
     this.scores = Array.isArray(sc) ? sc : null;
     this.si = this.scores ? Math.floor(Math.random() * this.scores.length) : 0;
     this.score = this.scores ? this.scores[this.si] : sc;
-    this.fade = ctx.createGain();
-    this.fade.gain.value = 0;
-    this.fade.connect(dest);
     this.dry = ctx.createGain();
     this.dry.gain.value = .85;
     this.dry.connect(this.fade);
@@ -169,10 +259,8 @@ export class MenuMusic {
     // A soft felt piano: mostly the fundamental, with the upper partials there for the attack.
     const partials = [0, 1, .4, .16, .07, .03, .015, .006];
     this.wave = ctx.createPeriodicWave(new Float32Array(partials.length), Float32Array.from(partials));
-    this.timer = 0;
     this.next = 0;
     this.origin = 0;
-    this.endAt = 0;
   }
 
   // One note: struck, ringing down, and getting duller as it goes. Lower notes last longer.
@@ -203,12 +291,11 @@ export class MenuMusic {
     }
   }
 
-  // Runs on a timer of its own and books ahead, so it keeps time while the game is busy loading the city.
+  begin() { this.next = 0; this.origin = this.ctx.currentTime + .4; }
+
+  // Books the notes a little ahead, so it keeps time however busy things are.
   schedule() {
-    const now = this.ctx.currentTime;
-    // It plays on under the fade, and stops booking notes once nobody could hear them.
-    if (this.endAt && now >= this.endAt) { clearInterval(this.timer); this.timer = 0; this.endAt = 0; return; }
-    const S = this.score;
+    const now = this.ctx.currentTime, S = this.score;
     while (this.origin + S.notes[this.next].t < now + 2) {
       const n = S.notes[this.next];
       this.strike(Math.max(now + .02, this.origin + n.t + (Math.random() - .5) * .012), n.m, n.v * (.94 + Math.random() * .12));
@@ -218,30 +305,6 @@ export class MenuMusic {
         if (this.scores) { this.si = (this.si + 1) % this.scores.length; this.score = this.scores[this.si]; return; }
       }
     }
-  }
-
-  ramp(to, secs) {
-    const g = this.fade.gain, now = this.ctx.currentTime;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(to, now + secs);
-  }
-
-  play(fadeIn = 5) {
-    this.endAt = 0;
-    this.ramp(1, fadeIn);
-    if (this.timer) return;
-    this.next = 0;
-    this.origin = this.ctx.currentTime + .4;
-    this.schedule();
-    this.timer = setInterval(() => this.schedule(), 300);
-  }
-
-  // Leaves slowly. Whatever is already ringing rings on under the fade.
-  stop(fadeOut = 6) {
-    if (!this.timer || this.endAt) return;
-    this.ramp(0, fadeOut);
-    this.endAt = this.ctx.currentTime + fadeOut;
   }
 }
 

@@ -1275,13 +1275,15 @@ void main(){
   vec3 albedo=vCol*mix(.55,.96,vUp)*vec3(.97,1.,.9);   // tips dry and dusty, never bright white-green
   // Wet the way the grass under it is: darker, and with a sheen off it at a glancing look. Less so under a tree or an awning.
   float wet=uWet*(1.-vCover*.75);
-  albedo*=mix(1.,.8,wet);
+  albedo*=mix(1.,.66,wet);
   vec3 nn=normalize(vec3(0.,1.,0.)+normalize(uCam-vWorld)*.35);
   vec3 c=shade(albedo,vWorld,nn,mix(1.,.45,vCover),mix(.65,1.,vUp),dist);
   if(wet>0.){
+    // The block's own sheen (CHUNK_FS, wetUp), so a wet field is one colour, blades and ground: a little less of it at the root, a little
+    // more at the tip.
     vec3 v=normalize(uCam-vWorld);
-    float f=pow(1.-abs(dot(nn,v)),3.);
-    c+=(mix(uHorizon,uSkyCol,.5)*.8+cityLight(vWorld)*.6)*(.45+.9*f)*wet*.95*mix(.65,1.,vUp)*mix(.45,1.,smoothstep(3.,25.,dist));
+    float f=pow(1.-max(v.y,0.),3.);
+    c+=(mix(uHorizon,uSkyCol,max(v.y,0.))*vec3(.82,.84,.86)*(.08+.92*f)*.46+cityLight(vWorld)*(.15+f)*.62)*wet*mix(.5,1.,vUp);
   }
   outCol=vec4(applyFog(c,vWorld),1.);
 }`;

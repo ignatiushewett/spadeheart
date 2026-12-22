@@ -18,6 +18,7 @@ import { CHATTER } from '../game/audio/campvoices.js';
 import { MENU_LAYOUTS, MENU_BUTTONS, MENU_DEFAULTS } from '../game/ui/mainmenu.js';
 import { MENU_LOOKS } from '../game/ui/menulook.js';
 import { MENU_SCENES, MENU_ORDERS, MENU_HOURS, MENU_SKIES } from '../game/world/menuscenes.js';
+import { MENU_MUSIC } from '../game/audio/menumusic.js';
 import { volume, carry } from '../game/audio/campaudio.js';
 
 // The look before the one there is now, to go back to.
@@ -84,6 +85,7 @@ export function tweaks(g) {
   t.add('Main menu', g.settings, { menuScene: { label: 'Scene', options: { ...named(MENU_SCENES), ...named(MENU_ORDERS) } } }, { ...S, on: titled(() => back.enter()) });
   t.add('Main menu', g.settings, { menuLook: { label: 'Picture', options: named(MENU_LOOKS) } }, picture);
   t.add('Main menu', g.settings, { menuLayout: { label: 'Layout', options: named(MENU_LAYOUTS) }, menuButtons: { label: 'Buttons', options: named(MENU_BUTTONS) } }, laid);
+  t.add('Main menu', g.settings, { menuMusic: { label: 'Music', options: named(MENU_MUSIC) } }, { ...S, on: () => { g.audio.setMenuPiece(g.settings.menuMusic); kept(); } });
   t.add('Main menu', null, { next: { kind: 'button', label: 'Another scene', set: () => { if (g.state === 'menu') back.enter(back.another()); } } }, { ...NOW, when: () => g.state === 'menu' });
   t.add('Main menu/Picture', g.settings, { menuVignette: { label: 'Vignette', range: [0, 1] }, menuBright: { label: 'Brightness', range: [.4, 2] }, menuContrast: { label: 'Contrast', range: [.5, 1.8] }, menuColour: { label: 'Colour', range: [0, 2] },
     menuWarmth: { label: 'Warmth', range: [-1, 1] }, menuBlur: { label: 'Blur', range: [0, 16, .5] }, menuGrain: { label: 'Grain', range: [0, 1] }, menuLines: { label: 'Scan lines', range: [0, 1] }, menuBars: { label: 'Black bars', range: [0, 1] } }, picture);

@@ -25,7 +25,7 @@ export const MENU_LAYOUTS = {
 export const MENU_BUTTONS = { own: 'As designed', boxes: 'Boxes', outline: 'Outlines', plain: 'Plain text', solid: 'Solid', light: 'Light' };
 export const MENU_DEFAULTS = { menuLayout: 'bar', menuButtons: 'own', menuSize: 1, menuShade: 0, menuTitle: 1, menuGap: 0, menuX: 0, menuY: 0, menuGlass: 1, menuRound: 0, menuBehind: 1, menuAccent: '#c8453a',
   menuScene: 'harbour', menuHour: 'own', menuSky: 'own', menuFog: 1, menuFocus: 1, menuMove: 1, menuZoom: 1,
-  menuLook: 'own', menuBright: 1, menuContrast: 1, menuColour: 1, menuWarmth: 0, menuVignette: 0, menuBlur: 0, menuGrain: 0, menuLines: 0, menuBars: 0 };
+  menuMusic: 'piano', menuLook: 'own', menuBright: 1, menuContrast: 1, menuColour: 1, menuWarmth: 0, menuVignette: 0, menuBlur: 0, menuGrain: 0, menuLines: 0, menuBars: 0 };
 
 const MOVED = [['menuTitle', '--menu-title', ''], ['menuGap', '--menu-gap', 'px'], ['menuX', '--menu-x', ''], ['menuY', '--menu-y', ''], ['menuGlass', '--menu-glass', ''], ['menuRound', '--menu-round', 'px'], ['menuBehind', '--menu-behind', ''], ['menuAccent', '--amber', '']];
 

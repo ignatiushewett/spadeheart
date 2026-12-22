@@ -29,15 +29,22 @@ const FORM_BARS = FORM.reduce((s, f) => s + f[1], 0);
 // The same tune every time a song comes round: its notes are picked by a seeded hand, not a fresh roll.
 const seeded = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
+// What a cheap speaker does to it: in at `level`, out at `lp`.
+export function smallSpeaker(ctx) {
+  const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), level = ctx.createGain();
+  hp.type = 'highpass'; hp.frequency.value = 95;
+  lp.type = 'lowpass'; lp.frequency.value = 3300;
+  level.gain.value = 5.5;
+  level.connect(hp); hp.connect(lp);
+  return { level, lp };
+}
+export const RECORD_LEVEL = .2;   // how loud a record goes into it
+
 export class StationMusic {
   constructor(ctx, radioDest, worldDest) {
     this.ctx = ctx;
     // A small, boxy sound: what comes out of a cheap speaker.
-    const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), level = ctx.createGain();
-    hp.type = 'highpass'; hp.frequency.value = 95;
-    lp.type = 'lowpass'; lp.frequency.value = 3300;
-    level.gain.value = 5.5;
-    level.connect(hp); hp.connect(lp);
+    const { level, lp } = smallSpeaker(ctx);
     this.level = level;
     this.radio = ctx.createGain(); this.radio.gain.value = 0;
     this.world = ctx.createGain(); this.world.gain.value = 0;
@@ -91,7 +98,7 @@ export class StationMusic {
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
     const src = ctx.createMediaElementSource(el), trim = ctx.createGain();
-    trim.gain.value = .2;
+    trim.gain.value = RECORD_LEVEL;
     src.connect(trim); trim.connect(this.level);
     this.records = { el, urls: urls.slice().sort(() => Math.random() - .5), i: 0, gap: 0 };
     el.addEventListener('ended', () => { this.records.gap = ctx.currentTime + 1.5 + Math.random() * 2; });
@@ -116,6 +123,9 @@ export class StationMusic {
     this.pan.pan.setTargetAtTime(pan, t, .1);
     this.schedule(radio > .001 || world > .001);
   }
+
+  // The game has stopped: your own radio off, and at the title the speakers out in the world as well. The song goes on without you.
+  off(all) { this.set(0, all ? 0 : this.wWant ?? 0, this.pan.pan.value); }
 
   // Everything due in the next little while. With nobody listening the song still goes on, unheard, so it is where it should be later.
   schedule(heard) {

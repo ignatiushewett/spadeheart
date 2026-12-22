@@ -1,6 +1,6 @@
 // Recorded samples replace synthesised defaults as they load. Ambient beds and
 // one-shots play through distance filters and a street-canyon reverb.
-import { MenuMusic, LAMENT_SCORE, MENU_SCORES } from './menumusic.js';
+import { MenuMusic, LAMENT_SCORE, menuPlayer } from './menumusic.js';
 import { StationMusic } from './stationmusic.js';
 import { InfectedAudio } from './infectedaudio.js';
 
@@ -110,7 +110,7 @@ export class Audio2 {
     this.musicLevel = ctx.createGain();
     this.musicLevel.gain.value = this.volume * .55 * (this.musicShare ?? 1);
     this.musicLevel.connect(comp);
-    this.music = new MenuMusic(ctx, this.musicLevel, MENU_SCORES);
+    this.music = menuPlayer(ctx, this.musicLevel, this.menuPiece);
     this.lament = new MenuMusic(ctx, this.musicLevel, LAMENT_SCORE);
     // The civilian stations' music: on your radio it is music, under the volume for music; out of a speaker in the world it is a sound
     // in the world like any other, muffled with the rest when you pause.
@@ -424,6 +424,16 @@ export class Audio2 {
     if (!this.music) return;
     if (on) this.music.play();
     else this.music.stop();
+  }
+
+  // Which piece that is (MENU_MUSIC). Picked while one is playing, the new one comes in as the old one goes.
+  setMenuPiece(key) {
+    if (key === this.menuPiece) return;
+    this.menuPiece = key;
+    if (!this.music) return;
+    this.music.drop();
+    this.music = menuPlayer(this.ctx, this.musicLevel, key);
+    if (this.wantMusic) this.music.play(1.5);
   }
 
   // When someone dies for good: the lament, in over a couple of seconds, and out slowly when you leave.
@@ -1148,6 +1158,9 @@ export class Audio2 {
   setStation(radio, world, pan) {
     if (this.station) this.station.set(radio, world, pan);
   }
+
+  // Nobody is setting it while the game is stopped: your radio off, and with `all` (the title, a loading screen) everything.
+  stationOff(all) { if (this.station) this.station.off(all); }
 
   setAlarm(camp, level = 1, cut = false) {
     if (!this.ctx || !this.alarmGain) return;

@@ -36,8 +36,9 @@ export const SKY = {
 const CLEAR = .004;   // the haze of a dry day, which the sky is painted with as it is
 
 // The picture as a whole: how much light it is exposed for, how bright it comes out after grading, and how much of the mist, and of each part
-// of the rain (in the air, falling, on the ground, on what you are holding), there is against what the weather asks for.
-export const PICTURE = { exposure: .748, gain: 1.2, mist: 1.25, rainMist: 2, rainFalling: .75, rainGround: 1.25, handsWet: 2, handsRain: .75, handsEase: .34, handsShade: 1, lampVeil: 2, lampGlow: 14 };
+// of the rain (in the air, falling, on the ground, on what you are holding), there is against what the weather asks for. Falling rain is
+// see-through by day (rainByDay), where at night the streaks are all there is to see of it.
+export const PICTURE = { exposure: .748, gain: 1.2, mist: 1.25, rainMist: 2, rainFalling: .75, rainByDay: .75, rainGround: 1.25, handsWet: 2, handsRain: .75, handsEase: .34, handsShade: 1, lampVeil: 2, lampGlow: 14 };
 
 // The sky you look at, as against the light it gives (SKY): how light it is and how much heat haze is in it, how much of it is cloud on a dry day, how much
 // shape there is to them, and how fast they go over.
@@ -1337,7 +1338,8 @@ export class Renderer {
     gl.uniform2f(p.u.uRainDrift, this.rainDriftX, this.rainDriftZ);
     // Light rain gets a little more body than its share; a downpour is left as it is.
     const light = Math.min(1, this.rain / .3) * (1 - Math.min(1, Math.max(0, (this.rain - .3) / .45)));
-    gl.uniform1f(p.u.uRainAlpha, this.sky.picture.rainFalling * (.22 + this.rain * .4 + light * .09) * (1 + Math.max((this.rainIndoor || 0) * 1.6, this.rainNight || 0)));
+    const day = 1 - (1 - PICTURE.rainByDay) * (1 - Math.min(1, this.sky.night || 0));
+    gl.uniform1f(p.u.uRainAlpha, this.sky.picture.rainFalling * day * (.22 + this.rain * .4 + light * .09) * (1 + Math.max((this.rainIndoor || 0) * 1.6, this.rainNight || 0)));
     gl.uniform1f(p.u.uRainFloor, this.rainFloor || 0);
     if (p.u.uRainFloorV) gl.uniform1f(p.u.uRainFloorV, this.rainFloor || 0);
     this.bindRainMap(p); this.bindBlood(p);
