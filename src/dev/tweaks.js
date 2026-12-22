@@ -33,10 +33,10 @@ const LEGACY = { values: {
 const menu = (path, v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [`Main menu${path}/${k}`, { from: MENU_DEFAULTS[k], to: x }]));
 const EXPERIMENTAL = { values: {
   'Look/Picture/mist': to(2), 'Look/Sky/Fog/mist': to(2), 'Look/Sky/Fog/night': to(1.004),
-  ...menu('', { menuScene: 'storm', menuLayout: 'poster', menuButtons: 'plain' }),
+  ...menu('', { menuScene: 'storm', menuLayout: 'poster', menuButtons: 'plain', menuMusic: 'avalon' }),
   ...menu('/Layout', { menuTitle: .5, menuBehind: .6, menuAccent: '#db0000' }),
   ...menu('/Scene', { menuSky: 'storm', menuHour: 'night', menuFog: .5, menuMove: 1.5 }),
-  ...menu('/Picture', { menuBright: 1.141, menuContrast: .9585, menuColour: 1.233, menuShade: .3711, menuVignette: .2505, menuBlur: .5, menuGrain: .1 }),
+  ...menu('/Picture', { menuBright: 1.141, menuContrast: .9585, menuColour: 1.233, menuShade: .2, menuVignette: .2505, menuBlur: .5, menuGrain: .1 }),
 }, plugins: {} };
 export const PRESETS = { Experimental: EXPERIMENTAL, Legacy: LEGACY }, START = 'Experimental';
 
