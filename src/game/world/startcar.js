@@ -12,11 +12,11 @@ export const CAR_BOX = { w: 13 * VS, h: 10 * VS, l: 32 * VS };
 
 const hash = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
 
-// Everything but the wheels: [x, y, z, r, g, b, metal, lamp]. metal as the bikes have it (0 none, 1 painted, 2 worn, 3 polished); lamp 1 a
-// headlamp, 2 a tail lamp.
+// Everything but the wheels: [x, y, z, r, g, b, metal, lamp, coat]. metal as the bikes have it (0 none, 1 painted, 2 worn, 3 polished); lamp 1
+// a headlamp, 2 a tail lamp; coat: how much of the car's own paint it has, for one of another colour.
 const MODEL = (() => {
   const cells = new Map();
-  const put = (x, y, z, c, metal = 1, lamp = 0) => cells.set(`${x},${y},${z}`, [x, y, z, c[0], c[1], c[2], metal, lamp]);
+  const put = (x, y, z, c, metal = 1, lamp = 0) => cells.set(`${x},${y},${z}`, [x, y, z, c[0], c[1], c[2], metal, lamp, c === PAINT ? 1 : c === DOOR ? .71 : 0]);
   const arch = (y, z) => WHEELS.some((w) => Math.abs(z - w) <= 3 && y <= 4 && Math.hypot(z - w, y - 2) < 3.4);
   for (let z = -15; z <= 14; z++) for (let x = -6; x <= 6; x++) for (let y = 1; y <= 5; y++) {
     const ax = Math.abs(x);
@@ -59,9 +59,9 @@ const MODEL = (() => {
 })();
 
 // Added to a batch of cubes (nine numbers each) from its n-th on; gives how many there are after. lamps: how bright its lights are, 0 to 1;
-// spin: how far the wheels have turned. (It has no lean on its springs: a cube only knows its tilt to the nearest few degrees, and anything finer
+// spin: how far the wheels have turned; paint: another colour than cream. (It has no lean on its springs: a cube only knows its tilt to the nearest few degrees, and anything finer
 // makes a flight of little steps of every flat side.)
-export function carCubes(out, n, { x, y, z, yaw, lamps = 0, spin = 0 }) {
+export function carCubes(out, n, { x, y, z, yaw, lamps = 0, spin = 0, paint = null }) {
   const rx = Math.cos(yaw), rz = Math.sin(yaw), fx = Math.sin(yaw), fz = -Math.cos(yaw);
   const add = (cx, cy, cz, r, g, b, metal, glow) => {
     if ((n + 1) * 9 > out.length) return;
@@ -69,9 +69,10 @@ export function carCubes(out, n, { x, y, z, yaw, lamps = 0, spin = 0 }) {
     out[k] = x + (rx * cx + fx * cz) * VS; out[k + 1] = y + .01 + (cy + .5) * VS; out[k + 2] = z + (rz * cx + fz * cz) * VS; out[k + 3] = VS * 1.001;
     out[k + 4] = r; out[k + 5] = g; out[k + 6] = b; out[k + 7] = -yaw; out[k + 8] = -1 - glow - 4 * metal - 16 * 24;
   };
-  for (const [cx, cy, cz, r, g, b, metal, lamp] of MODEL) {
+  for (const [cx, cy, cz, r, g, b, metal, lamp, coat] of MODEL) {
     if (lamp === 1 && lamps > .02) add(cx, cy, cz, 1, .9, .68, 3, 2.6 * lamps);
     else if (lamp === 2 && lamps > .02) add(cx, cy, cz, 1, .07, .04, 1, 1.5 * lamps);
+    else if (paint && coat) add(cx, cy, cz, paint[0] * coat, paint[1] * coat, paint[2] * coat, metal, 0);
     else add(cx, cy, cz, r, g, b, metal, 0);
   }
   for (const w of WHEELS) for (const s of [-1, 1]) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
@@ -95,12 +96,10 @@ export class StartCar {
     this.at = { x, y, z, yaw };
     // What you walk into, and what stops a round: two blocks high all along, and the cabin on that.
     const box = (a, b, y0, y1) => { const lo = Math.min(a * way, b * way), hi = Math.max(a * way, b * way), f = Math.floor; return long ? [f(x + lo), y0, f(z - 1.5), f(x + hi), y1, f(z + 1.5)] : [f(x - 1.5), y0, f(z + lo), f(x + 1.5), y1, f(z + hi)]; };
-    const W = g.world, b = box(-4, 4, y, y + 2);
-    W.parked = [b, box(-3, 1.3, y + 2, y + 3)];
-    for (let a = b[0]; a < b[3] + 1; a++) for (let c = b[2]; c < b[5] + 1; c++) W.refreshWalkCell(a, c);
+    g.world.park('start', [box(-4, 4, y, y + 2), box(-3, 1.3, y + 2, y + 3)]);
   }
 
-  clear() { this.at = null; if (this.g.world) this.g.world.parked = null; }
+  clear() { this.at = null; if (this.g.world) this.g.world.park('start', null); }
   toSave() { const c = this.at; return c ? [c.x, c.z, +c.yaw.toFixed(4)] : undefined; }
   fromSave(s) { if (Array.isArray(s) && s.every(Number.isFinite)) this.put({ x: s[0], z: s[1], yaw: s[2] }); else this.clear(); }
 
@@ -121,5 +120,35 @@ export class StartCar {
       if (r.spotN < 4) r.addSpot(x, c.y + 1.1, z, fx * .996, -.09, fz * .996, 46, -3.4 * k, 1, .84, .58);
       r.addBeam(x, c.y + 1.05, z, fx * .997, -.07, fz * .997, 18, 3, .05 * k, .042 * k, .029 * k);
     }
+  }
+}
+
+// The same make up on the lift in each settlement's yard (liftCar, providence.js), each in a colour of its own gone dull: sat on the arms by
+// its floor, its wheels hanging clear of the ground.
+const COATS = {
+  bryant: [.34, .36, .34], battery: [.1, .18, .24], wash: [.28, .09, .06], union: [.16, .18, .1], sheep: [.4, .3, .14], morning: [.5, .51, .47], garvey: [.11, .21, .16],
+};
+export class LiftCars {
+  constructor(g) { this.g = g; this.all = null; this.near = null; }
+
+  find() {
+    this.all = this.g.layout.camps.flatMap((c) => c.parts.filter((p) => p.lifted).map((p) => {
+      const north = p.face === 'N', nose = north ? p.z0 : p.z1 + 1, way = north ? 1 : -1, y = STREET_Y;
+      const box = (a, b, y0, y1) => [p.x0, y0, Math.min(nose + a * way, nose + b * way), p.x1 + 1, y1, Math.max(nose + a * way, nose + b * way), 1];
+      return { x: (p.x0 + p.x1 + 1) / 2, y: y + 1 - VS, z: (p.z0 + p.z1 + 1) / 2, yaw: north ? 0 : Math.PI, paint: COATS[c.key], boxes: [box(0, 8, y, y + 2), box(2, 7, y + 2, y + 3)] };
+    }));
+  }
+
+  // Only the one nearest you is in anybody's way: nobody is ever really there round the others.
+  update() {
+    if (!this.all) this.find();
+    const P = this.g.player, far = (c) => Math.hypot(c.x - P.x, c.z - P.z);
+    const c = this.all.reduce((best, q) => (!best || far(q) < far(best) ? q : best), null), near = c && far(c) < 300 ? c : null;
+    if (near !== this.near) { this.near = near; this.g.world.park('lift', near && near.boxes); }
+  }
+
+  build(cubes, n) {
+    this.update();
+    return this.near ? carCubes(cubes, n, this.near) : n;
   }
 }

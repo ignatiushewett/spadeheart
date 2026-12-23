@@ -1148,7 +1148,8 @@ export function planCamp(def, id, r, ground, trial = false) {
         }
         case 'laundry': {
           add('laundry', x, z, x1, z + 3, 5, { seed: x * 3 + z });
-          c.pois.push({ x: cx + .5, z: z + 5.5, kind: 'work', yaw: Math.PI });
+          // An arm's length from the washing, which hangs over the second row.
+          c.pois.push({ x: cx + .5, z: z + 2.65, kind: 'work', yaw: Math.PI });
           reserve(x, z, x1, z1);
           break;
         }
@@ -1389,10 +1390,40 @@ export function planCamp(def, id, r, ground, trial = false) {
         for (let y = Math.max(y0, YB); y <= Math.min(y1, YB + 1); y++) for (let z = Math.max(z0, r.z0); z <= Math.min(z1, r.z1); z++) for (let x = Math.max(x0, r.x0); x <= Math.min(x1, r.x1); x++) layer[at(x, y, z)] = id;
       },
     });
+    // The car up on the mechanic's lift is not made of blocks, but it is in the way as if it were.
+    for (const p of c.parts) if (p.lifted) for (let z = p.z0; z <= p.z1; z++) for (let x = p.x0; x <= p.x1; x++) for (const y of [YB, YB + 1]) { const i = at(x, y, z); if (i >= 0) layer[i] = M.CAR_S; }
     // Crops are walked through: that is where the farm hands work.
     const blocks = (id) => id && !(FLAGS[id] & F_LEAF) && id !== M.CORN && id !== M.TOMATO;
     // What is in the way at the height of their chest, whatever the grid is told about it below: see navHigh.
     if (high) for (let i = 0; i < W * D; i++) { const id = layer[i + W * D]; high[i] = id && !(FLAGS[id] & (F_LEAF | F_MOVER)) ? 1 : 0; }
+    // Whoever works at something, or waits at a counter, stands right up to it, wherever it came out as built: the places are given out
+    // before that is known, and some were left two paces short of the stove or the wall they are meant to be working on.
+    {
+      const REACH = .6, FAR = 3.4;
+      const ahead = (q, yaw) => {
+        const dx = Math.sin(yaw), dz = Math.cos(yaw);
+        for (let s = 0; s < FAR; s += .05) {
+          const i = at(Math.floor(q.x + dx * s), YB, Math.floor(q.z + dz * s));
+          if (i < 0) break;
+          if (q.kind === 'farm' ? layer[i] || layer[i + W * D] : blocks(layer[i]) || blocks(layer[i + W * D])) return s;
+        }
+        return Infinity;
+      };
+      const stepUp = (q, turns) => {
+        let yaw = q.yaw, d = ahead(q, yaw);
+        // Nothing there: whichever way there is something, nearest first.
+        if (d === Infinity && turns) for (const k of [1, 2, 3]) { const e = ahead(q, q.yaw + k * Math.PI / 2); if (e < d) { d = e; yaw = q.yaw + k * Math.PI / 2; } }
+        if (d === Infinity) return false;
+        q.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+        if (d > REACH) { q.x += Math.sin(yaw) * (d - REACH); q.z += Math.cos(yaw) * (d - REACH); }
+        return true;
+      };
+      const washing = (q) => c.parts.some((p) => p.t === 'laundry' && q.x > p.x0 && q.x < p.x1 + 1 && q.z > p.z0 && q.z < p.z1 + 1);
+      for (const q of new Set([...c.pois, ...(c.hallPois || [])])) if ((q.kind === 'work' || q.kind === 'farm') && !washing(q)) stepUp(q, true);
+      // Nobody waits to be served in front of the doorway beside the counter.
+      c.pois = c.pois.filter((q) => q.kind !== 'shop' || stepUp(q, false));
+      if (c.bar) for (const q of [c.bar.keep, c.bar.keep2, ...c.vendors.filter((v) => v.role === 'bar')]) stepUp(q, false);
+    }
     // Plots people work inside, over their low edges and between the beds and desks: those are left as walkable as they were.
     const YARDS = new Set(['garden', 'crops', 'school']);
     for (const p of c.parts) if (YARDS.has(p.t) && p.refit !== true) for (let z = Math.max(r.z0, p.z0); z <= Math.min(r.z1, p.z1); z++) for (let x = Math.max(r.x0, p.x0); x <= Math.min(r.x1, p.x1); x++) { const i = (x - r.x0) + (z - r.z0) * W; layer[i] = 0; layer[i + W * D] = 0; }

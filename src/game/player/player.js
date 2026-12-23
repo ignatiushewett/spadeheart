@@ -1,7 +1,7 @@
 // First-person player: movement, voxel collision, weapons, inventory and vitals.
 import { WATER_Y, WX, WZ } from '../../shared/constants.js';
 import { M, FLAGS, F_GLASS, isLoot, isBed, F_MOVER } from '../../shared/materials.js';
-import { ITEMS, WEAPON_ORDER, BLOCKS, ROCKET_SPEED, startingGear } from './items.js';
+import { ITEMS, WEAPON_ORDER, BLOCKS, ROCKET_SPEED, HANDED, startingGear } from './items.js';
 import { clamp, damp } from '../../engine/math.js';
 import { SKIN_TONE_COUNT } from './viewmodel.js';
 
@@ -146,24 +146,28 @@ export class Player {
   }
 
   // Handed over by the leader. What it was, for the message. Survival gets the gear but not the money.
-  takeKit() {
+  // byLeader: face to face, with whatever they put in with it.
+  takeKit(byLeader = false) {
     const k = this.pendingKit;
     if (!k) return [];
     this.pendingKit = null;
     const before = { ...this.inventory };
     this.giveStarterKit(k.kit, k.campKey);
+    if (byLeader) for (const [id, n] of HANDED[k.campKey] || []) this.add(id, n);
     if (k.kit === 'survival') this.scrip = 0;
     // Said out loud, so short: the weapons by name, the rest in a word.
     const out = [];
-    let rest = false;
+    let rest = false, build = '';
     for (const id in this.inventory) {
       const n = this.inventory[id] - (before[id] || 0);
       if (n <= 0 || !ITEMS[id]) continue;
       this.g.ui.toast(`+${n} ${ITEMS[id].name}`);
       if (ITEMS[id].type === 'gun' || ITEMS[id].type === 'melee') out.push(`a${/^(?:[AEIOU]|M\d)/i.test(ITEMS[id].name) ? 'n' : ''} ${ITEMS[id].name}`);
+      else if (ITEMS[id].type === 'block') build = `some ${ITEMS[id].name.toLowerCase()}`;
       else rest = true;
     }
-    if (rest) out.push('ammunition and supplies');
+    if (build) out.push(build);
+    if (rest) out.push('ammunition', 'supplies');
     if (this.scrip > 0) out.push(`${this.scrip} spades`);
     return out.length > 1 ? [`${out.slice(0, -1).join(', ')} and ${out[out.length - 1]}`] : out;
   }
@@ -171,8 +175,8 @@ export class Player {
   giveStarterKit(kit = 'veteran', campKey = 'bryant') {
     const gear = startingGear(kit, campKey);
     this.loadout = kit;
-    // (Nobody hands you a second axe: if you walked in with one, it is a crowbar.)
-    for (const [id, n] of gear.items) this.add(id === 'axe' && kit === 'survival' && this.count(id) ? 'crowbar' : id, n);
+    // (Nobody hands you a second axe if you walked in with one.)
+    for (const [id, n] of gear.items) if (!(id === 'axe' && kit === 'survival' && this.count(id))) this.add(id, n);
     // Everyone else has one to hand. In Survival it is something you go and find.
     if (kit !== 'survival') this.add('flashlight', 1);
     this.scrip = gear.scrip;

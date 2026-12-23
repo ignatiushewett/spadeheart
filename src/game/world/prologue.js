@@ -15,22 +15,23 @@ import { r2 } from '../../shared/rng.js';
 import { HEAVENS } from '../../engine/renderer.js';
 import { carCubes } from './startcar.js';
 import { Battle, MAST_GOES } from './prologuebattle.js';
+import { PrologueGrass, TUFTS } from './prologuegrass.js';
 import { LENGTH, FADE, HOLDS, GATE_FALLS, SILOS_FALL, LAST_SHOT, CUT_OFF } from './prologuetimes.js';
 import { PrologueAudio, revsAt } from '../audio/prologueaudio.js';
 
 export { LENGTH, FADE, CUT_OFF };
 export const VOICE = { src: null, at: 10.9 };
-export const RADIO = 'Marlow Mill';
+export const RADIO = 'Redbank';
 export const SCRIPT = [
-  { at: 10.9, for: 4, say: 'This is Marlow Mill, on every channel we have.' },
+  { at: 10.9, for: 4, say: 'This is Redbank, on every channel we have.' },
   { at: 15.5, for: 4.6, say: 'The north wall went a little after two. There is nobody left to hold it.' },
   { at: 20.7, for: 4.4, say: 'If you got out, keep driving. Do not turn round. Not for anyone.' },
-  { at: 25.7, for: 5, say: 'There is a place still answering. Carver Yard. Tell them Marlow Mill sent you.' },
+  { at: 25.7, for: 5, say: 'There is a place still answering. Carver Yard. Tell them Redbank sent you.' },
   { at: 31.3, for: 4.8, say: 'I have four hundred and twelve names here. I am going to read as many as I can.' },
   { at: 36.7, for: 4.2, say: 'Daniel Abbott. Ruth Abbott. Maria...' },
 ];
 // It opens on black, and for LEAD seconds there is only what can be heard: the car, and what it is getting away from. Then, on CUT, there it is.
-export const LEAD = 3.5, CUT = 1.5;
+export const LEAD = 6.5, CUT = 1.5;
 // The name of the place is up with the very first picture, no fading in to it, and fades away at the end of its time.
 export const TITLE = { text: 'Georgia', at: CUT, for: 7.5 };
 
@@ -119,6 +120,7 @@ export class Prologue {
     const seen = (x, z) => eyes.some(([cx, cz, fx, fz, edge]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz); return d < 40 || (d < 2700 && (dx * fx + dz * fz + 24) / d > edge); });
     const jobs = setChunks(seen, START - 90);
     this.chunks = [];
+    this.grass = new PrologueGrass();
     this.left = this.total = jobs.length;
     this.mine = { r: g.renderer, stats: { quads: 0 } };
     // (The silos are chunks for as long as they stand, and blocks from then on.)
@@ -165,6 +167,7 @@ export class Prologue {
   take(m) {
     if (!this.on) return;
     this.left--;
+    if (m.grass) this.grass.add(m.cx, m.cz, m.grass);
     if (!m.oq && !m.gq) return;
     const c = { cx: m.cx + SET.x / 32, cy: m.cy, cz: m.cz + SET.z / 32, part: m.part, vao: null, vbo: null, oq: 0, gq: 0, shadowAfter: 0, ver: 0, data: null };
     this.g.world.uploadMesh.call(this.mine, c, { ver: 0, lod: 1, oq: m.oq, gq: m.gq, verts: m.verts });
@@ -182,6 +185,7 @@ export class Prologue {
       if (this.left > 0 && this.waited < 40) return;
       for (const w of this.workers) w.terminate();
       this.workers = [];
+      this.grass.done(g.renderer.gl);
       this.ready = true;
       g.renderer.shadowInitFrames = 3;
     }
@@ -227,6 +231,9 @@ export class Prologue {
     for (const s of B.shots) put(s.till, 'rocket', s.x, s.z);
     for (const b of B.bursts) put(b.at, 'burst', b.x, b.z);
     for (let t = -LEAD, k = 0; t < LAST_SHOT + 1; k++) { put(t, 'shot', TOWN.x0, (r2(k, 401) - .5) * 300); t += (.35 + 1.5 * r2(k, 402)) * (1 + 2.4 * ramp(t, 12, LAST_SHOT)); }
+    // (It has been going on for a while by the time there is anything to see: what comes first is gone over once before.)
+    for (const s of B.shots) if (s.till < -1.5) put(s.till - 3.3, 'rocket', s.x, s.z);
+    for (const b of B.bursts) if (b.at < 0) put(b.at - 3.2, 'burst', b.x, b.z);
     put(SILOS_FALL + .7, 'fall', 1600, -150);
     put(SILOS_FALL + 5, 'fall', 1650, -150, .75);
     put(CUT_OFF + .9, 'fall', TOWN.x0, 0, .5);
@@ -400,10 +407,11 @@ export class Prologue {
     r.renderShadows(this.world, null, null, false, fx);
     // Heavy cloud, breaking up along the bottom.
     HEAVENS.cover = .6; HEAVENS.light = .66;
-    const sea = r.planeVAO, strands = r.grassStrands;
-    r.planeVAO = this.sea; r.grassStrands = false;
-    r.renderWorld(this.world, null, () => { this.strung.draw(r); if (t < CUT_OFF - 1.3 + MAST_GOES) this.stayed.draw(r); men.draw(gl, r); fx.drawCubes(gl, r); }, () => { fx.drawSprites(gl, r); r.drawBeams(); });
-    r.planeVAO = sea; r.grassStrands = strands; Object.assign(HEAVENS, { cover, light });
+    const sea = r.planeVAO, island = r.grassMap;
+    this.grass.update(cam, asp);
+    r.planeVAO = this.sea; r.grassMap = this.grass;
+    r.renderWorld(this.world, null, () => { r.drawTufts(this.grass.tufts, r.swayK ?? 1, TUFTS, this.grass.see); this.strung.draw(r); if (t < CUT_OFF - 1.3 + MAST_GOES) this.stayed.draw(r); men.draw(gl, r); fx.drawCubes(gl, r); }, () => { fx.drawSprites(gl, r); r.drawBeams(); });
+    r.planeVAO = sea; r.grassMap = island; Object.assign(HEAVENS, { cover, light });
     r.post(null, { motion: 0, hurt: 0, sat: .9, flash: flash * .035 * (g.settings.flashes ?? 1), fade: 1, flareVis: 0, infected: 0, rainTint: 0 });
     r.lightCount = r.spotN = r.waterBeamN = 0; r.beams.length = 0;
     fx.cn = fx.sn = 0;
@@ -416,6 +424,7 @@ export class Prologue {
     this.on = false;
     for (const w of this.workers) w.terminate();
     for (const c of this.chunks) if (c.vao) { gl.deleteVertexArray(c.vao); gl.deleteBuffer(c.vbo); }
+    this.grass.free();
     gl.deleteVertexArray(this.sea); gl.deleteBuffer(this.seaBuf); this.strung.free(); this.stayed.free();
     this.battle = null; g.actors.reset();
     this.chunks = []; this.workers = [];
@@ -443,17 +452,19 @@ export class Prologue {
     this.shown = then;
     el.className = 'on over';
     body.add('arriving');
+    // (A couple of seconds of nothing at all first.)
+    const rest = 2 * s;
     this.black.style.opacity = 0;
     // On black, what became of the car: it runs dry and gives out, and you are looking at it by the time it has been tried again.
     // (You are already standing by it, as far as what you hear goes: the first moment of play has not been round to say so yet.)
     const c = this.g.startCar.at, you = this.g.player;
     Object.assign(this.g.audio.listener, { x: you.x, y: you.y + 2.45, z: you.z, yaw: you.yaw });
     const die = (tries) => { if (c && this.shown === then && !this.g.audio.sample('car_dies', c.x, c.y + 1, c.z, 1.25, 60, .1) && tries) setTimeout(() => die(tries - 1), 120); };
-    die(8);
-    this.black.animate([{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: 4.2 * s, easing: 'ease-in-out' });
+    setTimeout(() => die(8), rest);
+    this.black.animate([{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: 4.2 * s, delay: rest, fill: 'backwards', easing: 'ease-in-out' });
     this.titleEl.textContent = place;
     this.titleEl.style.opacity = 0;
-    const long = 5, up = long * s, wait = 2.3 * s;
+    const long = 5, up = long * s, wait = rest + 2.3 * s;
     this.titleEl.animate([{ opacity: 0 }, { opacity: 1, offset: 1.1 / long }, { opacity: 1, offset: 1 - 1.4 / long }, { opacity: 0 }], { duration: up, delay: wait });
     this.showT = setTimeout(() => this.cleared(), wait + up + 100);
   }

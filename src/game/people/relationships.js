@@ -112,6 +112,7 @@ export function askerOf(book, job) {
 // the rest of what you know of them. The latest hundred each, which is more than anyone but a clerk will ever see.
 const QUESTS_KEPT = 100;
 export function logQuest(g, job, end, note = '') {
+  job.ended = end;   // (for its box on the screen: ticked as it goes, or not)
   const c = askerOf(g.player.dlg?.contacts, job);
   if (!c) return;
   const list = c.quests ??= [], q = { id: job.id, title: String(job.title || '').replace(/^Collect pay for /, ''), end, day: g.day };

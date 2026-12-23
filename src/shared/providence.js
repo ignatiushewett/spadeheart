@@ -8,11 +8,11 @@
 import { STREET_Y } from './constants.js';
 import { M } from './materials.js';
 import { h2 } from './rng.js';
-import { barTop, boards, board, bottles, cabinetry, carEnd, carRoof, coping, drape, gateName, handTools, joinery, linen, notice, noticeWidth, painted, pillars, plankEdge, produce, rollDoor, runner, sash, steelCase, stock, tabletop, tools, wheel, worktop } from './finishes.js';
+import { barTop, blackboard, boards, board, bottles, cabinetry, carEnd, carRoof, chair, chairSeat, coping, drape, gateName, handTools, joinery, linen, notice, noticeWidth, painted, pillars, plankEdge, produce, rollDoor, runner, sash, steelCase, stock, tabletop, tools, wheel, worktop } from './finishes.js';
 
 const G0 = STREET_Y - 1;
 // Rebuilt from the ground up, and how high each is. Everything not here or below (the wall, yards, fires, flags) keeps the game's own look.
-const REBUILT = { stall: 7, commons: 17, bar: 13, cabin: 8, shack: 8, mechyard: 7, greenhouse: 10, workshop: 9, table: 5, gatesign: 0, wallface: 0 };
+const REBUILT = { stall: 7, commons: 17, bar: 13, cabin: 8, shack: 8, mechyard: 7, greenhouse: 10, workshop: 9, table: 5, school: 6, gatesign: 0, wallface: 0 };
 // The game's own, with something changed on it once it is built: a new top on a tower, new beds in a tent.
 const ADDED = new Set(['bonfire', 'tower', 'clinic', 'tent', 'bunk', 'shelter', 'garden', 'crops', 'lights', 'flood']);
 const HOMES = ['cabin', 'shack', 'tent', 'bunk', 'shelter', 'rowhouse', 'trailer', 'stack', 'stable', 'lifeboat', 'hut', 'bunker', 'ambulance'];
@@ -140,6 +140,18 @@ export function seatBar(c, p) {
   return spot;
 }
 
+// A class out of doors: a chair to each child, in rows a block apart, and whoever is teaching them stood at the board. In among the chairs
+// they squeeze past.
+const rowsOf = (p) => { const { w, d } = frame(p), out = []; for (let z = 3; z < d - 1; z += 2) for (let x = 1; x < w - 1; x += 2) out.push([x, z]); return out; };
+export function seatClass(c, p) {
+  const { w, d, rect } = frame(p), place = placer(p), [x, z, a, l] = rect(0, 1, w, d - 1);
+  empty(c, p);
+  p.far = M.CONT_G; p.roof = M.TENT_B;
+  for (const [i, j] of rowsOf(p)) c.pois.push(place(i + .5, j + .5, 'class', 0, -1, { seat: true }));
+  c.pois.push(place(w / 2, 1.6, 'teach', 0, 1));
+  p.ways = [[x, z, x + a - 1, z + l - 1]];
+}
+
 // The mechanic's round. The car is up on the lift and the two bikes stand out at the side of the shed, where it used to be. The way: from
 // the cot to the front, across it past the car, up the far side to where the car is worked on, and out to one bike and then the other.
 export function layYard(c, p) {
@@ -156,12 +168,13 @@ export function layYard(c, p) {
   seller.browse = [[12.4, 6.6, 1], [12.4, 8, 1], [12.6, 10.4, 1]].map(([x, z, dx]) => place(x, z, 'browse', dx, 0));
   c.pois.push(...seller.browse);
 }
-// The car that stood in the yard, up on the lift.
+// The car that stood in the yard, up on the lift. It is the same make as the one you came in, and like that one it is not made of blocks:
+// game/world/startcar.js draws it, and keeps people from walking through it.
 export function liftCar(c) {
   const yard = c.parts.find((p) => p.t === 'mechyard'), wreck = yard && c.parts.find((p) => p.t === 'wreck' && p.x0 >= yard.x0 && p.x1 <= yard.x1 && p.z0 >= yard.z0 && p.z1 <= yard.z1);
   if (!wreck) return;
   const [x, z, a, b] = frame(yard).rect(5, 3, 3, 8);
-  Object.assign(wreck, { x0: x, z0: z, x1: x + a - 1, z1: z + b - 1, h: 4, face: frontOf(yard), refit: true });
+  Object.assign(wreck, { x0: x, z0: z, x1: x + a - 1, z1: z + b - 1, h: 4, face: frontOf(yard), refit: true, lifted: true });
 }
 // The names over the gates, and what it costs to be let in for good beside them, where that is for sale.
 export function nameGates(c, extra, paid) {
@@ -223,6 +236,7 @@ export function refit(c, clear) {
       seatPub(c, p);
       p.far = M.WOOD; p.roof = M.SHINGLE;
     } else if (p.t === 'mechyard') layYard(c, p);
+    else if (p.t === 'school') seatClass(c, p);
     else if (p.t === 'greenhouse') {
       // Somebody at each row of beds.
       for (const [x, z, dx] of [[11.6, 5.5, -1], [11.6, 12.5, -1], [18.4, 5.5, 1], [18.4, 12.5, 1]]) c.pois.push(place(x, z, 'farm', dx, 0));
@@ -382,7 +396,7 @@ export function toolkit(p, box, paint) {
 }
 
 export const BUILD = {
-  stall, commons: grange, bar: taproom, cabin: house, shack: house, mechyard, wreck: car, greenhouse, workshop, table: picnic, gatesign, wallface,
+  stall, commons: grange, bar: taproom, cabin: house, shack: house, mechyard, wreck: car, greenhouse, workshop, table: picnic, school, gatesign, wallface,
   bonfire, tower, clinic, tent: bedding, bunk: bedding, shelter: bedding, garden: crops, crops, lights, flood, laundry, fee,
 };
 
@@ -554,8 +568,8 @@ function mechyard(p, { b, panel, bed, lamps, w, d }) {
   for (const x of [0, 12]) { for (const z of [0, 11]) b(x, 1, z, 1, 6, 1, M.BLOCK_STEEL); b(x, 6, 1, 1, 1, 10, M.STEEL_D); }
   b(1, 1, 1, 11, 1, 1, M.WOOD_D); b(1, 2, 1, 11, 1, 1, M.WOOD);
   b(3, 3, 1, 7, 2, 1, M.BLOCK_STEEL); panel(3, 3, 1, 7, 2, handTools);
-  // The arms of the lift end under the car.
-  for (const x of [3, 9]) { b(x, 1, 7, 1, 5, 1, M.CONT_B); b(x === 3 ? 4 : 8, 1, 7, 1, 1, 1, M.BLOCK_STEEL); }
+  // The arms of the lift reach in under the car, and it sits on them.
+  for (const x of [3, 9]) { b(x, 1, 7, 1, 5, 1, M.CONT_B); b(x === 3 ? 4 : 7, 1, 7, 2, 1, 1, M.BLOCK_STEEL); }
   bed(1, 4);
   for (const z of [2, 3]) b(13, 1, z, 1, z, 1, M.TIRE);
   b(14, 1, 2, 1, 1, 1, M.CRATE_OPEN);
@@ -564,6 +578,7 @@ function mechyard(p, { b, panel, bed, lamps, w, d }) {
 
 // A saloon car, three wide and eight long, its nose to the front of the plot.
 function car(p, { b, panel, top }) {
+  if (p.lifted) return;
   b(0, 2, 0, 3, 1, 8, M.CAR_S); b(0, 3, 2, 3, 1, 4, M.CAR_GLASS); b(1, 1, 1, 1, 1, 6, M.IRON);
   for (const x of [0, 2]) {
     const side = x ? 1 : 3;
@@ -572,6 +587,21 @@ function car(p, { b, panel, top }) {
   }
   panel(0, 2, 7, 3, 1, carEnd(false)); panel(2, 2, 0, 3, 1, carEnd(true), 2);
   top(0, 3, 2, 3, 4, carRoof);
+}
+
+// Four posts and a tarpaulin with a patch in it, a blackboard hung between the two at the back, and chairs. Nothing to write on: the children
+// are too small to see over a table.
+function school(p, { b, panel, top, lamps, w, d }) {
+  for (const x of [0, w - 1]) for (const z of [0, d - 1]) b(x, 1, z, 1, 4, 1, M.WOOD_D);
+  b(0, 5, 0, w, 1, d, M.TENT_B);
+  const seed = h2(p.x0, p.z0), left = seed % 2 === 0;
+  b(left ? 1 : w - 4, 5, d - 4, 3, 1, 2, M.CANVAS);
+  b(1, 2, 0, w - 2, 3, 1, M.CONT_G); panel(1, 2, 0, w - 2, 3, blackboard(seed));
+  lamps(1, 4, (d >> 1) + 1, w - 2, 1);   // far enough back that it hangs clear of the board from the seats
+  for (const [x, z] of rowsOf(p)) {
+    b(x, 1, z, 1, 1, 1, M.WOOD); top(x, 1, z, 1, 1, chairSeat);
+    for (let side = 0; side < 4; side++) panel(x, 1, z, 1, 1, chair, side);
+  }
 }
 
 function greenhouse(p, { b, pane, lamps, w, d }) {

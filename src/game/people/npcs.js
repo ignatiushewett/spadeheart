@@ -140,6 +140,8 @@ const STOW_TASKS = { browse: 1, mourn: 1, talk: 1, sleep: 1, work: 1, farm: 1, s
 const WATCH_SIGHT = 85;   // how far out the watch on a wall picks targets: what they could make out well enough to hit   // seconds of play between stray rounds that are let go without harm
 // Said round a fire, to whoever else is there.
 const WARM_LINES = ["Leave that end sticking out. It's still wet.", "Mind your coat.", "My socks are nearly dry.", "Can someone turn that log?", "Smoke's following me round.", "Any chance of a spot by the coals?"];
+// When there is school, as parts of a day.
+const LESSONS = [.3, .68], inLessons = (t) => t >= LESSONS[0] && t < LESSONS[1];
 const POSE = { drill: 7.5, drillcmd: 4, cower: 5, warm: 0, sit: 5, class: 5, sleep: 7, work: 6, farm: 6, talk: 4, teach: 4, shop: 0, browse: 0, stand: 0, mourn: 0, patrol: 0, play: 4 };
 
 // Whoever calls the drill.
@@ -533,6 +535,13 @@ export class NPCs {
     }
     // Reserve two ordinary residents as musicians before the service roles are assigned.
     for (const n of adults.slice(0, 2)) n.guitar = true;
+    // A teacher to every class, there for as long as there are lessons, in the free bed nearest to it.
+    for (const q of c.poiBy.teach || []) {
+      const n = q.own = adults.pop() || null, far = (b) => Math.hypot(b.x - q.x, b.z - q.z);
+      if (!n) continue;
+      n.teaches = q; n.home = q;
+      if (beds.length) n.bed = beds.splice(beds.reduce((best, b, i) => (far(b) < far(beds[best]) ? i : best), 0), 1)[0];
+    }
     // There is always a line at the town hall.
     if (c.hallQueue) for (let k = 0; k < c.hallQueue.length + 3; k++) { const q = adults.pop(); if (q) q.hallQueue = true; }
     if (c.hallPois) for (let k = 0; k < c.hallPois.length * .3; k++) { const q = adults.pop(); if (q) q.hallGoer = true; }
@@ -565,7 +574,7 @@ export class NPCs {
     }
     for (const n of st.npcs) {
       if (n.kind !== 'resident' || n.patient) continue;
-      giveBed(n);
+      if (!n.bed) giveBed(n);
       if (!n.home) n.home = n.bed || pickOf(c.pois);
       this.startTask(n, c, true);
     }
@@ -767,7 +776,7 @@ export class NPCs {
     if (n.kid) {
       if (night) return r < .9 ? 'sleep' : 'sit';
       if (evening) return r < .5 ? 'sit' : r < .8 ? 'play' : 'sleep';
-      return r < .35 ? 'class' : r < .85 ? 'play' : 'sit';
+      return r < .45 && inLessons(t) ? 'class' : r < .85 ? 'play' : 'sit';
     }
     // After dark most people are in bed. The rest drift to the stalls, where a lot of what changes hands at that hour isn't on the counter.
     if (night) return r < .66 ? 'sleep' : r < .8 ? 'warm' : r < .88 ? 'sit' : r < .95 ? 'market' : 'talk';
@@ -1082,9 +1091,16 @@ export class NPCs {
     let kind = milling ? 'market' : this.scheduleKind(n);
     const tod = this.g.tod;
     const wet = this.g.weather && this.g.weather.rain > .3;
-    // A free desk at the front of the school takes one adult off ordinary duties.
-    if (tod >= .3 && tod < .68 && !n.kid && !n.browser && !n.hire && !n.hallGoer && !n.hallQueue && !n.hallYard &&
-        (kind === 'work' || kind === 'talk') && c.poiBy.teach?.some(p => !p.by)) kind = 'teach';
+    // Whoever teaches is at the board from the first lesson to the last, whatever the weather. Where they have gone, or been killed, the
+    // place takes one adult off ordinary duties.
+    const q = !inLessons(tod) || n.kid ? null : n.teaches ? (this.campPanic(c) ? null : n.teaches)
+      : !n.browser && !n.hire && !n.hallGoer && !n.hallQueue && !n.hallYard && (kind === 'work' || kind === 'talk') && c.poiBy.teach?.find((p) => !p.by && !(p.own && p.own.hp > 0 && p.own.camp === c.id));
+    if (q && (!q.by || q.by === n)) {
+      n.task = { poi: q, kind: 'teach', loose: false, t: (LESSONS[1] - tod) * 1500 + rand() * 20 };
+      q.by = n; n.path = null; n.pathI = 0; n.arrived = false;
+      if (instant) { n.x = q.x; n.z = q.z; n.yaw = q.yaw; n.arrived = true; }
+      return;
+    }
     if (wet && !n.kid && (kind === 'stroll' || kind === 'stand' || kind === 'talk' || kind === 'warm' || kind === 'farm' || kind === 'market' || kind === 'mourn')) kind = rand() < .55 ? 'hall' : rand() < .5 ? 'sleep' : 'sit';
     // In at the hall: one of its seats, or out of the weather along its walls. Failing that, a seat anywhere.
     if (kind === 'hall') {
@@ -1404,6 +1420,8 @@ export class NPCs {
       if (!n.inConvo && t.kind === 'market' && !(n.speakT > 0) && Math.sin(g.time * .5 + n.tick * 1.7 + n.phase) > .35 && this.company(n)) n.state = 4;
       // Time can jump if you slept through it. Nobody stays in bed until noon on that account.
       if (t.kind === 'sleep' && t.t > 40 && g.tod > .3 && g.tod < .7) t.t = 5 + rand() * 35;
+      // Nor is anybody still teaching after the last lesson, or late for the first.
+      if (t.t > 12 && (inLessons(g.tod) ? n.teaches && !n.teaches.by : t.kind === 'teach')) t.t = rand() * 12;
       if (t.slot !== undefined) {
         const ahead = c.hallQueue[t.slot - 1];
         if (ahead && this.slotFree(ahead)) {
@@ -2419,7 +2437,7 @@ export class NPCs {
     P.discovered[id] = true;
     g.dialogue.addStanding(id, Math.max(0, 10 - (P.campRep[id] || 0)));
     const j = g.jobs.active.find((a) => a.type === 'migrate' && !a.escort);
-    if (j) g.jobs.active.splice(g.jobs.active.indexOf(j), 1);
+    if (j) { j.ended = 'done'; g.jobs.active.splice(g.jobs.active.indexOf(j), 1); }
     g.audio.simple('coin');
     g.ui.banner(`${c.name} is home now`, 'Their fight is yours, and so is whatever happens to them.');
     g.saveGame();
@@ -3724,7 +3742,7 @@ export class NPCs {
       else if (d > 470 && !this.showcase) this.deactivateCamp(c);
       if (!this.showcase && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && !P.discovered[c.id] && g.campSim.state[c.id].status === 'holding') {
         P.discovered[c.id] = true;
-        g.ui.banner(c.name, c.blurb);
+        g.ui.banner(c.name);
       }
       // Come in off the road for the first time: the introduction starts here, and whoever you know here turns up.
       if (P.dlg.flags.introDue === c.id && !this.showcase && !g.coop && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && g.campSim.state[c.id].status === 'holding') {
@@ -4113,7 +4131,7 @@ export class NPCs {
     const g = this.g, P = g.player, w = g.world;
     const grid = this.apartGrid || (this.apartGrid = new Map());
     grid.clear();
-    const fixed = (n) => n.kind === 'guard' || n.kind === 'sentry' || n.kind === 'vendor' || n.kind === 'boss' || n.kind === 'clerk' || n.kind === 'named' || n.state === 5 || n.state === 7;
+    const fixed = (n) => n.kind === 'guard' || n.kind === 'sentry' || n.kind === 'vendor' || (n.kind === 'boss' && n.state !== .7) || n.kind === 'clerk' || n.kind === 'named' || n.state === 5 || n.state === 7;
     for (const n of this.list) {
       if (n.dead || Math.abs(n.x - P.x) > 150 || Math.abs(n.z - P.z) > 150) continue;
       const k = (Math.floor(n.x / 2) & 4095) + (Math.floor(n.z / 2) & 4095) * 4096;
@@ -5291,6 +5309,7 @@ export class NPCs {
     }
     if (n.walk && !(n.busyT > 0) && !n.threat && !(n.aim > 0)) { this.walkSentryBeat(n, dt, dp); return; }
     if (n.kind === 'named' && n.part && (n.part.id === 'reverend' || n.part.keeper) && n.camp >= 0 && this.g.layout.camps[n.camp].spots.pulpit) { this.reverendStep(n, dt, dp); return; }
+    if (n.kind === 'boss' && n.camp >= 0 && this.leaderStep(n, dt, dp)) return;
     if (n.kind === 'vendor' && n.role === 'bar' && this.barkeep(n, dt, dp)) return;
     if (n.kind === 'vendor' && n.role !== 'bar' && this.shutIn(n, dt)) return;
     if (n.kind === 'vendor' || n.kind === 'boss' || n.kind === 'clerk' || n.kind === 'named' || n.kind === 'sentry') {
@@ -5413,6 +5432,81 @@ export class NPCs {
       }
     } else if (dp < 8) n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
     else if (goal.yaw !== undefined) n.yaw = goal.yaw;
+  }
+
+  // Whoever runs the place, while they are here to be found.
+  leaderOf(id) { return this.camps[id] && this.camps[id].npcs.find((n) => n.kind === 'boss' && !n.dead) || null; }
+
+  // Their rounds: about the square from one spot to another, a while stood at each, and now and then into the town hall and out again. They
+  // stop for you when you come up to them, and stay put while there is trouble. (True when this has seen to them; false, they stand as posted.)
+  leaderStep(n, dt, dp) {
+    const g = this.g, P = g.player, c = g.layout.camps[n.camp];
+    if (!c || !c.square || !c.nav || n.flee) return false;
+    const R = n.round || (n.round = { t: 6 + rand() * 14, yaw: n.yaw, met: 0, hall: null, halls: 0 });
+    const talking = g.ui.modal === 'dialog' && g.ui.dlgNpc === n;
+    if (n.busyT > 0 || n.threat || n.aim > 0 || n.inConvo || this.campPanic(c) > .3) return false;
+    // Somebody come to see them. (Not all day: if you only stand there, they get on.)
+    R.met = dp < 4 ? R.met + dt : dp > 6 ? 0 : R.met;
+    if (talking || (dp < 4 && R.met < 14)) {
+      n.yaw = Math.atan2(P.x - n.x, P.z - n.z);
+      n.state = 0;
+      return true;
+    }
+    if (R.path) {
+      const tx = R.path[R.i], tz = R.path[R.i + 1], dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz), step = 1.6 * dt;
+      if (d <= step) { n.x = tx; n.z = tz; R.i += 2; } else { n.x += dx / d * step; n.z += dz / d * step; }
+      if (d > .01) n.yaw = Math.atan2(dx, dz);
+      n.phase += step * 2.1;
+      n.state = .7;
+      n.y = STREET_Y;
+      if (R.i < R.path.length) return true;
+      R.path = null;
+      R.t = R.hall ? 25 + rand() * 30 : 9 + rand() * 16;
+      R.yaw = R.hall ? R.hall.yaw : Math.atan2(c.square.x + .5 - n.x, c.square.z + .5 - n.z) + (rand() - .5) * 1.6;
+      return true;
+    }
+    n.yaw = dp < 8 && R.met < 14 ? Math.atan2(P.x - n.x, P.z - n.z) : R.yaw;
+    n.state = 0;
+    if ((R.t -= dt) > 0 || this.pathBudget <= 0) return true;
+    // On to the next. (Not into the hall while you have yet to meet them, nor twice running.)
+    const due = g.jobs.active.some((j) => j.type === 'visit' && j.campId === c.id);
+    const inside = !R.hall && !due && R.halls <= 0 && rand() < .14 ? this.hallSpots(c) : [];
+    const goal = inside.length ? pickOf(inside) : this.squareSpot(c, n);
+    if (!goal) { R.t = 5; return true; }
+    this.pathBudget--;
+    // (Their post is by a lamp, on ground nobody else is sent across: from there, a step out into the square first.)
+    const path = this.findPath(c, n.x, n.z, goal.x, goal.z) || this.findPath(c, n.x, n.z + 3, goal.x, goal.z);
+    if (!path || path.length > 160) { R.t = 5; return true; }
+    path.push(goal.x, goal.z);
+    if (R.hall) R.hall.by = null;
+    R.hall = inside.length ? goal : null;
+    if (R.hall) { goal.by = n; R.halls = 3; } else R.halls--;
+    R.path = path; R.i = path.length > 4 ? 2 : 0;
+    return true;
+  }
+
+  // Where they stand in the hall: either side of the clerk's table, looking down the room, or wherever people stop to talk there and nobody is.
+  hallSpots(c) {
+    const w = this.g.world, q = c.clerk, out = (c.hallPois || []).filter((p) => !p.by && p.kind === 'talk');
+    if (q && c.hallPois) for (const k of [3, -3, 3, -3]) {
+      const s = Math.sin(q.yaw || 0), o = Math.cos(q.yaw || 0), x = q.x + s * 4 + o * k, z = q.z + o * 4 - s * k;
+      if (!w.solid(Math.floor(x), STREET_Y, Math.floor(z)) && !w.solid(Math.floor(x), STREET_Y + 1, Math.floor(z))) out.push({ x, z, yaw: q.yaw || 0 });
+    }
+    return out;
+  }
+
+  // Somewhere in the square to stand: open ground, a little way from where they are, and not on top of the fire, a seat or anyone else.
+  squareSpot(c, n) {
+    const S = c.square, w = this.g.world;
+    for (let k = 0; k < 24; k++) {
+      const x = Math.floor(S.x + (rand() * 2 - 1) * (S.w - 4)) + .5, z = Math.floor(S.z + (rand() * 2 - 1) * (S.d - 4)) + .5;
+      const cell = ((Math.floor(x) - c.x0) >> 1) + ((Math.floor(z) - c.z0) >> 1) * c.navW;
+      if (c.nav[cell] || (c.navHigh && c.navHigh[cell]) || w.solid(Math.floor(x), STREET_Y, Math.floor(z)) || w.solid(Math.floor(x), STREET_Y + 1, Math.floor(z)) || !w.solid(Math.floor(x), STREET_Y - 1, Math.floor(z))) continue;
+      if (Math.hypot(x - n.x, z - n.z) < 8 || Math.hypot(x - S.x, z - S.z) < 6) continue;
+      if (c.pois.some((p) => Math.abs(p.x - x) < 1.3 && Math.abs(p.z - z) < 1.3)) continue;
+      return { x, z };
+    }
+    return null;
   }
 
   // Out and back along the foot of the wall: a stop at each end to look out over the ground, then the walk back. Only onto ground a
@@ -7758,6 +7852,7 @@ export class Jobs {
       if (j.status !== 'active') continue;
       if (j.type === 'courier') { this.courierStep(j, dt); continue; }
       if (j.type === 'reunion') { this.reunionStep(j, dt); continue; }
+      if (j.type === 'visit' && j.leader) { const n = g.npcs.leaderOf(j.campId), b = g.layout.camps[j.campId].boss; j.x = n ? n.x : b.x + .5; j.z = n ? n.z : b.z + .5; }   // (they walk about)
       const d = Math.hypot(P.x - j.x, P.z - j.z);
       if (!j.reached && d < (REACH[j.type] || 0) && (j.type !== 'bounty' || j.spawned)) j.reached = true;
       if (j.type === 'defend') continue;
@@ -7772,6 +7867,7 @@ export class Jobs {
         if (g.campSim.state[to.id].status !== 'holding') {
           // It went while you were on your way. The road goes on.
           const next = g.campSim.refugeFor(to), from = g.layout.camps[j.fromId];
+          j.ended = 'failed';
           this.active.splice(this.active.indexOf(j), 1);
           if (next) { this.startMigrate(from, next, j.escort); g.ui.banner(`${to.name} is gone too`, `Keep walking. Next is ${next.name}.`); }
         } else if (j.escort && H.campAt(P.x, P.z, 6) && H.inCamp(P.x, P.z, 6) === to) {
@@ -7782,6 +7878,7 @@ export class Jobs {
           g.ui.banner(`${g.layout.camps[j.fromId].name}'s people are safe`, `Collect your pay at the ${to.name} Town Hall.`);
           g.audio.simple('coin');
         } else if (!j.escort && H.campAt(P.x, P.z, 6) && H.inCamp(P.x, P.z, 6) === to) {
+          j.ended = 'done';
           this.active.splice(this.active.indexOf(j), 1);
           P.discovered[to.id] = true;
           g.ui.banner(`You made it to ${to.name}`, g.npcs.admitted(to.id) ? 'The Town Hall can put your name down, if you want a place here.' : `They want ${g.npcs.citizenFee(to.id).toLocaleString('en-US')} spades at the gate. Their patrols sell papers.`);

@@ -1,4 +1,5 @@
 import { GRASS_N } from './grassmap.js';
+import { gridOf } from './fargrass.js';
 import { LITTER_VS, litterShader } from './litter.js';
 // Forward HDR renderer with cascaded sun shadows and an OpenSpades-style cinematic post chain:
 // SSAO, motion blur, depth of field, bloom, god rays, lens flare, ACES grading, grain and FXAA.
@@ -692,6 +693,24 @@ export class Renderer {
     return [1 - M.cool * (1 - Math.exp(-k * 1.2)), M.amount * k, Math.max(.01, M.reach)];
   }
 
+  // The haze a long way off, which goes over to the colour of the sky behind it (applyFog): what that is along the very bottom of the sky, and a
+  // little way up it, clouds and all. The same sums as the sky itself is painted with (skyOpen, skyClouds, skyMurk and SKY_FS in shaders.js), taken
+  // at one height and over an even spread of cloud. After dark there is nothing in the sky to go into, and it is the haze's own colour.
+  farHaze() {
+    const s = this.sky, fog = this.underwater ? [.01, .06, .08] : s.fog, F = this.hazeAt || (this.hazeAt = { low: [0, 0, 0], sky: [0, 0, 0] });
+    const H = HEAVENS, M = this.murk(), rain = this.rain || 0, day = this.underwater ? 0 : 1 - (s.night || 0), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const lowSun = 1 - ss(.08, .62, s.sunDir[1]), heat = H.warm * M[0], warm = heat * (1 - .45 * lowSun) * (1 - .2 * rain), light = H.light / Math.max(1, this.exposure || 1);
+    const mix = (a, b, k) => a + (b - a) * k, COOL = [.46, .49, .51], HOT = [.68, .52, .31], TINT = [1.16, 1, .76], clear = Math.exp(-M[1] / (.08 + M[2]));
+    const SUN = [[.93, 1, 1.08], [1.24, .96, .62]], SKYLIT = [1.2, .92, .68], edge = (1 - ss(.08, .5, s.sunDir[1])) * .012;
+    for (let i = 0; i < 3; i++) {
+      const open = s.horizon[i] * mix(COOL[i], HOT[i], warm) + s.sunCol[i] * edge;
+      const cloud = (s.sunCol[i] * mix(SUN[0][i], SUN[1][i], warm) * .1 + s.skyCol[i] * mix(1, SKYLIT[i], warm) * (.27 + .17 * rain)) * (1 + 1.1 * lowSun) * .8;
+      F.low[i] = fog[i] * mix(1, TINT[i], heat * (1 - .4 * rain) * day);
+      F.sky[i] = mix(fog[i], mix(fog[i], (open * .55 + cloud * .45) * light, clear), day);
+    }
+    return F;
+  }
+
   bindClouds(p) {
     const gl = this.gl, c = this.clouds, H = HEAVENS;
     if (!p.u.uHeaven) return;
@@ -746,6 +765,7 @@ export class Renderer {
     if (u.uHorizon) gl.uniform3fv(u.uHorizon, s.horizon);
     if (u.uGroundCol) gl.uniform3fv(u.uGroundCol, s.ground);
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, this.underwater ? [.01, .06, .08] : s.fog);
+    if (u.uFogLow) { const h = this.farHaze(); gl.uniform3fv(u.uFogLow, h.low); gl.uniform3fv(u.uFogSky, h.sky); }
     if (u.uFogDensity) gl.uniform1f(u.uFogDensity, this.underwater ? .09 : s.fogDensity);
     if (u.uAir) {
       // The same mist drawMist lays down, taken as even: its banks come to about two fifths of their full thickness, more where rain fills the gaps.
@@ -995,20 +1015,7 @@ export class Renderer {
         far.trees.draw(gl, pt);
       }
       // The grass out there, past the strands, wherever it grows: built or not, nothing else is drawn of it that far off.
-      if (far.grass && this.grassStrands !== false && this.quality.grass !== false && !this.underwater) {
-        const pfg = this.pFarGrass.use();
-        this.frameUniforms(pfg);
-        gl.uniform1i(pfg.u.uLoadMask, 2);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.texPalette);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.uniform1i(pfg.u.uPalette, 1);
-        gl.uniform2f(pfg.u.uWorldSize, WX, WZ);
-        gl.uniform3f(pfg.u.uCamForward, this.camForward[0], this.camForward[1], this.camForward[2]);
-        gl.uniform1f(pfg.u.uGrassT, this.grassT || 0);
-        gl.uniform1f(pfg.u.uSway, sway);
-        far.grass.draw(gl, pfg);
-      }
+      this.drawTufts(far.grass, sway);
       // And the dead out there, past the real ones.
       if (far.horde && far.horde.count && far.horde.show) {
         const ph = this.pHorde.use();
@@ -1280,6 +1287,24 @@ export class Renderer {
     gl.uniform3f(p.u.uRainMapO, m.x0, m.z0, RAIN_N);
   }
 
+  // Grass in the distance (FarGrass).
+  drawTufts(grass, sway, band, see) {
+    if (!grass || this.grassStrands === false || this.quality.grass === false || this.underwater) return;
+    const gl = this.gl, p = this.pFarGrass.use();
+    this.frameUniforms(p);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.texMask);
+    gl.uniform1i(p.u.uLoadMask, 2);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.texPalette);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(p.u.uPalette, 1);
+    gl.uniform3f(p.u.uCamForward, this.camForward[0], this.camForward[1], this.camForward[2]);
+    gl.uniform1f(p.u.uGrassT, this.grassT || 0);
+    gl.uniform1f(p.u.uSway, sway);
+    grass.draw(gl, p, band, see);
+  }
+
   // A blade of grass is three corners: two at the root, one at the tip. Drawn for a square of ground round you, one blade to each spot
   // on a fixed grid; the shader leaves out the ones that are not on grass, or too far off.
   drawGrass(sway) {
@@ -1297,6 +1322,7 @@ export class Renderer {
     }
     const p = this.pGrass.use();
     this.frameUniforms(p);
+    this.bindRainMap(p);
     // The map of where grass grows, one pixel a column.
     if (!this.texGrass) {
       this.texGrass = gl.createTexture();
@@ -1305,13 +1331,14 @@ export class Renderer {
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, GRASS_N, GRASS_N, 0, gl.RGBA, gl.UNSIGNED_BYTE, gm.rgba);
-      this.grassV = gm.version;
+      this.grassV = gm.version; this.grassOf = gm;
     }
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D, this.texGrass);
-    // Only the rows that changed.
-    if (this.grassV !== gm.version) {
-      const rows = gm.takeRows();
+    // Only the rows that changed; all of them if it is a different map from the last one (the prologue has its own).
+    if (this.grassV !== gm.version || this.grassOf !== gm) {
+      const some = gm.takeRows(), rows = this.grassOf === gm ? some : [0, GRASS_N - 1];
+      this.grassOf = gm;
       if (rows) { gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows[0], GRASS_N, rows[1] - rows[0] + 1, gl.RGBA, gl.UNSIGNED_BYTE, gm.rgba.subarray(rows[0] * GRASS_N * 4, (rows[1] + 1) * GRASS_N * 4)); }
       this.grassV = gm.version;
     }
@@ -1329,13 +1356,16 @@ export class Renderer {
     // Close in, thick and fine; further out, fewer and broader, and on out to the edge of the map of it.
     // Three grids, each sparser than the last, laid over each other: how many blades there are thins out smoothly with distance and
     // each grid only carries what the one before it cannot, so there is no ring where one stops and the next starts.
+    const k = gm.reach || 1;
+    gl.uniform1f(p.u.uReach, k);
     for (const [a, b, c, d, space, scale] of [[0, 0, 56, 70, .3, 1], [56, 70, 115, 130, .6, 1.2], [115, 130, 190, 210, 1.2, 1.6]]) {
-      const side = Math.ceil(d * 2 / space);
-      gl.uniform4f(p.u.uBand, a, b, c, d);
+      const [side, all, over, down] = gridOf(d * k, space, gm.see);
+      gl.uniform2f(p.u.uAhead, over, down);
+      gl.uniform4f(p.u.uBand, a * k, b * k, c * k, d * k);
       gl.uniform1f(p.u.uScale, scale);
       gl.uniform1i(p.u.uSide, side);
       gl.uniform1f(p.u.uSpace, space);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, side * side);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, all);
     }
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);

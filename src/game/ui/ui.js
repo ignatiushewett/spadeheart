@@ -565,9 +565,8 @@ export class UI {
 
   banner(title, text) {
     const b = $('banner');
-    const heading = b.children[0];
-    heading.textContent = title;
-    heading.classList.toggle('settlement', !!this.g.layout?.camps.some((c) => c.name === title));
+    b.children[0].textContent = title;
+    b.classList.toggle('place', !!this.g.layout?.camps.some((c) => c.name === title));
     b.children[1].textContent = text || '';
     b.style.opacity = 1;
     this.bannerOn = true;
@@ -884,9 +883,9 @@ export class UI {
 
   // Right, under the minimap: what you have taken on. An operation contract also gets the command post's picture of how it is going.
   // Each is a box of its own (keyed by the job), and only what has changed in it is touched: one coming in, or a number going up, leaves the
-  // rest where they are, with no coming in all over again.
+  // rest where they are, with no coming in all over again. One that is over ticks its last step, if you did it, and fades (leave).
   renderTracker() {
-    const g = this.g, box = $('tracker'), list = [], own = this.operationQuest();
+    const g = this.g, box = $('tracker'), list = [], own = this.operationQuest(), anew = !this.trackerPrimed;
     if (own) list.push(['op', own]);
     for (const j of g.jobs.active) {
       if (j.plan === 'commission') continue;
@@ -922,7 +921,7 @@ export class UI {
         if (arrive !== null) html += this.questBox(j, arrive);
       }
       else html += `<div class="trk${j.status === 'done' ? ' done' : ''}${j.fullPay > j.reward ? ' docked' : ''}"><b>${j.title}</b><span>${this.jobLine(j)}</span>${this.cutLine(j)}</div>`;
-      if (html) list.push([j.id, html]);
+      if (html) list.push([j.id, html, j]);
     }
     if (g.state === 'play') this.trackerPrimed = true;
     const html = list.map(([, h]) => h).join('');
@@ -935,22 +934,46 @@ export class UI {
       this.trackerUnmeasured = !r.height && list.length > 0;
       if (r.bottom > innerHeight * .84) box.classList.add('tight');
     }
+    // (Not while you are still talking: it goes once you can see it go. Another game's are not faded, only gone.)
+    for (const b of this.going || []) if (anew) b.el.remove(); else if (!this.modal && !b.left) this.leave(b);
+    if (anew) this.going = [];
   }
 
-  // The boxes in a column, by key: the ones there already are changed where they stand, new ones added, and the ones done with taken away.
+  // A quest that is over: its last step ticked, a moment to see that, then it fades, and what is under it moves up into its place.
+  leave(b) {
+    b.left = true;
+    const el = b.el, j = b.job, last = j && (j.ended ? j.ended === 'done' : j.status === 'done' || j.type === 'visit') ? el.querySelector('.steps li.now:not(.opt)') : null;
+    el.classList.remove('arrive');
+    if (last) last.className = 'ok fresh';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { delay: last ? 1300 : 300, duration: 800, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => {
+      const c = getComputedStyle(el), from = { height: `${el.offsetHeight}px`, paddingTop: c.paddingTop, paddingBottom: c.paddingBottom, marginBottom: '0px' };
+      el.style.overflow = 'hidden';
+      el.animate([from, { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginBottom: '-5px' }], { duration: 300, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => {
+        el.remove();
+        this.going = (this.going || []).filter((o) => o !== b);
+        this.trackerUnmeasured = true;
+      };
+    };
+  }
+
+  // The boxes in a column, by key: the ones there already are changed where they stand, new ones added, and the ones done with left to go.
   setBoxes(box, list) {
     const had = this.boxes || (this.boxes = new Map()), keep = new Map(), make = document.createElement('template');
-    list.forEach(([key, html], i) => {
+    // (Those first, so that they keep their places until they have gone.)
+    for (const [key, b] of had) if (!list.some(([k]) => k === key)) { b.el.classList.add('going'); (this.going || (this.going = [])).push(b); }
+    let at = box.firstElementChild;
+    for (const [key, html, job] of list) {
       let b = had.get(key);
       if (!b || b.html !== html) {
         make.innerHTML = html;
         const next = make.content.firstElementChild;
         if (b && b.el.parentNode === box) { b.html = html; alter(b.el, next); } else b = { html, el: next };
       }
+      b.job = job;
       keep.set(key, b);
-      if (box.children[i] !== b.el) box.insertBefore(b.el, box.children[i] || null);
-    });
-    while (box.children.length > list.length) box.lastElementChild.remove();
+      while (at && at.classList.contains('going')) at = at.nextElementSibling;
+      if (at === b.el) at = at.nextElementSibling; else box.insertBefore(b.el, at);
+    }
     this.boxes = keep;
   }
 
@@ -1266,7 +1289,7 @@ export class UI {
     for (const v of c2.vendors) if (v.role === 'bar') pin(v.x, v.z, 'B', '#e0a868', 'Bar');
     // A leader with a favour still to ask of you.
     const lead = LORE[c2.key].cast.find((m) => m.role === 'leader');
-    if (lead && lead.favours && !g.campSim.dead[lead.id] && Object.keys(lead.favours).some((k) => !P.dlg.flags[`${k}_paid`])) pin(c2.boss.x + .5, c2.boss.z + .5, '!', '#6ec6ff', lead.name);
+    if (lead && lead.favours && !g.campSim.dead[lead.id] && Object.keys(lead.favours).some((k) => !P.dlg.flags[`${k}_paid`])) { const n = g.npcs.leaderOf(c2.id); pin(n ? n.x : c2.boss.x + .5, n ? n.z : c2.boss.z + .5, '!', '#6ec6ff', lead.name); }
     return out;
   }
 
@@ -2078,6 +2101,8 @@ export class UI {
     this.open('dialog', false);
     this.heard(npc);
     try {
+      // Whoever it was last time, and what they had to offer, is off the screen before this one says anything.
+      this.setHeader(npc); this.hideContractPage(); $('dlg-jobs').innerHTML = '';
       const hello = g.dialogue.greeting(npc);
       if (g.npcs.lost.includes(npc)) { this.reunion(npc); return; }
       this.say(hello);
@@ -2106,6 +2131,7 @@ export class UI {
         this.setChoices([{ label: i === 0 ? 'See you there.' : 'Will do.', fn: () => g.resume() }], null);
       } })), null);
     };
+    $('dlg-role').textContent = [`Your ${n.bond.toLowerCase()}`, g.layout.camps[n.camp]?.name].filter(Boolean).join(', ');
     this.say(fill(R.open));
     turn(0);
   }
@@ -2284,7 +2310,7 @@ export class UI {
       $('dlg-jobs').innerHTML = '';
       this.say(job.desc);
       this.setChoices([{ label: 'Understood.', fn: () => {
-        const got = P.takeKit();
+        const got = P.takeKit(true);
         if (!got.length) { g.resume(); return; }
         g.audio.simple('crate');
         this.say(`One more thing. You came in with next to nothing, and you are no use to me like that. Take this: ${got.join(', ')}.`);

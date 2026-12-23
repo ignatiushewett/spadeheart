@@ -1138,27 +1138,6 @@ export class Audio2 {
     o.stop(t + dur + .1); o2.stop(t + dur + .1);
   }
 
-  siren(x, z) {
-    const ctx = this.ctx, s = this.spatial(x, 30, z, 200);
-    const t = ctx.currentTime, dur = 5 + rand() * 4;
-    const o = ctx.createOscillator();
-    o.type = 'triangle';
-    const lf = ctx.createOscillator();
-    lf.frequency.value = .28;
-    const lg = ctx.createGain();
-    lg.gain.value = 200;
-    lf.connect(lg); lg.connect(o.frequency);
-    o.frequency.value = 620;
-    const g = this.out(s.gain * .1, s.pan, .9);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(.0001, t);
-    env.gain.linearRampToValueAtTime(1, t + 1.2);
-    env.gain.linearRampToValueAtTime(.0001, t + dur);
-    o.connect(env); env.connect(g);
-    o.start(t); lf.start(t);
-    o.stop(t + dur); lf.stop(t + dur);
-  }
-
   // Everything goes quiet and far away as you drop off.
   muffle(on) {
     if (!this.ctx || !this.muffleF || this.muffled === on) return;
@@ -1267,22 +1246,20 @@ export class Audio2 {
     const a = rand() * 6.28, d = 260 + rand() * 500;
     const l = this.listener;
     const x = l.x + Math.cos(a) * d, z = l.z + Math.sin(a) * d;
-    const r = rand();
+    const r = rand() * .92;
     if (r < .22) {
       const shots = 1 + Math.floor(rand() * 4);
       const kind = ['rifle', 'pistol', 'shotgun'][Math.floor(rand() * 3)];
       for (let i = 0; i < shots; i++) setTimeout(() => this.gun(kind, x, 20, z, true), i * (90 + rand() * 420));
-    } else if (r < .3) {
-      this.siren(x, z);
-    } else if (r < .36) {
+    } else if (r < .28) {
       this.explosion(x, 20, z, .7);
-    } else if (r < .62) {
+    } else if (r < .54) {
       // Metal working in the wind: a sign, a fire escape, a door nobody will shut.
       const s = this.spatial(x * .3 + l.x * .7, 30, z * .3 + l.z * .7, 90);
       const o = this.out(s.gain * .24, s.pan, .85);
       this.tone(o, 1.2 + rand(), 'sawtooth', 140 + rand() * 130, 85 + rand() * 60, .1);
       this.noiseBurst(o, .3, 'bandpass', 500, 300, 6, .12);
-    } else if (r < .82 && !night) {
+    } else if (r < .74 && !night) {
       // Crows. They are doing very well.
       const s = this.spatial(x * .25 + l.x * .75, 40, z * .25 + l.z * .75, 100);
       const n = 2 + Math.floor(rand() * 4);

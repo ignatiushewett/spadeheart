@@ -463,7 +463,7 @@ function buildVariantTexture(gl) {
     { shirt: [22, 22, 26], vest: [22, 22, 26], shirt2: [220, 218, 210], pants: [22, 22, 26], shoes: [18, 16, 16] },                         // the judge: black robe
     { shirt: [126, 62, 38], vest: [46, 36, 30], shirt2: [140, 110, 50], pants: [52, 48, 40], shoes: [30, 24, 20], hat: [140, 40, 36], flags: 1 | 4 },  // Mother Rat: patchwork and a bandana
     { shirt: [210, 210, 204], vest: [210, 210, 204], shirt2: [64, 120, 124], pants: [64, 120, 124], shoes: [176, 176, 170] },               // the chief of medicine: white coat over scrubs
-    { shirt: [92, 40, 48], vest: [214, 110, 30], shirt2: [92, 40, 48], pants: [50, 65, 95], shoes: [40, 34, 30], hat: [60, 58, 64], flags: 1 },    // the block captain: hi-vis over a hoodie
+    { shirt: [72, 82, 48], vest: [57, 38, 27], shirt2: [70, 68, 68], pants: [68, 68, 72], shoes: [48, 37, 26] },                            // the block captain: an olive shirt and an old brown leather vest
     { shirt: [28, 28, 32], vest: [28, 28, 32], shirt2: [226, 224, 218], pants: [28, 28, 32], shoes: [18, 16, 15] },                         // the pastor: black, with the collar
   ];
   const wardrobeOf = (row) => (row < 208 ? 'civ' : row < 224 ? 'mil' : row < 232 ? 'scrap' : row < 240 ? 'raider' : row < 256 ? 'med' : row < 272 ? 'heavy' : row < 288 ? 'medium' : row < 304 ? 'light' : row < 312 ? 'grease' : row < 316 ? 'clergy' : row < 324 ? 'qz' : 'leader');

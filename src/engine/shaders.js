@@ -21,6 +21,8 @@ uniform vec3 uSkyCol;
 uniform vec3 uHorizon;
 uniform vec3 uGroundCol;
 uniform vec3 uFogCol;
+uniform vec3 uFogLow;     // and a long way off (Renderer.farHaze): the colour of the sky right along its bottom edge,
+uniform vec3 uFogSky;     // and of the sky a little over that
 uniform float uFogDensity;
 uniform float uTime;
 uniform float uWet;
@@ -38,18 +40,52 @@ float airLamp(vec3 wp){ return exp(-uAir.y*airDepth(wp)); }
 float airGlow(vec3 c, float k){ return 1.+dot(c,vec3(.2126,.7152,.0722))*(1.-k)*uAir.z; }
 `;
 
-// A drop of water on a face: a round bead with a crisp edge however close you get, and a bright point in it where it catches the light.
-// f: where in its cell (-.5 to .5 each way), ln: which way the face points, r: its radius in the cell. Returns how much of this spot it
-// covers; hi is the highlight. Fragment shaders only (it measures the pixel).
+// A drop of water on a face: a small square lying flat on it, as they are on the street, with a clean edge however close you get.
+// f: where in its cell (-.5 to .5 each way), ln: which way the face points (along one of the cell's own sides), r: half its width in the
+// cell, px: how much of a cell one pixel covers. Returns how much of this spot it covers.
 const DROP = /* glsl */`
-float dropShape(vec3 f,vec3 ln,float r,out float hi){
-  vec3 p=f-ln*dot(f,ln);
-  float d=length(p), aa=max(fwidth(d),.002)*1.1;
-  vec3 o=vec3(.09,.11,.07); o-=ln*dot(o,ln);
-  hi=smoothstep(r*.4+aa,r*.4-aa,length(p+o*r*2.4));
-  return smoothstep(r+aa,r-aa,d);
+float dropSquare(vec3 f,vec3 ln,float r,float px){
+  vec3 p=abs(f)*step(abs(ln),vec3(.75));
+  float aa=clamp(px*.7,.002,.2);
+  return 1.-smoothstep(r-aa,r+aa,max(p.x,max(p.y,p.z)));
 }
+float widest(vec3 v){ return max(v.x,max(v.y,v.z)); }
 `;
+
+// How much of the rain gets to a spot on the ground: all of it under the open sky, and under cover less and less the further in it is from
+// where the rain comes down, over about three blocks. A lamp arm, a sign, an awning, a doorway: it blows in under those, through open
+// space only. A wall stops it, so a room behind one stays dry however close to the street it is. By distance and not by the block, so
+// there is no line where the wet stops, and it wanders a little, as the edge of a dry patch does. The ground and the grass on it both go
+// by this (CHUNK_FS, GRASS_VS): they have to agree. Needs uRainMap and uRainMapO.
+const SOAK = /* glsl */`
+vec3 rainCol(vec2 c){
+  vec2 m=(c+.5-uRainMapO.xy)/uRainMapO.z;
+  if(any(lessThan(m,vec2(0.)))||any(greaterThanEqual(m,vec2(1.)))) return vec3(-1.);
+  return textureLod(uRainMap,m,0.).rgb*255.;
+}
+bool openAt(vec3 t,float y){ return t.x>=0.&&y>=t.x+1.; }
+bool passAt(vec3 t,float y){ return t.x>=0.&&(y>=t.x+1.||(y>t.z+1.&&y<t.y+1.)); }
+float soak(vec3 p){
+  if(uRainMapO.z<=0.) return 0.;
+  vec2 c=floor(p.xz),f=p.xz-c;
+  if(openAt(rainCol(c),p.y)) return 1.;
+  float near=9.;
+  for(int k=0;k<8;k++){
+    // Straight out from here first, then the corners, which only matter if there is nothing right beside it.
+    if(k>3&&near<1.) break;
+    vec2 d=k==0?vec2(1,0):k==1?vec2(-1,0):k==2?vec2(0,1):k==3?vec2(0,-1):vec2(k<6?1.:-1.,(k&1)==0?1.:-1.);
+    for(int i=1;i<=(k<4?3:2);i++){
+      vec2 q=d*float(i);
+      // Round a corner, not through it.
+      if(k>3&&!passAt(rainCol(c+q-vec2(d.x,0.)),p.y)&&!passAt(rainCol(c+q-vec2(0.,d.y)),p.y)) break;
+      vec3 t=rainCol(c+q);
+      if(openAt(t,p.y)){ near=min(near,length(max(max(q-f,f-q-1.),0.))); break; }
+      if(!passAt(t,p.y)) break;
+    }
+  }
+  if(near>=3.4) return 0.;
+  return 1.-smoothstep(0.,3.,near+sin(p.x*1.3+sin(p.z*.9)*1.7)*sin(p.z*1.1+p.x*.4)*.4*min(near,1.));
+}`;
 
 const LIGHTING = /* glsl */`
 uniform sampler2DArrayShadow uShadow;
@@ -147,8 +183,8 @@ vec3 floodLit(vec3 wp, vec3 n){
   return sum*uFlood.w*2.6;
 }
 
-// Rain on a window: beads that come and go, and every so often one lets go and runs down, leaving its track behind it.
-float rainOnGlass(vec3 wp, vec3 n, float beadK){
+// Rain on a window: square drops that come and go, and every so often one lets go and runs down, leaving its track behind it.
+float rainOnGlass(vec3 wp, vec3 n, float beadK, float dist){
   if(uWet<.01||abs(n.y)>.5) return 0.;
   vec2 p=vec2(abs(n.x)>.5?wp.z:wp.x,wp.y);
   float u=p.x*7.,cell=floor(u),fx=fract(u)-.5;
@@ -162,7 +198,8 @@ float rainOnGlass(vec3 wp, vec3 n, float beadK){
   id+=floor(uTime*.12+hash12(id)*9.)*vec2(17.,31.);
   float hb=hash12(id+17.);
   vec2 o=(vec2(hash12(id+3.),hash12(id+9.))-.5)*.5;
-  float bead=step(hb,(.09*uWet+.07*uRainNow)*mix(1.,1.8,beadK))*smoothstep(mix(.15,.22,beadK),mix(.04,.08,beadK),length(f-o))*mix(.45+.4*hash12(id+5.),1.,beadK);
+  float half_=mix(.1,.14,beadK), aa=clamp(dist*.012,.004,.1);
+  float bead=step(hb,(.09*uWet+.07*uRainNow)*mix(1.,1.8,beadK))*(1.-smoothstep(half_-aa,half_+aa,max(abs(f.x-o.x)*.818,abs(f.y-o.y))))*mix(.45+.4*hash12(id+5.),1.,beadK);
   return clamp((run+bead)*min(1.,uRainNow*2.2+uWet*.18),0.,1.);
 }
 
@@ -258,7 +295,21 @@ vec3 applyFog(vec3 col, vec3 wp){
   float dE=d-.45*farD*farD/(farD+500.);
   float amt=1.-exp(-uFogDensity*dE*(.24*clearK+.76*low*path));
   float sunAmt=pow(max(dot(dir,uSunDir),0.),6.);
-  vec3 fog=uFogCol+uSunCol*sunAmt*.05;
+  vec3 fog=uFogCol;
+  // Where the sky low down has another colour to it than the haze (a warm sky over a grey haze), the haze takes the sky's the further off it
+  // is, so far hills and towers belong to the sky they stand against. Its own lightness it keeps, or a shade under the sky's, so their
+  // outline is there to be seen; and where the two agree already it is left as it is.
+  float far=smoothstep(110.,760.,d);
+  if(far>0.){
+    float b=smoothstep(.2,-.01,dir.y);
+    vec3 sky=mix(uFogSky,uFogLow,b*b);
+    float side=max(dot(normalize(dir.xz+1e-5),normalize(uSunDir.xz+1e-5)),0.);
+    sky+=uSunCol*(1.-smoothstep(.08,.5,uSunDir.y))*exp(-max(dir.y,0.)*6.)*.06*side*side*(1.-b*b);
+    const vec3 LUM=vec3(.2126,.7152,.0722);
+    float own=max(dot(fog,LUM),1e-4),its=max(dot(sky,LUM),1e-4);
+    fog=mix(fog,sky*min(own/its,.88),far*smoothstep(.015,.07,length(fog/own-sky/its)));
+  }
+  fog+=uSunCol*sunAmt*.05;
   // Lamp-light hangs in the air over the camps. From a distance it is the only thing you can see.
   fog+=cityTex(wp.xz)*vec3(.5,.33,.2)*.22*uCityLightK;
   return mix(col,fog,amt);
@@ -564,32 +615,7 @@ vec3 roomLight(vec3 wp,vec3 n,float sky,float ao){
   return max((uRoomO.w>1.5?vec3(4.4,2.45,.95):vec3(4.4,3.05,1.6))*k-dynLights(wp,n)-cityGlow(wp)*(1.-sky),0.);
 }
 #endif
-// Ground under cover, but only just: a lamp arm, a sign, the lip of an awning, a doorway. Rain blows a block or two in under that,
-// through open space only. A wall stops it, so a room behind one stays dry however close to the street it is.
-vec3 rainCol(vec2 c){
-  vec2 m=(c+.5-uRainMapO.xy)/uRainMapO.z;
-  if(any(lessThan(m,vec2(0.)))||any(greaterThanEqual(m,vec2(1.)))) return vec3(-1.);
-  return textureLod(uRainMap,m,0.).rgb*255.;
-}
-bool openAt(vec3 t,float y){ return t.x>=0.&&y>=t.x+1.; }
-bool passAt(vec3 t,float y){ return t.x>=0.&&(y>=t.x+1.||(y>t.z+1.&&y<t.y+1.)); }
-float blowIn(vec3 p){
-  if(uRainMapO.z<=0.) return 0.;
-  vec2 c=floor(p.xz);
-  float y=p.y,best=0.;
-  for(int k=0;k<4;k++){
-    vec2 d=k==0?vec2(1,0):k==1?vec2(-1,0):k==2?vec2(0,1):vec2(0,-1);
-    vec3 t1=rainCol(c+d);
-    if(openAt(t1,y)) return 1.;
-    if(passAt(t1,y)&&openAt(rainCol(c+d*2.),y)) best=max(best,.5);
-  }
-  for(int k=0;k<4;k++){
-    vec2 d=vec2(k<2?1.:-1.,(k&1)==0?1.:-1.);
-    if(!passAt(rainCol(c+vec2(d.x,0.)),y)&&!passAt(rainCol(c+vec2(0.,d.y)),y)) continue;
-    if(openAt(rainCol(c+d),y)) best=max(best,.75);
-  }
-  return best;
-}
+${SOAK}
 void main(){
   float skyE=vSky;
   vec4 pal=texelFetch(uPalette,ivec2(vId,0),0);
@@ -661,7 +687,7 @@ void main(){
   if((flags&2)!=0){
     // From indoors you see the outside face of the pane from behind, through the glass. Only the water on it is drawn from this side, and only if that face is the one out in the weather.
     if(!gl_FrontFacing){
-      float wb=uGlassPass==1?rainOnGlass(vWorld,n,1.)*smoothstep(80.,20.,dist)*paneOutside(vWorld,n,smoothstep(.25,.55,vSky)):0.;
+      float wb=uGlassPass==1?rainOnGlass(vWorld,n,1.,dist)*smoothstep(80.,20.,dist)*paneOutside(vWorld,n,smoothstep(.25,.55,vSky)):0.;
       if(wb<.01) discard;
       vec3 dc=(uHorizon*.55+uSkyCol*.45)*(1.-.75*clamp(uNightGlow,0.,1.))+cityLight(vWorld)*.7+vec3(.012);
       outCol=vec4(applyFog(dc,vWorld),wb*.58);
@@ -682,7 +708,7 @@ void main(){
     vec3 c=mix(col*.42*mix(1.,.05,dark),skyR,.28+.72*f)+uSunCol*sun*7.*lit;
     c=shade(col*.2,vWorld,n,vSky,ao,dist)+c*(.25+.75*vSky);
     // Water on the pane catches whatever light there is, and you see it from either side of the glass.
-    float wet=rainOnGlass(vWorld,n,1.)*smoothstep(80.,20.,dist)*paneOutside(vWorld,n,smoothstep(.25,.55,vSky));
+    float wet=rainOnGlass(vWorld,n,1.,dist)*smoothstep(80.,20.,dist)*paneOutside(vWorld,n,smoothstep(.25,.55,vSky));
     c=mix(c,c*.7+skyR*.75+cityLight(vWorld)*.7+uSunCol*.06*lit+vec3(.012),wet*.58);
     // After dark a pane still shows: a dull sheen of the night, and whatever lamp is near it caught in the glass.
     float near=smoothstep(45.,14.,dist);
@@ -730,7 +756,7 @@ void main(){
     float fb=smoothstep(.25,.5,skyE);
     outside=underSky(vWorld+n*.5,fb);
     if(outside<.5&&abs(n.y)<.5) outside=wallOutside(vWorld,n,fb);
-    else if(outside<.5&&n.y>.5) outside=blowIn(vWorld+n*.5);
+    else if(outside<.5&&n.y>.5) outside=soak(vWorld+n*.5);
   }
   if(outside>0.){
     if(n.y>.5){
@@ -806,7 +832,7 @@ void main(){
     float f=pow(1.-max(dot(n,v),0.),4.);
     vec3 env=mix(uHorizon,uSkyCol,.5)*.6+cityLight(vWorld)*.5;
     c+=env*f*wetSide*.4;
-    float run=rainOnGlass(vWorld,n,.45)*uRainNow*smoothstep(70.,15.,dist);
+    float run=rainOnGlass(vWorld,n,.45,dist)*uRainNow*smoothstep(70.,15.,dist);
     c+=(env+vec3(.012))*run*wetSide*.42;
   }
   if(wetUp>0.){
@@ -814,11 +840,15 @@ void main(){
     float f=pow(1.-max(v.y,0.),3.);
     vec3 r=reflect(-v,n);
     // Dirty water on dirty ground: it gives back a dull, darkened sky, not a mirror of a white one.
-    c+=(mix(uHorizon,uSkyCol,clamp(r.y,0.,1.))*vec3(.82,.84,.86)*(.08+.92*f)*.46+uSunCol*pow(max(dot(r,uSunDir),0.),60.)*.6)*wetUp;
+    c+=(mix(uHorizon,uSkyCol,clamp(r.y,0.,1.))*vec3(.82,.84,.86)*(.08+.92*f)*.46)*wetUp;
     c+=cityLight(vWorld)*(.15+f)*wetUp*.62;
     // Rain landing in it: the surface is never quite flat, and never the same way twice.
     vec2 wob=vec2(vnoise(vWorld.xz*2.3+uTime*1.7),vnoise(vWorld.zx*2.9-uTime*1.9))-.5;
     vec3 rn=normalize(n+vec3(wob.x,0.,wob.y)*(.05+uRainNow*.17));
+    // The sun in it: a broken streak towards a low sun, where it reaches the ground, and nothing at all looking down. (It was a mirror's
+    // round spot at any angle, in shadow and under cloud too, which at midday was a white disc on the ground at your feet.)
+    float glade=pow(max(dot(rn,normalize(v+uSunDir)),0.),90.)*f*f;
+    if(glade>.004) c+=uSunCol*glade*.6*sampleShadow(vWorld,n,dist)*wetUp;
     // Raindrops landing in it: each one flashes and fades, rather than blinking on and off. Few in a drizzle, more in a downpour.
     float dens=mix(.004,.017,smoothstep(.2,.85,uRainNow));
     vec2 cell=floor(vWorld.xz*14.);
@@ -1209,16 +1239,21 @@ uniform int uSide;
 uniform float uSpace;
 uniform vec4 uBand;      // where this set of blades comes in (x to y) and goes out again (z to w), by distance from you
 uniform float uScale;    // each set its own size of blade, the same whatever the distance
+uniform vec2 uAhead;     // how many spots over from round you the grid is, and
+uniform float uReach;    // how many times further off than usual it is all kept up, for a camera with a long lens on it (0 is 1)
 uniform vec3 uCamForward;
+uniform sampler2D uRainMap;
+uniform vec3 uRainMapO;
 out vec3 vWorld;
 out float vUp;
 flat out vec3 vCol;
 flat out float vCover;
 flat out float vFade;
+${SOAK}
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
 void main(){
   int id=gl_InstanceID;
-  vec2 cell=floor(uCam.xz/uSpace)-float(uSide/2)+vec2(float(id%uSide),float(id/uSide));
+  vec2 cell=floor(uCam.xz/uSpace)-float(uSide/2)+uAhead+vec2(float(id%uSide),float(id/uSide));
   vec2 h=hash22(cell), h2=hash22(cell+17.3);
   vec2 p=(cell+h)*uSpace;
   float dist=length(p-uCam.xz);
@@ -1232,7 +1267,8 @@ void main(){
   // over its own stretch, handing over to the next across a wide band. A blade is in if its own number is under its grid's share; one
   // right at the edge of that dissolves in and out, rather than growing or shrinking, so no blade ever changes size as you walk.
   vec2 h3=hash22(cell+41.7);
-  float want=pow(40./max(dist,40.),2.2)*11.1*uSpace*uSpace;
+  float full=40.*max(uReach,1.);
+  float want=pow(full/max(dist,full),2.2)*11.1*uSpace*uSpace;
   float wt=(uBand.y<=0.?1.:smoothstep(uBand.x,uBand.y,dist))*(1.-smoothstep(uBand.z,uBand.w,dist));
   float share=min(1.,want)*wt;
   float grow=step(h2.y,.55+clump*.45)*step(h3.x,share);
@@ -1245,7 +1281,7 @@ void main(){
   vec4 t=textureLod(uGrassMap,m,0.);
   int kind=int(t.g*255.+.5);
   if(kind==0) return;
-  int top=kind==1?${M.GRASS}:kind==2?${M.GRASS2}:${M.GRASS_DRY};
+  int top=kind==1?${M.GRASS}:kind==2?${M.GRASS2}:kind==3?${M.GRASS_DRY}:kind==4?${M.REED}:${M.WHEAT};
   float ground=t.r*255.+1.06;
   float tall=(.18+.3*h2.x+.16*clump)*grow*scale;
   float a=h.x*6.2832, w=(.11+.06*h.y)*scale;
@@ -1257,6 +1293,13 @@ void main(){
   // A flat strap, a touch narrower at the top than the root: not a spike.
   vec3 wp=vec3(p.x,ground,p.y)+across*aCorner.x*w*(1.-up*.3)+vec3(lean.x*up*up,up*tall,lean.y*up*up);
   vWorld=wp; vUp=up; vCover=t.b;
+  // How far under cover it is, as the rain finds it (soak): in from the edge of an awning they go from wet to dry over a few blocks, and
+  // no two side by side quite alike. Further off than the rain map goes, only whether there is anything over it.
+  if(uRainMapO.z>0.&&dist<40.){
+    float open=soak(vec3(p.x,ground+.45,p.y));
+    open=clamp(open+(h3.y-.5)*1.6*open*(1.-open),0.,1.);
+    vCover=mix(1.-open,t.b,smoothstep(28.,39.,dist));
+  }
   vCol=pow(texelFetch(uPalette,ivec2(top,0),0).rgb,vec3(2.2))*(.85+.3*h2.x);
   gl_Position=uViewProj*vec4(wp,1.);
 }`;
@@ -1294,9 +1337,10 @@ void main(){
 // thinner than a pixel or two.
 export const FAR_GRASS_VS = COMMON + FRAME_UNIFORMS + /* glsl */`
 uniform sampler2D uFarGrassH;     // the ground's height, built (r, g) and as the far scenery has it (b, a)
-uniform sampler2D uFarGrassKind;  // which grass: 1 and 2 green, 3 dry
+uniform sampler2D uFarGrassKind;  // which grass: 1 and 2 green, 3 dry (4 reeds and 5 wheat, in the prologue)
 uniform sampler2D uLoadMask;
 uniform sampler2D uPalette;
+uniform vec2 uWorldO;             // where the map of it starts, and how big it is
 uniform vec2 uWorldSize;
 uniform vec3 uCamForward;
 uniform float uGrassT;
@@ -1304,6 +1348,7 @@ uniform float uSway;
 uniform float uStreetY;
 uniform int uSide;
 uniform float uSpace;
+uniform vec2 uAhead;
 uniform vec4 uBand;
 out vec3 vWorld;
 out float vUp;
@@ -1314,7 +1359,7 @@ void main(){
   int id=gl_InstanceID;
   gl_Position=vec4(2.,2.,2.,1.);
   vWorld=vec3(0.); vUp=0.; vCol=vec3(0.); vFade=0.;
-  vec2 cell=floor(uCam.xz/uSpace)-float(uSide/2)+vec2(float(id%uSide),float(id/uSide));
+  vec2 cell=floor(uCam.xz/uSpace)-float(uSide/2)+uAhead+vec2(float(id%uSide),float(id/uSide));
   vec2 h=hash22(cell+3.7), h2=hash22(cell+29.1), h3=hash22(cell+57.3);
   vec2 p=(cell+h)*uSpace;
   vec2 d=p-uCam.xz;
@@ -1323,8 +1368,8 @@ void main(){
   // Out of sight to the side or behind: nothing to work out.
   vec2 fwd=uCamForward.xz;
   if(length(fwd)>.3&&dot(d/dist,normalize(fwd))<.35) return;
-  if(any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,uWorldSize))) return;
-  vec2 uv=p/uWorldSize;
+  vec2 uv=(p-uWorldO)/uWorldSize;
+  if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(1.)))) return;
   int kind=int(textureLod(uFarGrassKind,uv,0.).r*255.+.5);
   if(kind==0) return;
   // In patches: thick in some places, bare in others.
@@ -1351,7 +1396,7 @@ void main(){
   vec2 lean=normalize(vec2(1.,.4))*wind*H;
   vec3 wp=vec3(p.x,ground,p.y)+right*q.x*W+vec3(lean.x*q.y,q.y*H,lean.y*q.y);
   vWorld=wp; vUp=q.y;
-  int top=kind==1?${M.GRASS}:kind==2?${M.GRASS2}:${M.GRASS_DRY};
+  int top=kind==1?${M.GRASS}:kind==2?${M.GRASS2}:kind==3?${M.GRASS_DRY}:kind==4?${M.REED}:${M.WHEAT};
   vCol=pow(texelFetch(uPalette,ivec2(top,0),0).rgb,vec3(2.2))*(.8+.3*h3.y);
   gl_Position=uViewProj*vec4(wp,1.);
 }`;
@@ -2271,6 +2316,7 @@ const vec3 HAIRS[8]=vec3[8](vec3(.102,.086,.078),vec3(.196,.133,.094),vec3(.329,
 const vec3 NECKS[8]=vec3[8](vec3(.47,.157,.133),vec3(.173,.204,.29),vec3(.275,.29,.196),vec3(.392,.322,.227),vec3(.141,.133,.141),
   vec3(.518,.431,.251),vec3(.345,.204,.282),vec3(.573,.557,.518));
 void main(){
+  float dropPx=widest(fwidth(vLocal))*24.;   // how much of a drop's cell one pixel covers
   int lk=max(vLook,0);
   vec3 col=vSlot==15?pow(uFactions[clamp(vFaction,0,9)],vec3(2.2)):vSlot==16?pow(vec3(.56,.13,.1),vec3(2.2)):vSlot==19?vec3(0.):vSlot==20?pow(vec3(.71,.52,.3),vec3(2.2)):vSlot==21?pow(vec3(.3,.17,.09),vec3(2.2)):vSlot==22?pow(vec3(.07,.055,.045),vec3(2.2)):pow(texelFetch(uVariants,ivec2(vSlot,vVariant),0).rgb,vec3(2.2));
   // What they are carrying: a crate of timber in boards, a block of masonry, or a sandbag, on the same fine grid as the world's blocks.
@@ -2404,17 +2450,19 @@ void main(){
     // its own clock, and some run down before they go. They stay put on the body as it moves.
     // Only where the rain is landing on them: under a roof they stay wet a while, but nothing new arrives.
     if(uRainNow>.01&&underSky(vWorld+vec3(0.,.5,0.),1.)>.5){
-      vec3 bp=vLocal*30., cell=floor(bp);
-      float seed=hash12(cell.xy*1.7+cell.z*3.1+float(vVariant)*.37), ph=uTime*(.45+seed*.9)*.8+seed*9.;
+      vec3 ln=normalize(vLocalN), bp=(vLocal-ln*.0137)*24., cell=floor(bp);   // (a little in from the face, which can lie right between two cells)
+      // Down some columns of a side they all run, together, so that each stays whole as it goes.
+      bool runs=abs(ln.y)<.5&&hash12(cell.zx+float(vVariant)+3.)<.3*uRainNow;
+      float seed=hash12(cell.xz*1.7+(runs?0.:cell.y*3.1)+float(vVariant)*.37), ph=uTime*(.45+seed*.9)*.8+seed*9.;
       float life=fract(ph), gen=floor(ph);
       vec3 q=bp;
-      if(hash12(cell.zx+gen*.37+3.)<.3*uRainNow) q.y+=life*life*2.;   // sampled higher as it goes: the drop itself slides down
-      vec3 rc=floor(q), f=fract(q)-.5, ln=normalize(vLocalN);
+      if(runs) q.y+=life*life*2.;   // sampled higher as it goes: the drop itself slides down
+      vec3 rc=floor(q), f=fract(q)-.5;
       // More of them the harder it rains, from the first drops on, and more again once they are soaked through.
       float on=step(1.-.08*uRainNow*(.45+.55*wetK),hash12(rc.xy+rc.z*7.1+gen*1.13+float(vVariant)))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
-      float bead=on*smoothstep(.36,.0,length(f-ln*dot(f,ln)));
+      float bead=on*dropSquare(f,ln,.36,dropPx);
       vec3 L=shade(vec3(1.),vWorld,n,1.,ao,dist);
-      c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*(.5+.5*wetK)*.68;
+      c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*(.5+.5*wetK)*.5;
     }
   }
   // What a torch throws back off the ground and off whatever it lands on: just enough to make out who is holding it.
@@ -2585,18 +2633,20 @@ vec3 standing(vec3 N,float dist,float fw,vec3 sw){
   return shade(col,vWorld,N,sky,ao,dist);
 }
 // Rain on the car, laid over the whole of it and not cube by cube. On what faces up it lands, a flash of one small square and now and then the ring
-// it sends out, as it does in the street; and a scatter of beads sits there, no two the same size or quite where you would expect. Down the
+// it sends out, as it does in the street; and a scatter of small squares sits there, no two the same size or quite where you would expect. Down the
 // sides and the glass it runs. p: where on the car, n: which way that side of it faces.
 float rainOnCar(vec3 p, vec3 n, float dist){
   float hard=smoothstep(.03,.2,uRainNow), near=smoothstep(40.,14.,dist);
   if(n.y<-.5) return 0.;
-  if(n.y<.5) return rainOnGlass(p,n,0.)*.5*near;
+  if(n.y<.5) return rainOnGlass(p,n,0.,dist)*.5*near;
   vec2 g=p.xz*13., cell=floor(g), id=floor(p.xz*16.);
-  // Beads: some spots have one, for a while.
+  // Drops sat on it: some spots have one, for a while.
   float born=uTime*(.1+.12*hash12(cell+5.))+hash12(cell.yx)*9., life=fract(born);
-  vec2 h=cell+floor(born)*vec2(3.7,1.9), o=(vec2(hash12(h+3.),hash12(h.yx+9.))-.5)*.6;
-  float r=mix(.12,.3,hash12(h+1.)), has=step(hash12(h+17.),.1+.12*uRainNow)*smoothstep(0.,.04,life)*smoothstep(1.,.8,life);
-  float bead=has*smoothstep(r,r*.35,length(fract(g)-.5-o))*.24*near;
+  vec2 h=cell+floor(born)*vec2(3.7,1.9), o=(vec2(hash12(h+3.),hash12(h.yx+9.))-.5)*.4;
+  float r=mix(.12,.24,hash12(h+1.)), aa=clamp(dist*.014,.004,.1);
+  vec2 e=abs(fract(g)-.5-o);
+  float has=step(hash12(h+17.),.1+.12*uRainNow)*smoothstep(0.,.04,life)*smoothstep(1.,.8,life);
+  float bead=has*(1.-smoothstep(r-aa,r+aa,max(e.x,e.y)))*.17*near;
   // Landing.
   float ph=uTime*(3.+hash12(id)*3.)+hash12(id.yx)*9., f=1.-fract(ph);
   float hit=step(1.-mix(.006,.022,smoothstep(.2,.85,uRainNow)),hash12(id+floor(ph)))*f*f*hard*.45;
@@ -2612,6 +2662,7 @@ float rainOnCar(vec3 p, vec3 n, float dist){
   return bead+hit+ring;
 }
 void main(){
+  float dropPx=widest(fwidth(vLoc))*4.;   // how much of a drop's cell one pixel covers
   vec3 col=pow(vCol,vec3(2.2));
   float dist=length(vWorld-uCam);
   vec3 N=normalize(vNormal);
@@ -2708,7 +2759,7 @@ void main(){
           // Where on the bike, in voxels (a voxel's own +z is the bike's back). The drops run back along lanes, each lane at its own
           // pace (the air does not push them all alike), a good deal slower than the bike is going; and each drop has a life of its own
           // as it goes, landing, riding back a way and going, so the sheet never looks like a belt of dots.
-          vec3 P=vMPos+vec3(vLoc.x,vLoc.y,-vLoc.z)+.5;
+          vec3 P=vMPos+vec3(vLoc.x,vLoc.y,-vLoc.z)+.5-vec3(ln.xy,0.)*.02;
           vec3 S=P*4.;
           vec2 lane=floor(S.xy);
           float lr=hash12(lane*1.37+.21), v=min(uRideSpeed,20.);
@@ -2725,9 +2776,9 @@ void main(){
           f=fract(wp)-.5;
           on=step(1.-.065*w*uRainNow*1.5,hash12(cell.xy+cell.z*7.1+gen*1.13))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
         }
-        float bead=on*smoothstep(.36,.0,length(f-ln*dot(f,ln)));
-        // A bead takes some of the colour of what it sits on: water on dark paint, not a white fleck.
-        c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*.68;
+        float bead=on*dropSquare(f,ln,.28,dropPx);
+        // A drop takes some of the colour of what it sits on: water on dark paint, not a white fleck.
+        c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*.5;
       }
     }
   }
@@ -2964,6 +3015,7 @@ float ownShade(vec3 n){
   return s*.125;
 }
 void main(){
+  float dropPx=widest(fwidth(vModel))*uDropScale;   // how much of a drop's cell one pixel covers
 #ifdef HELD
   {
     float d=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r*2.-1.;
@@ -3034,7 +3086,12 @@ void main(){
 #ifdef HELD
   // The very light that falls on the world there: every lamp, fire, headlamp and torch, each from where it is. (uLocalLight is only the
   // little your own torch throws back on it.)
-  vec3 near=(dynLights(wp,wn)+indoorLamps(wp,wn,uSkyVis,ao))*mix(1.,ownLamp,oneSide*.8)+uLocalLight*(.6+.4*max(up,0.));
+  // (By day a room's lamps are only a touch of warmth on it. That pool of light is meant for floors and walls, which have the daylight
+  // that gets into the room to set it against; nobody standing in it has any of it on them, and all of it made a gun glow orange.)
+  vec3 room=indoorLamps(wp,wn,uSkyVis,ao);
+  float roomL=max(dot(room,vec3(.2126,.7152,.0722)),0.);
+  room=mix(mix(vec3(1.08,1.,.84)*roomL,room,.3)*.24/(.24+roomL),room,uCityLightK);
+  vec3 near=(dynLights(wp,wn)+room)*mix(1.,ownLamp,oneSide*.8)+uLocalLight*(.6+.4*max(up,0.));
   near/=1.+uNearEase*max(dot(near,vec3(.2126,.7152,.0722))-.8,0.);
   float lamp=mix(1.,ao,.7);
 #else
@@ -3059,17 +3116,17 @@ void main(){
   if(w>.01&&uRainVM>.01){
     // Drops, not a pattern: each spot gets a drop now and then, holds it a moment and loses it, every spot on its own clock.
     // Some of them run: down the gun a little way before they go. The rain keeps them coming.
-    vec3 cell=floor(vModel*uDropScale);
-    float seed=bh(cell+17.), rate=.45+seed*.9, ph=uVMTime*rate+seed*9.;
+    vec3 q=(vModel-vModelN*.002)*uDropScale, cell=floor(q);
+    // (Down some columns of a side they all run, together, so that each stays whole as it goes.)
+    bool runs=abs(vModelN.y)<.5&&bh(vec3(cell.x,5.,cell.z)+3.)<.3*uRainVM;
+    float seed=bh(vec3(cell.x,runs?0.:cell.y,cell.z)+17.), rate=.45+seed*.9, ph=uVMTime*rate+seed*9.;
     float life=fract(ph), gen=floor(ph);
-    bool runs=bh(cell+gen*.37+3.)<.3*uRainVM;
-    vec3 q=vModel*uDropScale;
     if(runs) q.y+=life*life*2.;
     vec3 rc=floor(q);
     float on=step(1.-.1*w*uRainVM,bh(rc+gen*1.13))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
-    float bead=on*smoothstep(.35,.0,length(fract(q)-.5))*(1.-.55*uCloth);   // cloth drinks most of it
-    // A bead takes some of the colour of what it sits on: water on dark metal, not a white fleck.
-    c+=(light*.6+uFlash*.3+vec3(.008))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*1.05;
+    float bead=on*dropSquare(fract(q)-.5,vModelN,.28,dropPx)*(1.-.55*uCloth);   // cloth drinks most of it
+    // A drop takes some of the colour of what it sits on: water on dark metal, not a white fleck.
+    c+=(light*.6+uFlash*.3+vec3(.008))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*.8;
   }
   // Down a long handle the rain gathers into runs: a drop slides down the wood towards your hand, leaving a wet line behind it, and
   // the next one starts at the top. Only on the handle itself (the shaft under the head), and only while rain is landing on it.

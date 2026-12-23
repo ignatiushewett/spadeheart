@@ -6,7 +6,7 @@
 // Its own coordinates: x runs along the road (the town is at the high end, and the car drives towards 0), z across it (the lake is on the low
 // side, the camera on the high). SET.x and SET.z say where in the world that puts it: far off the edge of the map, where nothing else is drawn.
 import { CS } from './constants.js';
-import { M } from './materials.js';
+import { M, GRASS_KIND, grassSees } from './materials.js';
 import { r2, r3, noise2, fbm2, makeRng } from './rng.js';
 
 export const SET = { x: -8192, z: -4096, x0: -224, x1: 2240, z0: -1088, z1: 768, road: 11 };
@@ -494,4 +494,25 @@ export function fillSet(cx, cy, cz, part = '') {
     t.draw(put, box);
   }
   return any ? d : null;
+}
+
+// Where grass grows on one chunk of it (what fillSet gave): the grass at the top of each column, with nothing over it but leaves; and on the hay, the
+// reeds and the wheat, blades of their own colour. Four bytes a column,
+// as the renderer has them: how high, which grass, and whether anything hangs over it. Null if there is none.
+export function strandsOn(d, cy) {
+  const out = new Uint8Array(CS * CS * 4);
+  let any = false;
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+    const k = x + 1 + (z + 1) * PP;
+    let over = d[k + (CS + 1) * P];
+    if (over && !grassSees(over)) continue;
+    let covered = over ? 255 : 0;
+    for (let y = CS; y > 0; y--) {
+      const id = d[k + y * P], kind = GRASS_KIND[id] || (id === M.REED ? 4 : id === M.WHEAT ? 5 : 0);
+      if (kind) { out.set([cy * CS + y - 1, kind, covered], (x + z * CS) * 4); any = true; break; }
+      if (id && !grassSees(id)) break;
+      if (id) covered = 255;
+    }
+  }
+  return any ? out : null;
 }

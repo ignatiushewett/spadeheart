@@ -3,10 +3,10 @@
 // the bar now, and a checkpoint at the south gate. What the two settlements have in common is in providence.js.
 //   refitRefuge  goes over the finished plan, as refit does there
 //   STATE        puts what is the state's own in the world
-// The walk-ups, the demountables, the school and the kitchen are built elsewhere too, out of other things (see fitOut).
+// The walk-ups, the demountables and the kitchen are built elsewhere too, out of other things (see fitOut).
 // Heights here count from the floor: y 0 is the floor itself, y 1 the first row above it.
 import { M } from './materials.js';
-import { LIE, barRoom, clinic, empty, frame, layYard, liftCar, makeBeds, nameGates, placer, seatBar, setTable, settleHome, skin, spread, ward, within } from './providence.js';
+import { LIE, barRoom, clinic, empty, frame, layYard, liftCar, makeBeds, nameGates, placer, seatBar, seatClass, setTable, settleHome, skin, spread, ward, within } from './providence.js';
 import { board, cabinetry, order, stock, tabletop } from './finishes.js';
 
 // Rebuilt from the ground up, and how high each is (a walk-up by its floors). The towers, the wall, the yards and the flags stay the game's own.
@@ -92,12 +92,7 @@ export function fitOut(c, p, lx, lz) {
     for (const x of cots(w)) add(x + 1, 1 + LIE, 'sleep', 0, 1);
     open([w - 4, d - 3, 4, 3]);
   } else if (p.t === 'school') {
-    p.far = state ? M.CONCRETE : M.CLAP_G; p.roof = state ? M.ROOF_TIN : M.SHINGLE;
-    empty(c, p);
-    for (const z of [4, 7]) for (let x = 1; x < w - 4; x++) add(x + .5, z + .5, 'class', 0, -1, { seat: true });
-    add(w / 2, 2.6, 'teach', 0, 1);
-    // In between the desks, as ever, they squeeze past.
-    open([1, 2, w - 2, d - 3], [w - 4, d - 2, 4, 3]);
+    seatClass(c, p);
   } else if (p.t === 'kitchen') {
     p.far = state ? M.CONCRETE : M.BRICK_B; p.roof = state ? M.ROOF_TIN : M.SHINGLE;
     // Where its counter looks straight at the back of a stall, the front is drawn in to leave a lane between them.
@@ -171,7 +166,7 @@ function admissions(c, p, F, place) {
 }
 
 // --- The buildings -----------------------------------------------------------------------------------------------------------------
-export const STATE = { commons: library, bar: canteen, rowhouse: walkup, trailer: quarters, school, kitchen, clinic: ward2, gatename, fee, booth, barrier };
+export const STATE = { commons: library, bar: canteen, rowhouse: walkup, trailer: quarters, kitchen, clinic: ward2, gatename, fee, booth, barrier };
 
 // Two to four storeys of poured concrete, the slab of every floor standing out past the walls in a darker pour, deep piers between paired
 // windows, and a stair in the back corner that goes up in two flights with a level turn. One room to a floor, a bed by the front window and, where there is the
@@ -265,32 +260,18 @@ export function quarters(p, { b, w, d, pane, bed, table, lamps }) {
   lamps(1, 5, 1, w - 2, front - 1);
 }
 
-// The back and sides of a service building, under tin: the state's concrete, or a board schoolroom and a brick kitchen with a gable on top.
-function service(p, { b, w, d, roof }) {
-  const state = p.kit === 'state';
+// A kitchen, its front open to whoever is waiting: the state's concrete under tin, or brick with a gable on top.
+export function kitchen(p, L) {
+  const { b, w, d, panel, top, lamps, roof } = L, state = p.kit === 'state';
   b(0, 0, 0, w, 1, d, state ? M.TILE : M.WOOD_FLOOR);
   b(1, 1, 1, w - 2, 5, d - 1, 0);
   b(0, 1, 0, w, 5, 1, p.far);
   for (const x of [0, w - 1]) b(x, 1, 1, 1, 5, d - 1, p.far);
   b(0, 6, 0, w, 1, d, M.ROOF_TIN);
   if (!state) roof(7, 0, d, p.far, M.SHINGLE);
-}
-export function school(p, L) {
-  const { b, w, d, pane, table, lamps } = L;
-  service(p, L);
-  b(1, 1, d - 1, w - 2, 5, 1, p.far);
-  b(w - 3, 1, d - 1, 2, 3, 1, 0);
-  pane(1, d - 1, w - 5);
-  b(2, 2, 0, w - 4, 3, 1, M.CONT_G); b(2, 1, 1, w - 4, 1, 1, M.WOOD);
-  for (const z of [3, 6]) { table(1, z, w - 5, 1); b(1, 1, z + 1, w - 5, 1, 1, M.WOOD_D); }
-  lamps(1, 5, 2, w - 2, d - 4);
-}
-export function kitchen(p, L) {
-  const { b, w, d, panel, top, lamps } = L;
-  service(p, L);
   b(1, 1, 1, w - 2, 2, 1, M.BLOCK_STEEL); panel(1, 1, 1, w - 2, 2, cabinetry('tools'));
   b(1, 1, d - 2, w - 4, 1, 1, M.WOOD); top(1, 1, d - 2, w - 4, 1, tabletop('meal'));
-  b(1, 5, d - 1, w - 2, 1, 1, p.kit === 'state' ? M.STEEL_D : M.WOOD_D);
+  b(1, 5, d - 1, w - 2, 1, 1, state ? M.STEEL_D : M.WOOD_D);
   lamps(1, 5, 2, w - 2, d - 4);
 }
 

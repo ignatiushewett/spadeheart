@@ -9,7 +9,7 @@ const { Battle } = await import('../src/game/world/prologuebattle.js');
 const { Fall } = await import('../src/game/world/prologuefall.js');
 const { SILOS_FALL, LAST_SHOT, HOLDS, FADE } = await import('../src/game/world/prologuetimes.js');
 const { revsAt, carry, RECORD, SINGS, VOICE_IN } = await import('../src/game/audio/prologueaudio.js');
-const { setChunks, fillSet, TOWN, SET } = await import('../src/shared/prologueset.js');
+const { setChunks, fillSet, strandsOn, landAt, TOWN, SET } = await import('../src/shared/prologueset.js');
 const { Player } = await import('../src/game/player/player.js');
 const { ROCKET_SPEED } = await import('../src/game/player/items.js');
 const { LEFT } = await import('../src/game/world/startcar.js');
@@ -21,7 +21,7 @@ test('the lines come one after another, and the last is cut short by the mast co
   }
   const last = SCRIPT.at(-1);
   assert.ok(last.at + last.for <= CUT_OFF && CUT_OFF < LENGTH);
-  assert.ok(LEAD + CUT === 5 && TITLE.at === CUT && TITLE.at + TITLE.for < SCRIPT[0].at);
+  assert.ok(LEAD + CUT === 8 && TITLE.at === CUT && TITLE.at + TITLE.for < SCRIPT[0].at);
 });
 
 test('it opens close on the car and draws back from it with the title still up, over twenty seconds', () => {
@@ -170,4 +170,29 @@ test('the car has a sound for giving out and three for being locked, and no kit 
   assert.equal(list.car_locked.length, 3);
   const { startingGear, CAMP_START, ITEMS } = await import('../src/game/player/items.js');
   for (const kit of ['survival', 'regular', 'drifter', 'random', 'creative', 'veteran']) for (const camp of Object.keys(CAMP_START)) assert.ok(startingGear(kit, camp).items.every(([id]) => ITEMS[id].type !== 'block'), `${kit} ${camp}`);
+});
+
+test('there is grass along the road the whole way, on top of the ground and none of it on the tarmac', () => {
+  for (let x = SET.x0 + 40; x < TOWN.x0 - 60; x += 160) {
+    const cx = Math.floor(x / 32), got = strandsOn(fillSet(cx, 0, 0), 0), at = (z) => got.subarray((z * 32 + 8) * 4, (z * 32 + 8) * 4 + 4);
+    for (const z of [12, 14]) if (at(z)[1]) assert.equal(at(z)[0] + 1, landAt(cx * 32 + 8, z));
+    assert.ok([11, 12, 13, 14, 15].some((z) => at(z)[1]), `${x}`);
+    for (let z = 0; z < 7; z++) assert.equal(at(z)[1], 0);
+  }
+});
+
+test('the planks come from the leader at Carver Yard, with the kit, and from nobody else', async () => {
+  const { ITEMS } = await import('../src/game/player/items.js');
+  const kit = (campKey, byLeader) => {
+    const P = Object.create(Player.prototype), said = [];
+    Object.assign(P, { inventory: { axe: 1 }, mags: {}, scrip: 0, weapon: 'axe', pendingKit: { kit: 'survival', campKey }, g: { ui: { toast: (s) => said.push(s) } } });
+    return { got: P.takeKit(byLeader), P, said, blocks: Object.keys(P.inventory).filter((id) => ITEMS[id].type === 'block') };
+  };
+  const from = kit('garvey', true);
+  assert.equal(from.P.count('block_wood'), 24);
+  // You came in with an axe: there is no second one, and nothing in place of it.
+  assert.ok(from.P.count('axe') === 1 && !from.P.count('crowbar') && !/crowbar/i.test(from.got[0]));
+  assert.ok(from.said.includes('+24 Planks') && from.got[0].includes('some planks'), from.got[0]);
+  assert.deepEqual(kit('garvey', false).blocks, []);
+  assert.deepEqual(kit('battery', true).blocks, []);
 });

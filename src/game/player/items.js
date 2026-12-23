@@ -195,6 +195,8 @@ export const CAMP_START = {
   morning: { tier: 'Middling', scrip: 110, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 30], ['medkit', 3], ['bandage', 8], ['antibiotic', 2]] },
   garvey: { tier: 'Middling', scrip: 90, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 24], ['bandage', 3], ['beans', 3]] },
 };
+// What a leader puts in on top of the kit when they hand it over. No kit has anything to build with: nobody starts out with it, it comes from them.
+export const HANDED = { garvey: [['block_wood', 24]] };
 export function startingGear(kit, campKey) {
   if (kit === 'survival') {
     const c = CAMP_START[campKey];

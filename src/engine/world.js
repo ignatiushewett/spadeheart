@@ -185,9 +185,18 @@ export class World {
 
   // Solid for physics; leaves are pass-through so the street trees do not snag players.
   // The car you came in (game/world/startcar.js) is not made of blocks, but it is in the way like one: the boxes it fills, if it is anywhere.
+  // So is the one up on a mechanic's lift, which has a seventh number to say so.
   inParked(x, y, z) {
-    for (const b of this.parked) if (x >= b[0] && x < b[3] && y >= b[1] && y < b[4] && z >= b[2] && z < b[5]) return true;
-    return false;
+    for (const b of this.parked) if (x >= b[0] && x < b[3] && y >= b[1] && y < b[4] && z >= b[2] && z < b[5]) return b;
+    return null;
+  }
+  // who: whose boxes these are, in place of any they had before (none: gone from there).
+  park(who, boxes) {
+    const lots = this.lots || (this.lots = {}), was = lots[who];
+    lots[who] = boxes;
+    const all = Object.values(lots).filter(Boolean).flat();
+    this.parked = all.length ? all : null;
+    for (const b of [...(was || []), ...(boxes || [])]) for (let x = b[0]; x < b[3] + 1; x++) for (let z = b[2]; z < b[5] + 1; z++) this.refreshWalkCell(x, z);
   }
 
   solid(x, y, z) {
@@ -641,7 +650,8 @@ export class World {
     while (t <= maxDist) {
       const id = this.get(x, y, z);
       if (id && !(FLAGS[id] & skip) && !((FLAGS[id] & F_MOVER) && this.moverClear(x, y, z, id))) return { x, y, z, id, nx, ny, nz, dist: t };
-      if (!id && this.parked && this.inParked(x, y, z)) return { x, y, z, id: M.CAR_S, nx, ny, nz, dist: t, parked: true };
+      const car = !id && this.parked && this.inParked(x, y, z);
+      if (car) return { x, y, z, id: M.CAR_S, nx, ny, nz, dist: t, parked: !car[6] };
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = 0; nz = 0; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; nx = 0; ny = -sy; nz = 0; }
       else { z += sz; t = tz; tz += tdz; nx = 0; ny = 0; nz = -sz; }

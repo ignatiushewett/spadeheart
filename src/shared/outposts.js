@@ -7,7 +7,7 @@ import { STREET_Y } from './constants.js';
 import { M } from './materials.js';
 import { h2 } from './rng.js';
 import { LIE, empty, frame, liftCar, makeBeds, nameGates, parkCar, placer, pub, seatPub, spread, ward, within } from './providence.js';
-import { RISE, aroundDesk, doors, fitOut, kitchen, quarters, school, ward2 } from './refuge.js';
+import { RISE, aroundDesk, doors, fitOut, kitchen, quarters, ward2 } from './refuge.js';
 import { board, cabinetry, painted, stock, tabletop } from './finishes.js';
 
 // What each is built of, and the names over its hall and its pub. skirt: round the foot of the doctor's tent.
@@ -18,7 +18,7 @@ const LOOKS = {
   morning: { gate: 'TRIAGE', hall: 'THE WARD', wall: M.CLAP_W, roof: M.SHINGLE_B, post: M.BLOCK_STEEL, trim: M.TENT_B, ink: '#36525a', skirt: M.TENT_B, pub: { name: 'NIGHT SHIFT', span: 14, awning: [M.TENT_B] } },
 };
 const HOMES = { stack: 13, stable: 10, lifeboat: 10, hut: 10, bunker: 7, ambulance: 6, tent: 9, bunk: 10 };
-const REBUILT = { stall: 7, commons: 13, bar: 13, shack: 8, trailer: 7, school: 10, kitchen: 10, mechyard: 7, workshop: 9, table: 5, wreck: 4, bigtent: 9, ...HOMES };
+const REBUILT = { stall: 7, commons: 13, bar: 13, shack: 8, trailer: 7, school: 6, kitchen: 10, mechyard: 7, workshop: 9, table: 5, wreck: 4, bigtent: 9, ...HOMES };
 const ADDED = new Set(['bonfire', 'tower', 'clinic', 'shelter', 'garden', 'crops', 'lights', 'flood', 'laundry', 'ferry']);
 
 export function refitOutpost(c, clear) {
@@ -131,7 +131,7 @@ export function loftWay(p) {
 
 // --- The buildings -----------------------------------------------------------------------------------------------------------------
 export const OUTPOST = {
-  commons: hall, bar: pub, bigtent, trailer: quarters, school, kitchen, clinic: ward2, ferry: passengerDeck, gatename,
+  commons: hall, bar: pub, bigtent, trailer: quarters, kitchen, clinic: ward2, ferry: passengerDeck, gatename,
   ambulance, ...Object.fromEntries(['stack', 'stable', 'lifeboat', 'hut', 'bunker', 'tent', 'bunk'].map((t) => [t, home])),
 };
 

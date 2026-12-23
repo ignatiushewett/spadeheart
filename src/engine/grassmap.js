@@ -1,15 +1,11 @@
 import { WX, WZ, CW, STREET_Y, G } from '../shared/constants.js';
-import { M, FLAGS, F_LEAF, F_CLOTH, F_GLASS } from '../shared/materials.js';
+import { GRASS_KIND as KIND, grassSees as SEE } from '../shared/materials.js';
 
 // Where grass grows strands, a long way round the camera: in each column, the grass block at the ground with open air on top of it,
 // even under a tree, an awning or a lamp arm, and whether anything hangs over it at all. One pixel per column for the shader: how high,
 // which grass, and whether it is under cover. Kept up to date a little at a time, like the rain map: new ground first as the camera
 // moves, then a steady sweep for anything built or blown away. Only the rows that changed are sent to the card.
 export const GRASS_N = 448;
-const KIND = new Uint8Array(256);
-KIND[M.GRASS] = 1; KIND[M.GRASS2] = 2; KIND[M.GRASS_DRY] = 3;
-// What a strand can grow up through, looking down from the sky: leaves, canvas, glass.
-const SEE = (id) => (FLAGS[id] & (F_LEAF | F_CLOTH | F_GLASS)) !== 0;
 
 export class GrassMap {
   constructor(world) {

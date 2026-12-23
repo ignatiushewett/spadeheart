@@ -22,6 +22,11 @@ const CAST = {
   rook: 0, tiny: 0, petrakis: 1, okafor: 1, halloran: 1, rat: 1, brandt: 1, loretta: 1, sister: 1, tierney: 1, carvalho: 1, ybarra: 1,
 };
 
+// And those whose own look is settled, rather than as it falls (personLook's options).
+const OWN = {
+  loretta: { skin: 11, hair: 0, style: 0, neck: 0, glasses: false },   // Odessa Calloway: as she was first drawn, dark, with short black hair
+};
+
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
 // A woman? From who they are in the story, else their name, else as it falls.
@@ -35,7 +40,7 @@ export function femaleByName(name, loreId) {
 export function lookOf(n) {
   if (n.look === undefined) {
     if (n.female === undefined) n.female = femaleByName(n.name, n.loreId);
-    n.look = personLook(hash(`${n.name}|${n.loreId || ''}|${n.camp ?? ''}|${n.kind || ''}|${n.variant}`), { female: n.female, kid: !!n.kid });
+    n.look = personLook(hash(`${n.name}|${n.loreId || ''}|${n.camp ?? ''}|${n.kind || ''}|${n.variant}`), { female: n.female, kid: !!n.kid, ...OWN[n.loreId] });
   }
   return n.look;
 }

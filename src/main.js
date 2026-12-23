@@ -1,7 +1,7 @@
 // Game shell: boot, state machine, main loop, saving and the glue between systems.
 import { FarTrees } from './engine/fartrees.js';
 import { FarHorde } from './engine/farhorde.js';
-import { FarGrass } from './engine/fargrass.js';
+import { FarGrass, islandGrass } from './engine/fargrass.js';
 import { Renderer, QUALITY, qualityParts } from './engine/renderer.js';
 import { World } from './engine/world.js';
 import { FarCity, buildCityMap } from './engine/farcity.js';
@@ -44,7 +44,7 @@ import { MENU_DEFAULTS } from './game/ui/mainmenu.js';
 import { keyMap } from './game/player/keys.js';
 import { Backdrop } from './game/world/menuscenes.js';
 import { Prologue } from './game/world/prologue.js';
-import { StartCar, LEFT } from './game/world/startcar.js';
+import { LiftCars, StartCar, LEFT } from './game/world/startcar.js';
 import { Coop, BODY_WEAPON, bodyVariant } from './game/net/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -313,6 +313,7 @@ class Game {
     this.backdrop = new Backdrop(this);
     this.prologue = new Prologue(this);
     this.startCar = new StartCar(this);
+    this.liftCars = new LiftCars(this);
     this.ui = new UI(this);
     this.ui.loading('', .05, '', false, true);
     await nextFrame();
@@ -335,7 +336,7 @@ class Game {
     this.far = new FarCity(gl, this.layout);
     this.far.trees = new FarTrees(gl, this.layout, this.far.skirt);
     this.far.horde = new FarHorde(gl, this.layout);
-    this.far.grass = new FarGrass(gl, this.layout);
+    this.far.grass = new FarGrass(gl, islandGrass(this.layout));
     const t3 = performance.now();
     console.log(`city map ${(t2 - t1) | 0} ms, far ${(t3 - t2) | 0} ms`);
     this.ui.loading('', .7, '', false, true);
@@ -461,7 +462,7 @@ class Game {
       this.campSim.noteKill(x, z, byPlayer || crew, H.siege[i], crew);
       if (byPlayer) {
         const drop = rollZombieDrop(H.settings.loot);
-        if (drop) this.addPickup(x, y + .4, z, drop);
+        if (drop && !(ITEMS[drop.id]?.type === 'block' && this.kitDue())) this.addPickup(x, y + .4, z, drop);
       }
     };
     H.onGnaw = (x, y, z, id, force = 2, dx = 0, dz = 0) => {
@@ -1001,10 +1002,16 @@ class Game {
     this.renderer.paintCityLights(lights);
   }
 
-  // Tearing the city apart is how you pay for building it back up.
+  // Whether there is still a kit waiting for you with a leader who is there to give it.
+  kitDue() {
+    const k = this.player.pendingKit, c = k && this.layout.camps.find((q) => q.key === k.campKey);
+    return !!c && this.campSim.state[c.id].status === 'holding';
+  }
+
+  // Tearing the city apart is how you pay for building it back up. (Not before you have your kit, though: the first of it comes with that.)
   salvage(id, n) {
     const item = SALVAGE.get(id);
-    if (!item) return;
+    if (!item || this.kitDue()) return;
     const got = Math.floor(n * 1.2 + rand());
     if (!got) return;
     this.salvageN = (this.salvageN || 0) + got;
@@ -3742,7 +3749,7 @@ class Game {
 
     // Prepare the moving geometry once. Placement outlines only enter the colour pass.
     this.bikes.build();
-    this.bikes.n = this.startCar.build(this.bikes.cubes, this.bikes.n);
+    this.bikes.n = this.liftCars.build(this.bikes.cubes, this.startCar.build(this.bikes.cubes, this.bikes.n));
     const previewN = this.state === 'play' ? P.blockPreview() : 0;
     this.particles.prepareCubes(gl, this.bikes.cubes, this.bikes.n, P.pvCubes, previewN);
     r.renderShadows(this.world, this.far, this.actors, this.collapseShadowDirty, this.particles);

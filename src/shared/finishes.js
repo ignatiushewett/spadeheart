@@ -240,6 +240,27 @@ export function pew(c, w, h) {
 }
 export function pewSeat(c, w, h) { for (let y = 0; y < h; y++) fill(c, y & 2 ? '#6f563b' : '#71583d', 0, y, w, 1); }
 
+// A kitchen chair at a child's height: a plank seat over four legs and a rail, with the dark in under it.
+export function chair(c) { fill(c, '#4a3d31', 0, 0, 4, 4); fill(c, '#8a6a49', 0, 0, 4, 1); for (const x of [0, 3]) fill(c, '#715539', x, 1, 1, 3); fill(c, '#65503a', 1, 2, 2, 1); }
+export function chairSeat(c) { fill(c, '#8a6a49', 0, 0, 4, 4); fill(c, '#7d5f41', 0, 2, 4, 1); }
+
+// The school's blackboard: today's letters and yesterday's not quite rubbed out, a sum, and somebody's house. A ledge under it for the chalk.
+export const blackboard = (seed) => (c, w, h) => {
+  const chalk = '#c9cdbd', faint = '#7f9183';
+  fill(c, '#3d5146', 0, 0, w, h); fill(c, '#45594d', 2 + seed % 5, 2, Math.floor(w / 3), 4); fill(c, '#45594d', Math.floor(w / 2), 6, Math.floor(w / 3), 3);
+  const word = (text, x, y, colour) => { for (const ch of text) { letters[ch].forEach((bits, row) => { for (let j = 0; j < 3; j++) if (bits & (1 << (2 - j))) fill(c, colour, x + j, y + row, 1, 1); }); x += 4; } };
+  const lines = (x, y, a) => { for (let k = 0; k < a; k++) if ((k + y + seed) % 4) fill(c, faint, x + k, y, 1, 1); };
+  word(['ABC', 'CAT', 'BUS'][seed % 3], 2, 1, chalk);
+  lines(2, 8, 11);
+  if (w >= 32) { word(seed % 2 ? '35' : '43', 17, 1, faint); lines(17, 8, 6); }
+  // The house: a pitched roof over a square with a door.
+  const x = w - 9;
+  fill(c, chalk, x + 3, 1, 2, 1);
+  for (const [i, y, l] of [[2, 2, 1], [1, 3, 1], [0, 4, 1], [1, 5, 4]]) for (const j of [x + i, x + 7 - i]) fill(c, chalk, j, y, 1, l);
+  fill(c, chalk, x + 1, 9, 6, 1); fill(c, faint, x + 3, 7, 2, 2);
+  fill(c, '#7a5f42', 0, h - 1, w, 1); fill(c, chalk, 3 + seed % 7, h - 1, 2, 1);
+};
+
 // A tray of vegetables, one kind at one end of the counter and one at the other; a steel case with two catches.
 export const produce = (red) => (c, w, h) => {
   fill(c, '#684d36', 0, 0, w, h);

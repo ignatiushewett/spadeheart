@@ -112,6 +112,10 @@ for (const k of ['PAINT_Y', 'PAINT_K', 'BARN_R', 'CONT_G', 'RUST', 'STAINED', 'C
 m('TENT_W_DIRTY', 0x9c978a, 2, F_CLOTH);
 
 export const isGlass = (id) => (FLAGS[id] & F_GLASS) !== 0;
+// Which blocks grow strands of grass, and which grass; and what a strand can grow up through, looking down from the sky: leaves, canvas, glass.
+export const GRASS_KIND = new Uint8Array(256);
+GRASS_KIND[M.GRASS] = 1; GRASS_KIND[M.GRASS2] = 2; GRASS_KIND[M.GRASS_DRY] = 3;
+export const grassSees = (id) => (FLAGS[id] & (F_LEAF | F_CLOTH | F_GLASS)) !== 0;
 // Glass around a hole: crazed right across, still in the frame, barely. Each pane colour has its broken self.
 export const CRACKED = new Uint8Array(256);
 export const PANE = new Uint8Array(256);   // the whole glass a cracked block belongs with: one pane, whichever bits of it are cracked

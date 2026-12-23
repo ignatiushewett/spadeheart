@@ -8,10 +8,10 @@ import { STREET_Y } from './constants.js';
 import { M } from './materials.js';
 import { h2 } from './rng.js';
 import { LIE, empty, frame, liftCar, makeBeds, paintWall, parkCar, placer, pub, seatPub, spread, ward } from './providence.js';
-import { RISE, aroundDesk, fitOut, kitchen, school, walkup } from './refuge.js';
+import { RISE, aroundDesk, fitOut, kitchen, walkup } from './refuge.js';
 import { pew, pewSeat, stock } from './finishes.js';
 
-const REBUILT = { stall: 7, hallchurch: 24, bar: 13, shack: 8, rowhouse: 0, school: 10, kitchen: 10, mechyard: 7, workshop: 9, table: 5, wreck: 4 };
+const REBUILT = { stall: 7, hallchurch: 24, bar: 13, shack: 8, rowhouse: 0, school: 6, kitchen: 10, mechyard: 7, workshop: 9, table: 5, wreck: 4 };
 const ADDED = new Set(['bonfire', 'tower', 'clinic', 'tent', 'bunk', 'shelter', 'garden', 'crops', 'lights', 'flood', 'laundry', 'court']);
 const MILLRACE = { name: 'THE MILLRACE', ink: '#67372b', span: 14, wall: M.BRICK_B, roof: M.SHINGLE, trim: M.RUST, post: M.LOG, floor: M.WOOD_FLOOR };
 
@@ -94,7 +94,7 @@ function courtside(c, p, clear) {
 }
 
 // --- The buildings -----------------------------------------------------------------------------------------------------------------
-export const MILL = { hallchurch: church, bar: pub, rowhouse: walkup, school, kitchen, court };
+export const MILL = { hallchurch: church, bar: pub, rowhouse: walkup, kitchen, court };
 
 // One timber nave on a dark skirting under a steep roof of shingles, and the bell tower over the door. Pews down either side of the aisle, the
 // clerk's desk across the top of it, and beds behind that for whoever has nowhere else.
