@@ -21,7 +21,6 @@ import { PrologueAudio, revsAt } from '../audio/prologueaudio.js';
 
 export { LENGTH, FADE, CUT_OFF };
 export const VOICE = { src: null, at: 10.9 };
-export const RADIO = 'Redbank';
 export const SCRIPT = [
   { at: 10.9, for: 4, say: 'This is Redbank, on every channel we have.' },
   { at: 15.5, for: 4.6, say: 'The north wall went a little after two. There is nobody left to hold it.' },
@@ -216,7 +215,7 @@ export class Prologue {
   words(i) {
     if (i === this.said) return;
     this.said = i;
-    if (i >= 0) { this.subEl.children[0].textContent = RADIO; this.subEl.children[1].textContent = SCRIPT[i].say; }
+    if (i >= 0) this.subEl.children[0].textContent = SCRIPT[i].say;
     this.subEl.classList.toggle('on', i >= 0);
   }
 

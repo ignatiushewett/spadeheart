@@ -49,6 +49,7 @@ float dropSquare(vec3 f,vec3 ln,float r,float px){
   float aa=clamp(px*.7,.002,.2);
   return 1.-smoothstep(r-aa,r+aa,max(p.x,max(p.y,p.z)));
 }
+const vec3 WATER=vec3(.7,.9,1.1);   // what the light is like in one: a little blue, whatever it sits on
 float widest(vec3 v){ return max(v.x,max(v.y,v.z)); }
 `;
 
@@ -199,7 +200,7 @@ float rainOnGlass(vec3 wp, vec3 n, float beadK, float dist){
   float hb=hash12(id+17.);
   vec2 o=(vec2(hash12(id+3.),hash12(id+9.))-.5)*.5;
   float half_=mix(.1,.14,beadK), aa=clamp(dist*.012,.004,.1);
-  float bead=step(hb,(.09*uWet+.07*uRainNow)*mix(1.,1.8,beadK))*(1.-smoothstep(half_-aa,half_+aa,max(abs(f.x-o.x)*.818,abs(f.y-o.y))))*mix(.45+.4*hash12(id+5.),1.,beadK);
+  float bead=step(hb,(.09*uWet+.07*uRainNow)*mix(1.,1.8,beadK))*(1.-smoothstep(half_-aa,half_+aa,max(abs(f.x-o.x)*.818,abs(f.y-o.y))))*mix(.22+.3*hash12(id+5.),.35+.35*hash12(id+5.),beadK);
   return clamp((run+bead)*min(1.,uRainNow*2.2+uWet*.18),0.,1.);
 }
 
@@ -2462,7 +2463,7 @@ void main(){
       float on=step(1.-.08*uRainNow*(.45+.55*wetK),hash12(rc.xy+rc.z*7.1+gen*1.13+float(vVariant)))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
       float bead=on*dropSquare(f,ln,.36,dropPx);
       vec3 L=shade(vec3(1.),vWorld,n,1.,ao,dist);
-      c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*(.5+.5*wetK)*.5;
+      c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*WATER*bead*(.5+.5*wetK)*mix(.13,.33,hash12(rc.zy*1.9+rc.x+gen));
     }
   }
   // What a torch throws back off the ground and off whatever it lands on: just enough to make out who is holding it.
@@ -2646,7 +2647,7 @@ float rainOnCar(vec3 p, vec3 n, float dist){
   float r=mix(.12,.24,hash12(h+1.)), aa=clamp(dist*.014,.004,.1);
   vec2 e=abs(fract(g)-.5-o);
   float has=step(hash12(h+17.),.1+.12*uRainNow)*smoothstep(0.,.04,life)*smoothstep(1.,.8,life);
-  float bead=has*(1.-smoothstep(r-aa,r+aa,max(e.x,e.y)))*.17*near;
+  float bead=has*(1.-smoothstep(r-aa,r+aa,max(e.x,e.y)))*mix(.06,.13,hash12(h+23.))*near;
   // Landing.
   float ph=uTime*(3.+hash12(id)*3.)+hash12(id.yx)*9., f=1.-fract(ph);
   float hit=step(1.-mix(.006,.022,smoothstep(.2,.85,uRainNow)),hash12(id+floor(ph)))*f*f*hard*.45;
@@ -2751,7 +2752,7 @@ void main(){
       // holds it and loses it, on the bike's own voxel so they go where it goes.
       bool flow=vSpeed>.5&&uRideSpeed>.5;
       if(vCar>.5){
-        if(uRainNow>.01) c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.35)*rainOnCar(vCarAt,normalize(vLocN),dist)*w;
+        if(uRainNow>.01) c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.35)*WATER*rainOnCar(vCarAt,normalize(vLocN),dist)*w;
       } else if(uRainNow>.01){
         vec3 ln=normalize(vLocN), f, cell;
         float on;
@@ -2778,7 +2779,7 @@ void main(){
         }
         float bead=on*dropSquare(f,ln,.28,dropPx);
         // A drop takes some of the colour of what it sits on: water on dark paint, not a white fleck.
-        c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*.5;
+        c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.45)*WATER*bead*w*mix(.13,.33,hash12(cell.zy*1.9+cell.x));
       }
     }
   }
@@ -3126,7 +3127,7 @@ void main(){
     float on=step(1.-.1*w*uRainVM,bh(rc+gen*1.13))*smoothstep(0.,.12,life)*smoothstep(1.,.6,life);
     float bead=on*dropSquare(fract(q)-.5,vModelN,.28,dropPx)*(1.-.55*uCloth);   // cloth drinks most of it
     // A drop takes some of the colour of what it sits on: water on dark metal, not a white fleck.
-    c+=(light*.6+uFlash*.3+vec3(.008))*mix(vec3(1.),.35+col*2.2,.45)*bead*w*.8;
+    c+=(light*.6+uFlash*.3+vec3(.008))*mix(vec3(1.),.35+col*2.2,.45)*WATER*bead*w*mix(.15,.36,bh(rc+gen*2.7+31.));   // as faint as the ones on the street, some more than others
   }
   // Down a long handle the rain gathers into runs: a drop slides down the wood towards your hand, leaving a wet line behind it, and
   // the next one starts at the top. Only on the handle itself (the shaft under the head), and only while rain is landing on it.

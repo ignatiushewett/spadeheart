@@ -169,7 +169,7 @@ test('every request reads, whoever asks: a title that says what it is, their wor
   const people = [{ kind: 'vendor', role: 'general' }, { kind: 'vendor', role: 'medic' }, { kind: 'resident', task: { kind: 'farm' } }, { kind: 'resident', patient: {} }, { kind: 'resident' }];
   const seen = new Set();
   for (let i = 0; i < 300; i++) for (const n of people) {
-    const kind = requestKind(n, r);
+    const kind = requestKind(n, r, 60);   // (as somebody they trust, who is told everything)
     if (n.kind === 'vendor') assert.ok(kind === 'restock' || kind === 'thieves');
     if (n.patient) assert.equal(kind, 'medicine');
     seen.add(kind);
@@ -182,4 +182,50 @@ test('every request reads, whoever asks: a title that says what it is, their wor
   }
   for (const k of Object.keys(REQUESTS)) assert.ok(seen.has(k), `${k} turns up`);
   for (const k of Object.keys(REQUESTS)) assert.ok([...seen].filter((x) => x.startsWith(`${k}:`)).length >= 4, `${k} has a few names`);
+});
+
+test('finding your feet: everything up at once, in any order, and the job last', async () => {
+  const { SETTLING, TRY, settled, settlingSay } = await import('../src/game/quests/settling.js');
+  const j = { type: 'settle', campId: 1, status: 'active', people: 4, places: 4, met: [], seen: [], tried: {}, hired: false };
+  assert.deepEqual(texts(j), ['[ ] Meet some of the people in The Docks', '[ ] See what there is here', ...Object.values(TRY).map((t) => `[ ] ${t} (optional)`)]);
+  // Places before people, and something optional on the way.
+  j.seen = ['bar', 'clinic', 'arms', 'well']; j.tried.trade = true; j.met = ['a'];
+  assert.deepEqual(stepsOf(j, ctx).map((s) => [s.done, s.count]).slice(0, 3), [[false, '1 / 4'], [true, ''], [true, '']]);
+  assert.equal(texts(j).some((t) => /needs a hand/.test(t)), false, 'the job waits for the rest');
+  j.met = ['a', 'b', 'c', 'd'];
+  assert.equal(texts(j)[2], '[ ] Find somebody who needs a hand, and take the job');
+  assert.equal(settled(j), false);
+  j.hired = true;
+  assert.equal(settled(j), true, 'and nothing optional is needed for it');
+  // A job taken on early counts, and does not end it by itself.
+  const early = { ...j, met: [], seen: [] };
+  assert.equal(settled(early), false);
+  assert.equal(texts(early)[2], '[x] Find somebody who needs a hand, and take the job');
+  assert.equal(new Set(['bryant', 'battery', 'wash', 'union', 'sheep', 'morning', 'garvey', 'nowhere'].map(settlingSay)).size, 8);
+  assert.ok(SETTLING.title);
+});
+
+test('there is enough to come across in every settlement, wherever you start', async () => {
+  globalThis.self ??= globalThis;
+  const { buildLayout } = await import('../src/shared/layout.js');
+  const { PLACES, STALLS, SETTLING, placeAt } = await import('../src/game/quests/settling.js');
+  for (const c of buildLayout(1609, { newProvidence: true }).camps) {
+    const kinds = new Set([...c.parts.map((p) => p.t).filter((t) => PLACES[t]), ...c.vendors.map((v) => v.role).filter((r) => STALLS[r])]);
+    assert.ok(kinds.size >= SETTLING.places + 3, `${c.name}: ${[...kinds]}`);
+    const p = c.parts.find((q) => q.t === 'clinic');
+    assert.equal(placeAt(c, (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2), 'clinic', c.name);
+    assert.notEqual(placeAt(c, (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, ['clinic']), 'clinic');
+  }
+});
+
+test('nobody asks you to go after raiders until they trust you', async () => {
+  const { requestKind, BOUNTY_STANDING } = await import('../src/game/quests/requests.js');
+  const { standingName } = await import('../src/game/people/dialogue.js');
+  const trader = { kind: 'vendor', role: 'food' };
+  for (let i = 0; i < 100; i++) assert.equal(requestKind(trader, () => i / 100, BOUNTY_STANDING - 1), 'restock');
+  assert.equal(requestKind(trader, () => .9, BOUNTY_STANDING), 'thieves');
+  assert.equal(standingName(BOUNTY_STANDING), 'Trusted');
+  // Where you begin at home, the leader's job, finding your feet with everything tried, and the job that ends it: still not enough.
+  const { SETTLING, TRY } = await import('../src/game/quests/settling.js');
+  assert.ok(10 + 6 + SETTLING.standing + Object.keys(TRY).length + 6 < BOUNTY_STANDING);
 });

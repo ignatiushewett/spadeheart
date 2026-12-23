@@ -1095,7 +1095,6 @@ body.arriving #hud { opacity: 0; }
 #pl-title { position: absolute; left: 0; right: 0; top: 50%; margin: 0; transform: translateY(-50%); text-align: center; opacity: 0; color: #f2ede2; font: 700 min(9.6vh, 8vw)/1 var(--title); letter-spacing: .06em; text-indent: .06em; text-transform: uppercase; text-shadow: 0 .04em .3em rgba(0,0,0,.55); }
 #pl-sub { position: absolute; left: 50%; bottom: 6vh; width: min(900px, 84vw); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .35s ease; }
 #pl-sub.on { opacity: 1; }
-#pl-sub b { display: block; margin-bottom: .5em; color: #c9b991; font: 700 min(1.9vh, 17px)/1 var(--title); letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
 #pl-sub p { margin: 0; color: #f4efe4; font: 400 max(20px, 3vh)/1.35 "Geo Big", var(--title); text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 2px 12px rgba(0,0,0,.7); text-wrap: balance; }
 #pl-skip { position: absolute; right: 3vw; bottom: 4vh; padding-bottom: 8px; opacity: 0; transition: opacity .3s ease; color: #d9d2c4; font: 400 15px/1 var(--title); text-shadow: 0 1px 4px rgba(0,0,0,.9); }
 #pl-skip.on { opacity: .85; }
@@ -1365,7 +1364,7 @@ body.arriving #hud { opacity: 0; }
 </div>
 
 <div id="menu-veil"></div>
-<div id="prologue"><div id="pl-black"></div><h1 id="pl-title"></h1><div id="pl-sub"><b></b><p></p></div><div id="pl-skip">Hold <kbd>Space</kbd> to skip</div></div>
+<div id="prologue"><div id="pl-black"></div><h1 id="pl-title"></h1><div id="pl-sub"><p></p></div><div id="pl-skip">Hold <kbd>Space</kbd> to skip</div></div>
 
 <div id="error" class="screen"><h2>The game could not start</h2><pre id="error-text"></pre></div>
 

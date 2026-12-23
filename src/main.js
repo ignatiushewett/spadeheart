@@ -956,6 +956,7 @@ class Game {
       else if (woken) this.ui.banner(raid ? 'Gunfire woke you' : 'The siren woke you', raid ? 'Raiders at the wall. Get up.' : 'The wall is breached. Get up.');
       else this.ui.banner(toNight ? 'Nightfall' : 'Morning', deep ? 'You slept like the dead. Whatever happened, you missed it.' : toNight ? 'You slept through the day. It is dark out now.' : 'You slept. Everyone is still here.');
       this.campSim.showSleepReports();
+      if (c) this.jobs.tried('sleep');
       this.saveGame();
     }, woken ? 250 : 1100);
   }

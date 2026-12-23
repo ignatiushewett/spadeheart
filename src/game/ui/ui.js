@@ -997,7 +997,7 @@ export class UI {
     if (s.due && !this.modal) {
       s.due = false; s.at = now;
       // The pay step has its own banner from the job itself.
-      if (j.status === 'active') this.toast(`New objective: ${steps[last].text}`, 'good', 4.5);
+      if (j.status === 'active' && !steps[last].done) this.toast(`New objective: ${steps[last].text}`, 'good', 4.5);
     }
     const fresh = now - s.at < 1600;
     return `<ul class="steps">${steps.map((st, i) => `<li class="${st.done ? 'ok' : 'now'}${st.kind === 'opt' ? ' opt' : ''}${fresh && (i === last || i === prev) ? ' fresh' : ''}"><i></i><span>${st.text}${st.count ? `<em>${st.count}</em>` : ''}</span></li>`).join('')}</ul>`;
@@ -2080,6 +2080,7 @@ export class UI {
       this.toast(this.tradeNpc && this.tradeNpc.mech ? 'It is yours: the one standing in the yard, tank full.' : 'It is out in the street in front of the garage.');
     }
     this.g.audio.simple('coin');
+    this.g.jobs.tried('trade');
     this.renderTrade();
   }
 
@@ -2090,6 +2091,7 @@ export class UI {
     P.scrip += n * this.priceSell(id, role);
     stock[id] = (stock[id] || 0) + n;
     this.g.audio.simple('coin');
+    this.g.jobs.tried('trade');
     this.renderTrade();
   }
 
@@ -2100,6 +2102,7 @@ export class UI {
     document.body.classList.add('talking');
     this.open('dialog', false);
     this.heard(npc);
+    g.jobs.metSomeone(npc);
     try {
       // Whoever it was last time, and what they had to offer, is off the screen before this one says anything.
       this.setHeader(npc); this.hideContractPage(); $('dlg-jobs').innerHTML = '';
@@ -2448,7 +2451,8 @@ export class UI {
         { label: `Contracts (see ${lead ? lead.name.split(' ')[0] : 'the leader'} first)`, off: true },
         { label: reports.length ? `Accept rewards (+${SP} ${fmt(total)})` : 'Accept rewards', cls: 'quest', off: !reports.length, fn: () => {
           for (const j of reports) g.jobs.turnIn(j);
-          this.say(intro ? 'That is the approach clear. Good. You are on the books now. Ask around: people here will have work for you, and I have contracts.' : 'You are on the books now. Ask around for work. I have contracts, too.');
+          const next = g.jobs.settling();
+          this.say(next ? next.desc : intro ? 'That is the approach clear. Good. You are on the books now. Ask around: people here will have work for you, and I have contracts.' : 'You are on the books now. Ask around for work. I have contracts, too.');
           this.renderOptions();
         } },
       ];
@@ -2490,7 +2494,7 @@ export class UI {
     const word = (list) => list[[...String(n.personaId)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % list.length];
     $('dlg-jobs').innerHTML = '';
     if (!job) { J.markAsked(n); this.say(word(NO_NEED[n.kind === 'vendor' ? 'vendor' : 'resident'])); this.renderOptions(); return; }
-    const busy = J.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'migrate').length >= 5;
+    const busy = J.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'settle' && a.type !== 'migrate').length >= 5;
     const price = job.payAt === 'giver' ? `I can give you ${SP} ${fmt(job.reward)} for it.` : `The Town Hall pays ${SP} ${fmt(job.reward)} for it.`;
     this.say(busy ? `${job.desc} ${BUSY}` : `${job.desc} ${price}`);
     const [yes, thanks] = word(TAKE), [no, fine] = word(DECLINE);
@@ -2519,7 +2523,7 @@ export class UI {
   jobBoard(n, tab, sel) {
     const g = this.g, P = g.player, c = g.layout.camps[n.camp];
     this.hideContractPage();
-    const busy = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'migrate').length;
+    const busy = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'settle' && a.type !== 'migrate').length;
     const rows = tab === 'work' ? this.workRows(n, busy) : this.contractRows(n);
     // The clerk says their piece when a tab is opened, not every time you look at a different line.
     if (sel === undefined) this.say(this.jbWords);

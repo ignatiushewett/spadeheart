@@ -3,6 +3,8 @@
 // from the job as it stands, so a loaded save, or a guest in co-op, sees the same steps as the host. Wording that is picked at random
 // is picked once, when the job is made, and kept on it as job.steps; anything without that (an old save) gets plain words instead.
 
+import { settlingSteps } from './settling.js';
+
 // A finished objective can still have a person to return to before the job is paid.
 export const returningToNpc = j => j.status === 'done' && !!j.giver && !j.giverGone &&
   (j.payAt === 'giver' || !!j.favour);
@@ -65,6 +67,8 @@ export function stepsOf(j, ctx = {}) {
   let all;
   // (Whoever you knew: in any order, so all of them are up at once.)
   if (j.type === 'reunion') return j.people.filter((p) => !p.gone).map((p) => ({ text: `Find ${p.name}, your ${p.bond.toLowerCase()}`, done: !!p.met, count: '', kind: 'req' }));
+  // (Finding your feet: nothing in any order either.)
+  if (j.type === 'settle') return settlingSteps(j, camp(j.campId));
   if (j.type === 'visit') all = [[j.leader ? `Introduce yourself to ${j.leaderName || 'whoever runs the place'}` : j.title, false]];
   else if (j.intro) {
     all = [[`Introduce yourself to ${j.leaderName || 'the leader'}`, true], [S[1] || `Clear the ${j.side || ''} approach`.replace('  ', ' '), done, `${j.got} / ${j.need}`],

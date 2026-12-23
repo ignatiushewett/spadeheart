@@ -51,6 +51,7 @@ import { BONDS } from './reunions.js';
 import { jobText } from '../quests/jobtext.js';
 import { returningToNpc, welcomeOf, fill } from '../quests/queststeps.js';
 import { REQUESTS, NEED, requestKind, requestText } from '../quests/requests.js';
+import { SETTLING, PLACES, STALLS, settlingSay, placeAt, settled } from '../quests/settling.js';
 
 const rand = Math.random;
 // What people in a camp say when it is going wrong.
@@ -6793,7 +6794,7 @@ export class Jobs {
     // Saying yes earns nothing; doing it does. Walking away from something you said you would do costs you with them, and a contract
     // you signed for costs more than an errand you picked off the board.
     const contract = job.type === 'patrol' || job.type === 'night';
-    if (job.type !== 'defend' && job.type !== 'defended' && job.type !== 'migrate' && job.type !== 'visit' && job.campId >= 0) {
+    if (job.type !== 'defend' && job.type !== 'defended' && job.type !== 'migrate' && job.type !== 'visit' && job.type !== 'settle' && job.campId >= 0) {
       g.dialogue.addStanding(job.campId, contract ? -5 : -3);
       P.rep = Math.max(-100, P.rep - (contract ? 3 : 2));
     }
@@ -6848,6 +6849,9 @@ export class Jobs {
         this.active.splice(i, 1);
         logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell before it paid you.`);
         g.ui.toast(`The ${j.reward.toLocaleString('en-US')} spades ${c.name} owed you went with it.`, 'bad');
+      } else if (j.type === 'settle' && j.campId === c.id) {
+        this.active.splice(i, 1);
+        logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell.`);
       } else if ((j.favour || j.type === 'kill' || j.type === 'fetch' || j.type === 'hold' || j.type === 'bounty') && j.campId === c.id) {
         this.active.splice(i, 1);
         logQuest(g, j, 'failed', `${c.name.replace(/\.$/, '')} fell.`);
@@ -6889,7 +6893,7 @@ export class Jobs {
     if (!this.needsHelp(n) || this.givenBy(n)) return null;
     const day = Math.floor(this.g.day), asks = this.asks || (this.asks = {}), had = asks[n.personaId];
     if (had && had.day === day) return had.taken ? null : had.job;
-    const c = this.g.layout.camps[n.camp], kind = requestKind(n, rand);
+    const c = this.g.layout.camps[n.camp], kind = requestKind(n, rand, this.g.dialogue.standing(n.camp));
     const job = this.make(c, REQUESTS[kind].type, 0);
     const low = (s) => s.replace(/^The /, 'the '), where = job.where || '', area = low((where.split(', ')[1] || where).split(' · ')[0]), place = area;   // the part of the map, as its label names it, not the street corner
     const t = requestText({ r: rand, kind, first: n.loreId ? n.name : n.name.split(' ')[0], role: n.role, place, area, dir: job.dir, boss: job.boss, gang: job.gang, n: job.need }, n);
@@ -6904,6 +6908,7 @@ export class Jobs {
   acceptRequest(job) {
     job.status = 'active';
     this.active.push(job);
+    this.hiredBy(job.campId);
     if (this.asks && this.asks[job.giver.pid]) this.asks[job.giver.pid].taken = true;
     this.took(job);
     this.g.ui.toast(`Commission accepted: ${job.title}`);
@@ -6983,6 +6988,7 @@ export class Jobs {
     if (spec.type === 'kill') { job.need = spec.need || 30; job.got = 0; }
     if (spec.type === 'hold') { job.time = 40; job.held = 0; }
     this.active.push(job);
+    this.hiredBy(job.campId);
     this.took(job);
     this.g.ui.toast(`New objective: ${job.title}`, 'good');
     this.refreshCrowds();
@@ -7510,6 +7516,50 @@ export class Jobs {
     if (j.people.some((p) => p.met)) g.ui.toast(`Quest complete: ${j.title}`, 'good');
   }
 
+  // Paid for the leader's job, and on the books: the next thing is to find your feet (quests/settling.js). It has no place on the map.
+  startSettling(c) {
+    if (this.g.coop || this.active.some((a) => a.type === 'settle')) return null;
+    const j = { id: this.nextId++, type: 'settle', campId: c.id, title: SETTLING.title, desc: settlingSay(c.key), people: SETTLING.people, places: SETTLING.places,
+      met: [], seen: [], tried: {}, hired: false, reward: 0, status: 'active', unmarked: true, x: c.cx, z: c.cz, y: STREET_Y };
+    this.active.push(j);
+    return j;
+  }
+  settling() { return this.g.coop?.guest ? null : this.active.find((a) => a.type === 'settle'); }
+  // Anybody you stop to talk to, once each. Not whoever runs the place, or keeps its books: you have met.
+  metSomeone(n) {
+    const j = this.settling(), id = n && contactId(n);
+    if (j && id && n.camp === j.campId && n.kind !== 'boss' && n.kind !== 'clerk' && n.kind !== 'follower' && j.met.length < j.people && !j.met.includes(id)) j.met.push(id);
+  }
+  hiredBy(campId) { const j = this.settling(); if (j && j.campId === campId) j.hired = true; }
+  tried(what) { const j = this.settling(); if (j) j.tried[what] = true; }
+
+  settleStep(j, dt) {
+    const g = this.g, P = g.player, c = g.layout.camps[j.campId];
+    if (g.ui.modal) return;
+    if (settled(j)) {
+      // Left up a moment, so the last of it is seen to be ticked.
+      if ((j.over = (j.over || 0) + dt) < 3) return;
+      this.active.splice(this.active.indexOf(j), 1);
+      logQuest(g, j, 'done');
+      g.ui.toast(`Quest complete: ${j.title}`, 'good');
+      g.dialogue.addStanding(j.campId, SETTLING.standing + Object.keys(j.tried).length);
+      return;
+    }
+    // How far inside the wall you are.
+    const edge = Math.min(P.x - c.x0, c.x1 + 1 - P.x, P.z - c.z0, c.z1 + 1 - P.z);
+    if (!P.alive || edge < -6) return;
+    // Up where the lookouts walk, right behind the top of the wall, or in a tower by a gate, which stands a little out from it.
+    if (!j.tried.wall && P.y > STREET_Y + c.hc - .6 && edge < 5) this.tried('wall');
+    if (edge < 0) return;
+    // Somewhere you have not been: one at a time, so each is there long enough to read.
+    if ((j.look = (j.look ?? 2) - dt) > 0 || j.seen.length >= j.places || P.y > STREET_Y + 2) return;
+    const at = placeAt(c, P.x, P.z, j.seen);
+    if (!at) { j.look = .3; return; }
+    j.look = 4;
+    j.seen.push(at);
+    g.ui.toast((PLACES[at] || STALLS[at]).join('. '), '', 5);
+  }
+
   // Done the leader's job, or never had to (a save from before there was one).
   introDone() {
     const f = this.g.player.dlg.flags;
@@ -7592,6 +7642,7 @@ export class Jobs {
     g.stats.jobs++;
     g.audio.simple('coin');
     g.ui.toast(`Commission complete: ${text}`, 'good');
+    if (job.intro) this.startSettling(g.layout.camps[job.campId]);
   }
 
   // Anyone's kill counts, the patrols' as much as yours. The block does not care who cleared it.
@@ -7852,6 +7903,7 @@ export class Jobs {
       if (j.status !== 'active') continue;
       if (j.type === 'courier') { this.courierStep(j, dt); continue; }
       if (j.type === 'reunion') { this.reunionStep(j, dt); continue; }
+      if (j.type === 'settle') { this.settleStep(j, dt); continue; }
       if (j.type === 'visit' && j.leader) { const n = g.npcs.leaderOf(j.campId), b = g.layout.camps[j.campId].boss; j.x = n ? n.x : b.x + .5; j.z = n ? n.z : b.z + .5; }   // (they walk about)
       const d = Math.hypot(P.x - j.x, P.z - j.z);
       if (!j.reached && d < (REACH[j.type] || 0) && (j.type !== 'bounty' || j.spawned)) j.reached = true;

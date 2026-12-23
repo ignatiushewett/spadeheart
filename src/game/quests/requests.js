@@ -18,6 +18,11 @@ const STOCK = {
 // How sure it is that somebody needs a hand today: a trader more often than anyone else.
 export const NEED = { vendor: .5, resident: .25 };
 
+// Going after whoever robbed a trader is a good deal harder than anything else people ask of you, so they only ask it of somebody with a
+// name there: well past Trusted (people/dialogue.js STANDING), three or four jobs on from the two quests a new game opens with, and more
+// than that in a settlement you did not start in. Until then a trader only ever needs something fetched.
+export const BOUNTY_STANDING = 40;
+
 // Asking. The words for it are the player's, so they are plain; which of them is used goes with the person.
 export const ASK_HELP = ['Need any help?', 'Anything I can do for you?', 'Need a hand with anything?', 'You look like you could use some help.', 'Got any work going?'];
 export const NO_NEED = {
@@ -111,10 +116,10 @@ export const REQUESTS = {
   },
 };
 
-// Which request a person has: a trader is short of stock or has been robbed; someone working out past the wall wants it cleared; anybody
+// Which request a person has: a trader is short of stock or, if they trust you with it, has been robbed; someone working out past the wall wants it cleared; anybody
 // else has lost something, needs medicine, or wants word sent out. A patient in the clinic only ever needs medicine.
-export function requestKind(n, r) {
-  if (n.kind === 'vendor') return r() < .6 ? 'restock' : 'thieves';
+export function requestKind(n, r, standing = 0) {
+  if (n.kind === 'vendor') return r() < .6 || standing < BOUNTY_STANDING ? 'restock' : 'thieves';
   if (n.patient) return 'medicine';
   const work = n.task && (n.task.kind === 'farm' || n.task.kind === 'work');
   if (work && r() < .55) return 'clear';
