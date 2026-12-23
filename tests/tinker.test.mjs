@@ -196,3 +196,14 @@ test('what there is no use for just now is not shown, and is let go of; what is 
   me.health = 10; run(t); assert.equal(me.health, 10, 'the game has it back');
   assert.equal(walk.locked, true, 'a setting is not touched');
 });
+
+test('starting over puts on the preset to begin on as it comes, whatever is on now and whatever is kept under its name', () => {
+  const Try = { values: { 'G/a': { to: 7 }, 'S/v': { from: 0, to: .5 } }, plugins: {} }, o = { a: 1, b: 2 }, s = { v: 0 };
+  const t = new Tinker({ id: 't', store: shelf(), raf: () => {}, presets: { Try }, start: 'Try' }).add('G', o, { a: [0, 9], b: [0, 9] }).add('S', s, { v: [0, 1] }, { saved: true });
+  run(t);
+  row(t, 'G/a').edit(3); row(t, 'G/b').edit(5); row(t, 'S/v').edit(.9); run(t); t.savePreset('Try');
+  t.startOver(); run(t);
+  assert.deepEqual([t.saved.preset, o.a, o.b, s.v], ['Try', 7, 2, .5]);
+  t.loadPreset(''); run(t); t.startOver(); run(t);
+  assert.deepEqual([o.a, o.b, s.v], [7, 2, .5]);
+});

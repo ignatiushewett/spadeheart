@@ -207,11 +207,21 @@ class Game {
   }
 
   defaultSettings() {
-    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .5, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: false, place: false, chatterNoHud: true, hitmarker: false, crosshair: false,
-      ...MENU_DEFAULTS, bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 13,
+    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .15, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: false, place: false, chatterNoHud: true, hitmarker: false, crosshair: false,
+      ...MENU_DEFAULTS, bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 14,
       // The parts a quality level is made of, each a setting of its own, and the resolution (how many lines tall; 0 is the window's own).
       ...qualityParts('ultra'), view: 416, lines: 0, fpsAway: 0, flashes: 1, toggleSprint: false, binds: {},
       effects: 1, ambience: 1, speech: 1, uiSound: 1, muteAway: false };
+  }
+
+  // How the game starts: the defaults, with what the preset it begins on (dev/tweaks.js START) has to say about the settings over them.
+  async startSettings() {
+    const d = this.defaultSettings();
+    try {
+      const t = await this.tools();
+      for (const [id, v] of Object.entries(t.builtIn[t.start]?.values || {})) { const k = id.split('/').pop(); if (k in d) d[k] = v.to; }
+    } catch (e) { console.error('Dev menu:', e); }
+    return d;
   }
 
   loadSettings() {
@@ -254,6 +264,8 @@ class Game {
         if ((mine.defaultsV ?? 0) < 12) { s.minimap = false; s.place = false; s.defaultsV = 12; }
         // Half as loud by default: once, for anyone who never moved it.
         if ((mine.defaultsV ?? 0) < 13) { if ((mine.volume ?? .8) === .8) s.volume = base.volume; s.defaultsV = 13; }
+        // And quieter again, the same way.
+        if ((mine.defaultsV ?? 0) < 14) { if (mine.volume === .5) s.volume = base.volume; s.defaultsV = 14; }
         return s;
       }
       // Older settings carry over, except motion blur, which now starts off for everyone.

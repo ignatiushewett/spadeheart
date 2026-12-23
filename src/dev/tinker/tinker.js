@@ -474,7 +474,7 @@ export class Tinker {
   // anyone with nothing of their own. theme: its colours and typefaces (THEME). corner: a word for the bottom corner, such
   // as the version, or a function giving it.
   constructor({ id = 'tinker', title = 'Tinker', corner = '', store, raf, presets = {}, start, base = 1, rebase, theme = {} } = {}) {
-    Object.assign(this, { id, title, corner, theme, builtIn: presets, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
+    Object.assign(this, { id, title, corner, theme, builtIn: presets, start, groups: new Map(), plugins: [], open: false, undo: [], frame: 0, waiting: new Map(), onToggle: null });
     this.store = store !== undefined ? store : globalThis.localStorage;
     this.raf = raf || globalThis.requestAnimationFrame?.bind(globalThis) || (() => {});
     this.saved = { values: {}, plugins: {}, presets: {}, preset: '', ui: {} };
@@ -632,6 +632,8 @@ export class Tinker {
   }
   revert() { this.loadPreset(this.saved.preset); }
   resetAll() { this.loadPreset(''); }
+  // Back to how it began: the preset to begin on, as it comes, even if there is one of your own by that name.
+  startOver() { const p = this.builtIn[this.start]; this.putOn(p || NOTHING, p ? this.start : ''); }
 
   // Whether anything is different from the preset that is on.
   get edited() {

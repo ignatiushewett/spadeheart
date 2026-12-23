@@ -64,7 +64,7 @@ const UI_SOUNDS = new Set(['ui', 'uiOver', 'uiConfirm', 'uiOpen', 'uiClose', 'co
 export class Audio2 {
   constructor() {
     this.ctx = null;
-    this.volume = .5;
+    this.volume = .15;
     this.shares = { effects: 1, ambience: 1, speech: 1, uiSound: 1 };
     this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
     this.ambientTimer = 20;

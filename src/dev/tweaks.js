@@ -33,7 +33,7 @@ const LEGACY = { values: {
 // in the code, is there to pick as ever. To start on Default again, take START out.
 const menu = (path, v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [`Main menu${path}/${k}`, { from: MENU_DEFAULTS[k], to: x }]));
 const EXPERIMENTAL = { values: {
-  'Look/Picture/mist': to(2), 'Look/Sky/Fog/mist': to(2), 'Look/Sky/Fog/night': to(1.004),
+  'Look/Picture/mist': to(1.2), 'Look/Picture/lampGlow': to(5), 'Look/Sky/Fog/mist': to(1.5), 'Look/Sky/Fog/night': to(.2), 'Look/Camera/vmFov': { from: 75, to: 80 },
   ...menu('', { menuScene: 'storm', menuLayout: 'poster', menuButtons: 'plain', menuMusic: 'avalon' }),
   ...menu('/Layout', { menuTitle: .5, menuBehind: .6, menuAccent: '#db0000' }),
   ...menu('/Scene', { menuSky: 'storm', menuHour: 'night', menuFog: .5, menuMove: 1.5 }),

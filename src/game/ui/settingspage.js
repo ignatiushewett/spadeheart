@@ -412,8 +412,10 @@ export class SettingsPage {
   }
 
   // --- Starting over ---------------------------------------------------------------------------------------------------------------------
-  reset(page = this.page) {
-    const d = this.g.defaultSettings(), s = this.s;
+  async reset(page = this.page) {
+    const d = await this.g.startSettings(), s = this.s;
+    // Everything: the look the game starts with goes back on as well, before the settings, which have the last word.
+    if (!page && this.g.tinker) { this.g.tinker.startOver(); this.g.tinker.tick(); }
     // In place, so everything already holding the settings sees the new values.
     if (!page) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, d); }
     else {
