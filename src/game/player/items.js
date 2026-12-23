@@ -52,7 +52,7 @@ export const ITEMS = {
   helmet: { name: 'Combat Helmet', type: 'wear', wear: 'head', value: 160, weight: 1.4, desc: 'Army issue, the kind the watch wear on the walls. Use to put it on or take it off. For looks only: it stops nothing.' },
   cap: { name: 'Ball Cap', type: 'wear', wear: 'head', value: 12, weight: .1, desc: 'Keeps the rain out of your eyes. Use to put it on or take it off.' },
   // Upgrades
-  flashlight: { name: 'Flashlight', type: 'tool', value: 38, weight: .4, desc: 'Press F to switch it on. Batteries are the least of your problems.' },
+  flashlight: { name: 'Flashlight', type: 'tool', value: 38, weight: .4, desc: 'Lights the way at night. Batteries are the least of your problems.' },
   bike_keys: { name: 'Motorbike Keys', type: 'keys', value: 3400, weight: .05, stack: true, desc: 'To the motorbike that was standing in the mechanic\'s yard. Use them to find out where it is. E to get on, F for the headlamp.' },
   backpack: { name: 'Hiking Pack', type: 'pack', carry: 40, value: 200, weight: 1, desc: 'Adds 40 carry capacity while you own it.' },
   // Junk, valuable only to traders
@@ -70,6 +70,7 @@ export const ITEMS = {
 // Building: the materials, a block at a time.
 export const BLOCKS = ['block_wood', 'block_log', 'block_brick', 'block_conc', 'block_stone', 'block_sandbag', 'block_tin', 'block_steel', 'block_glass'];
 
+export const ROCKET_SPEED = 155;   // blocks a second, whoever fires it
 export const WEAPON_ORDER = ['crowbar', 'axe', 'sledge', 'pistol', 'revolver', 'smg', 'shotgun', 'rifle', 'deer', 'hunting', 'lmg', 'rocket', 'grenade', 'dynamite', 'block_wood', 'block_conc', 'block_steel', 'block_brick', 'block_log', 'block_sandbag', 'block_tin', 'block_stone', 'block_glass'];
 
 const pick = (table) => {
@@ -186,23 +187,22 @@ export const CITIZENSHIP = { bryant: 4500, union: 3500, sheep: 3000 };
 export const papersFor = (campKey) => `papers_${campKey}`;
 // What each faction can put in your hands. The poor ones make for the longest climb.
 export const CAMP_START = {
-  bryant: { tier: 'Wealthy', scrip: 220, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 60], ['jacket', 1], ['bandage', 3], ['beans', 2], ['block_wood', 30]] },
-  battery: { tier: 'Middling', scrip: 120, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 12], ['bandage', 3], ['water', 2], ['block_wood', 30]] },
-  wash: { tier: 'Poor', scrip: 70, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 24], ['bandage', 4], ['beans', 3], ['block_wood', 20]] },
-  union: { tier: 'Strong', scrip: 120, items: [['crowbar', 1], ['rifle', 1], ['ammo_rifle', 60], ['jacket', 1], ['helmet', 1], ['bandage', 3], ['beans', 2], ['block_conc', 20]] },
-  sheep: { tier: 'Strong', scrip: 150, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 16], ['bandage', 3], ['beans', 6], ['water', 4], ['block_wood', 30]] },
+  bryant: { tier: 'Wealthy', scrip: 220, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 60], ['jacket', 1], ['bandage', 3], ['beans', 2]] },
+  battery: { tier: 'Middling', scrip: 120, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 12], ['bandage', 3], ['water', 2]] },
+  wash: { tier: 'Poor', scrip: 70, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 24], ['bandage', 4], ['beans', 3]] },
+  union: { tier: 'Strong', scrip: 120, items: [['crowbar', 1], ['rifle', 1], ['ammo_rifle', 60], ['jacket', 1], ['helmet', 1], ['bandage', 3], ['beans', 2]] },
+  sheep: { tier: 'Strong', scrip: 150, items: [['crowbar', 1], ['shotgun', 1], ['ammo_shell', 16], ['bandage', 3], ['beans', 6], ['water', 4]] },
   morning: { tier: 'Middling', scrip: 110, items: [['crowbar', 1], ['pistol', 1], ['ammo_pistol', 30], ['medkit', 3], ['bandage', 8], ['antibiotic', 2]] },
-  garvey: { tier: 'Middling', scrip: 90, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 24], ['bandage', 3], ['beans', 3], ['block_wood', 24]] },
+  garvey: { tier: 'Middling', scrip: 90, items: [['crowbar', 1], ['revolver', 1], ['ammo_pistol', 24], ['bandage', 3], ['beans', 3]] },
 };
 export function startingGear(kit, campKey) {
   if (kit === 'survival') {
-    // Whatever was lying by the bed: a crowbar or an axe, no telling which.
-    const c = CAMP_START[campKey], melee = Math.random() < .5 ? 'crowbar' : 'axe';
+    const c = CAMP_START[campKey];
     const items = c.items.filter(([id]) => id !== 'crowbar' && id !== 'axe');
-    return { items: [[melee, 1], ...items, ['beans', 2]], scrip: c.scrip, standing: 10 };
+    return { items: [['axe', 1], ...items, ['beans', 2]], scrip: c.scrip, standing: 10 };
   }
   if (kit === 'regular') { const c = CAMP_START[campKey]; return { items: c.items, scrip: c.scrip, standing: 10 }; }
-  if (kit === 'drifter') return { items: [['crowbar', 1], ['bandage', 2], ['water', 1]], scrip: 25, standing: 0 };
+  if (kit === 'drifter') return { items: [['axe', 1], ['bandage', 2], ['water', 1]], scrip: 25, standing: 0 };
   if (kit === 'random') return randomGear();
   // Everything in the armoury, and enough to shoot with. The building materials do not need handing over: in Creative they never run out.
   if (kit === 'creative') return {
@@ -212,7 +212,7 @@ export function startingGear(kit, campKey) {
     scrip: 2000, standing: 0,
   };
   return {
-    items: [['axe', 1], ['pistol', 1], ['rifle', 1], ['shotgun', 1], ['ammo_pistol', 90], ['ammo_rifle', 180], ['ammo_shell', 32], ['grenade', 4], ['dynamite', 2], ['riot', 1], ['helmet', 1], ['backpack', 1], ['medkit', 3], ['bandage', 6], ['antibiotic', 2], ['stim', 1], ['water', 3], ['beans', 3], ['block_wood', 144], ['block_conc', 72], ['block_steel', 18]],
+    items: [['axe', 1], ['pistol', 1], ['rifle', 1], ['shotgun', 1], ['ammo_pistol', 90], ['ammo_rifle', 180], ['ammo_shell', 32], ['grenade', 4], ['dynamite', 2], ['riot', 1], ['helmet', 1], ['backpack', 1], ['medkit', 3], ['bandage', 6], ['antibiotic', 2], ['stim', 1], ['water', 3], ['beans', 3]],
     scrip: 300, standing: 0,
   };
 }
@@ -238,7 +238,6 @@ function randomGear() {
   if (dynamite) items.push(['dynamite', dynamite]);
   items.push(['medkit', between(1, 4)], ['bandage', between(3, 8)], ['antibiotic', between(1, 3)], ['water', between(2, 4)], ['beans', between(2, 4)]);
   if (Math.random() < .5) items.push(['stim', between(1, 2)]);
-  items.push(['block_wood', between(96, 192)], ['block_conc', between(32, 96)], ['block_steel', between(8, 32)]);
   return { items, scrip: between(150, 600), standing: 0 };
 }
 

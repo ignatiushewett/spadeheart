@@ -65,6 +65,17 @@ export class Weather {
     this.calmStorm();
   }
 
+  // Coming down in sheets, and has been for an hour: how a character's own story starts.
+  downpour() {
+    this.spell = 'pour';
+    this.timer = 260 + rand() * 160;
+    this.rain = .86 + rand() * .08;
+    this.wet = .85;
+    this.windA = rand() * 6.283;
+    this.boltT = 14 + rand() * 12;
+    this.calmStorm();
+  }
+
   // A fresh start: the first thing you see of the city is a dry morning.
   clearSky() {
     this.spell = 'dry';

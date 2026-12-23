@@ -1,7 +1,7 @@
 // Spadeheart as a desktop app: its own window, no browser around it. No tabs, no address bar, no right-click menu, no shortcuts that
 // close or reload the page by accident, and no "press Esc to show your cursor" bubble. It runs the very same files the web version
 // does, straight from the folder above this one, so GitHub Pages and `node tools/server.js` carry on exactly as before.
-const { app, BrowserWindow, protocol, net, Menu, shell, powerSaveBlocker, ipcMain } = require('electron');
+const { app, BrowserWindow, protocol, net, Menu, shell, powerSaveBlocker, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -27,6 +27,65 @@ try { config = JSON.parse(fs.readFileSync(CONFIG, 'utf8')) || {}; } catch { conf
 if (config.uncapped === true) {
   app.commandLine.appendSwitch('disable-frame-rate-limit');
   app.commandLine.appendSwitch('disable-gpu-vsync');
+}
+
+const keepConfig = () => { try { fs.writeFileSync(CONFIG, JSON.stringify(config)); } catch (err) { console.warn('settings not saved', err && err.message); } };
+
+// --- The window ------------------------------------------------------------------------------------------------------------------------
+// Full screen, maximised or a window of a set size, on any monitor, as the game's Display settings ask, and the same again next time.
+// Sizes are in the monitor's own pixels, which Windows' scaling (125%, 150%) makes smaller than the units a window is placed in.
+function windowDisplay(win) {
+  let busy = 0, held = 0, size = win.getContentSize();
+  const now = () => screen.getDisplayMatching(win.getBounds());
+  const mode = () => (win.isFullScreen() ? 'full' : win.isMaximized() ? 'max' : 'window');
+  const state = () => ({
+    mode: mode(), at: now().id, uncapped: config.uncapped === true,
+    displays: screen.getAllDisplays().map((d, i) => {
+      const width = Math.round(d.size.width * d.scaleFactor), height = Math.round(d.size.height * d.scaleFactor);
+      return { id: d.id, width, height, name: `${i + 1}: ${d.label || `${width} \u00d7 ${height}`}` };
+    }),
+  });
+  const tell = () => { if (!win.isDestroyed()) win.webContents.send('app:display', state()); };
+  const apply = (want) => {
+    const d = screen.getAllDisplays().find((s) => s.id === want.at) || now(), area = d.workArea;
+    // A window goes where it is told only once it is one: out of full screen first, and on from there when that is done.
+    if (win.isFullScreen() && (want.mode !== 'full' || d.id !== now().id)) { win.once('leave-full-screen', () => setImmediate(() => apply(want))); win.setFullScreen(false); return; }
+    if (d.id !== now().id || want.mode === 'window') {
+      if (win.isMaximized()) win.unmaximize();
+      win.setPosition(area.x + 40, area.y + 40);
+      const fit = (px, room, usual) => Math.round(Math.min(px ? px / d.scaleFactor : usual, room));
+      win.setContentSize(fit(want.width, area.width, Math.min(1600, area.width * .8)), fit(want.height, area.height - 32, Math.min(900, area.height * .8)));
+      size = win.getContentSize();
+      const [w, h] = win.getSize();
+      win.setPosition(Math.round(area.x + (area.width - w) / 2), Math.max(area.y, Math.round(area.y + (area.height - h) / 2)));
+    }
+    if (want.mode === 'max') win.maximize();
+    if (want.mode === 'full') win.setFullScreen(true);
+  };
+  const set = (want) => {
+    config.display = { mode: ['full', 'max', 'window'].includes(want.mode) ? want.mode : 'max', at: want.at, width: +want.width || 0, height: +want.height || 0 };
+    keepConfig();
+    clearTimeout(busy);
+    busy = setTimeout(() => { busy = 0; tell(); }, 700);
+    apply(config.display);
+  };
+  // Changed from the window itself (F11, its corner buttons, moved to another monitor): remembered too, and the settings page is told.
+  const changed = () => { if (busy) return; config.display = { ...config.display, mode: mode(), at: now().id }; keepConfig(); tell(); };
+  for (const k of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'moved']) win.on(k, () => changed());
+  // Its edges cannot be dragged, and a window Windows has snapped to a side goes back to its size: that is the settings' to set, or F11's.
+  // (Not `resizable: false`: with that, full screen and maximised come out the wrong size.)
+  win.on('will-resize', (e) => e.preventDefault());
+  win.on('resize', () => {
+    clearTimeout(held);
+    held = setTimeout(() => {
+      if (busy || win.isDestroyed() || win.isMinimized() || mode() !== 'window') return;
+      const [w, h] = win.getContentSize();
+      if (Math.abs(w - size[0]) > 2 || Math.abs(h - size[1]) > 2) win.setContentSize(...size);
+    }, 200);
+  });
+  ipcMain.handle('app:display', state);
+  ipcMain.on('app:setDisplay', (e, want) => set(want || {}));
+  return { start: () => apply(config.display || { mode: 'max' }) };
 }
 
 // Steam. Run with --steam (put it in the game's launch options in Steam) and the window is drawn the way Steam's overlay (Shift+Tab) can
@@ -145,7 +204,7 @@ app.whenReady().then(() => {
   // No menu bar, and with it none of the browser's shortcuts (Ctrl+R, Ctrl+W and the rest).
   Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
-    width: 1600, height: 900, minWidth: 960, minHeight: 600,
+    width: 1600, height: 900,
     backgroundColor: '#000000', title: 'Spadeheart', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, spellcheck: false, preload: path.join(__dirname, 'preload.js') },
@@ -156,9 +215,10 @@ app.whenReady().then(() => {
   // If anything (the Steam library, say) holds the app open after quitting, it is made to exit, so the console it ran from closes too.
   ipcMain.on('app:quit', () => { app.quit(); setTimeout(() => app.exit(0), 2000).unref(); });
   ipcMain.handle('app:config', () => config);
-  ipcMain.on('app:setVsync', (e, on) => { delete config.vsync; config.uncapped = !on; try { fs.writeFileSync(CONFIG, JSON.stringify(config)); } catch (err) { console.warn('settings not saved', err && err.message); } });
+  ipcMain.on('app:setVsync', (e, on) => { delete config.vsync; config.uncapped = !on; keepConfig(); });
+  const display = windowDisplay(win);
   if (launchLobby) win.webContents.once('did-finish-load', () => setTimeout(() => toWin('invite', { lobby: launchLobby }), 1500));
-  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { display.start(); win.show(); });
   win.loadURL('app://spadeheart/index.html');
   // Launching it again brings this window back instead of opening a second one.
   app.on('second-instance', () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); });

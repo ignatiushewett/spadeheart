@@ -149,7 +149,7 @@ export class World {
       if (g === G.WATER) { ok = 0; break; }
       const y0 = STREET_Y + terr[i];
       if (y0 < STREET_Y - 2) { ok = 0; break; }
-      if (VEHICLE[this.get(vx, y0, vz)]) ok = 0;
+      if (VEHICLE[this.get(vx, y0, vz)] || (this.parked && this.inParked(vx, y0, vz))) ok = 0;
       else if (this.get(vx, y0, vz) && this.get(vx, y0 + 1, vz)) ok = 0;
       else if (this.get(vx, y0 + 1, vz) || this.get(vx, y0 + 2, vz)) ok = 0;
     }
@@ -184,8 +184,15 @@ export class World {
   }
 
   // Solid for physics; leaves are pass-through so the street trees do not snag players.
+  // The car you came in (game/world/startcar.js) is not made of blocks, but it is in the way like one: the boxes it fills, if it is anywhere.
+  inParked(x, y, z) {
+    for (const b of this.parked) if (x >= b[0] && x < b[3] && y >= b[1] && y < b[4] && z >= b[2] && z < b[5]) return true;
+    return false;
+  }
+
   solid(x, y, z) {
     const id = this.get(x, y, z);
+    if (!id && this.parked && this.inParked(x, y, z)) return true;
     return id !== 0 && !(FLAGS[id] & F_LEAF) && !((FLAGS[id] & F_MOVER) && this.moverClear(x, y, z, id));
   }
 
@@ -634,6 +641,7 @@ export class World {
     while (t <= maxDist) {
       const id = this.get(x, y, z);
       if (id && !(FLAGS[id] & skip) && !((FLAGS[id] & F_MOVER) && this.moverClear(x, y, z, id))) return { x, y, z, id, nx, ny, nz, dist: t };
+      if (!id && this.parked && this.inParked(x, y, z)) return { x, y, z, id: M.CAR_S, nx, ny, nz, dist: t, parked: true };
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = 0; nz = 0; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; nx = 0; ny = -sy; nz = 0; }
       else { z += sz; t = tz; tz += tdz; nx = 0; ny = 0; nz = -sz; }

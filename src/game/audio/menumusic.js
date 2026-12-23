@@ -150,6 +150,16 @@ export const MENU_MUSIC = {
   parade: { name: 'Parade of the Wooden Soldiers', records: record('parade_of_the_wooden_soldiers_1923.mp3') },
   somebody: { name: 'Somebody Loves Me', records: record('somebody_loves_me_1924.mp3') },
   wreck: { name: 'Wreck of the Old 97', records: record('wreck_of_the_old_97_1924.ogg') },
+  misbehavin: { name: "Ain't Misbehavin'", records: record('aint_misbehavin_1941.mp3') },
+  charleston: { name: 'The Charleston', records: record('charleston_1923.mp3') },
+  cantGive: { name: "I Can't Give You Anything but Love", records: record('i_cant_give_you_anything_but_love_1941.mp3') },
+  susanna: { name: 'Oh! Susanna', records: record('oh_susanna_1940s.mp3') },
+  row: { name: 'Row, Row, Row', records: record('row_row_row_1940s.mp3') },
+  shine: { name: 'Shine', records: record('shine_1942.mp3') },
+  someDays: { name: 'Some of These Days', records: record('some_of_these_days_1942.mp3') },
+  stardust: { name: 'Stardust', records: record('stardust_1940s.mp3') },
+  whatllIDo: { name: "What'll I Do", records: record('whatll_i_do_1924.mp3') },
+  yesSir: { name: "Yes Sir, That's My Baby", records: record('yes_sir_thats_my_baby_1925.mp3') },
 };
 MENU_MUSIC.radio.records = Object.values(MENU_MUSIC).flatMap((m) => m.records || []);
 export const menuPlayer = (ctx, dest, key) => { const m = MENU_MUSIC[key] || MENU_MUSIC.piano; return m.records ? new MenuRecords(ctx, dest, m.records) : new MenuMusic(ctx, dest, m.scores); };

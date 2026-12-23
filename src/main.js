@@ -2,7 +2,7 @@
 import { FarTrees } from './engine/fartrees.js';
 import { FarHorde } from './engine/farhorde.js';
 import { FarGrass } from './engine/fargrass.js';
-import { Renderer, QUALITY } from './engine/renderer.js';
+import { Renderer, QUALITY, qualityParts } from './engine/renderer.js';
 import { World } from './engine/world.js';
 import { FarCity, buildCityMap } from './engine/farcity.js';
 import { ActorRenderer, WARDROBE, lookVariant } from './engine/actors.js';
@@ -24,7 +24,8 @@ import { NPCs, Jobs } from './game/people/npcs.js';
 import { Dialogue } from './game/people/dialogue.js';
 import { CampSim } from './game/camps/campsim.js';
 import { Shutters } from './game/camps/shutters.js';
-import { UI, LOOKS } from './game/ui/ui.js';
+import { UI } from './game/ui/ui.js';
+import { LOOKS } from './game/ui/settingspage.js';
 import { Audio2 } from './game/audio/audio.js';
 import { CampAudio } from './game/audio/campaudio.js';
 import { ViewModel, SKIN_TONES } from './game/player/viewmodel.js';
@@ -40,7 +41,10 @@ import { LORE } from './game/camps/camplore.js';
 import { damp } from './engine/math.js';
 import { MapTiles } from './game/map/maptiles.js';
 import { MENU_DEFAULTS } from './game/ui/mainmenu.js';
+import { keyMap } from './game/player/keys.js';
 import { Backdrop } from './game/world/menuscenes.js';
+import { Prologue } from './game/world/prologue.js';
+import { StartCar, LEFT } from './game/world/startcar.js';
 import { Coop, BODY_WEAPON, bodyVariant } from './game/net/coop.js';
 const pickBusy = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -87,7 +91,7 @@ function renumberCamps(s, to) {
   person(s.player);
   for (const g of Object.values(s.coopGuests || {})) person(g);
   // Followers from a settlement that is gone stay with you; they just have nowhere to go back to.
-  for (const f of s.followers || []) for (const k of ['camp', 'home', 'orderCamp', 'gateCamp']) if (typeof f[k] === 'number' && f[k] >= 0) f[k] = id(f[k]);
+  for (const f of [...(s.followers || []), ...(s.lost || [])]) for (const k of ['camp', 'home', 'orderCamp', 'gateCamp']) if (typeof f[k] === 'number' && f[k] >= 0) f[k] = id(f[k]);
   if (s.jobs && s.jobs.active) {
     s.jobs.active = s.jobs.active.filter((j) => !(typeof j.campId === 'number' && j.campId >= 0 && id(j.campId) < 0) && !(typeof j.to === 'number' && j.to >= 0 && id(j.to) < 0) && !(typeof j.from === 'number' && j.from >= 0 && id(j.from) < 0));
     for (const j of s.jobs.active) for (const k of ['campId', 'to', 'from']) if (typeof j[k] === 'number' && j[k] >= 0) j[k] = id(j[k]);
@@ -126,7 +130,7 @@ export const BUILD = { commit: '' };
 export const NEW_PROVIDENCE = new URLSearchParams(location.search).get('providence') !== 'old';
 // What nothing walks over (a car's own blocks: world.js VEHICLE), so never laid down as rubble.
 const NOT_RUBBLE = new Set([M.TAXI, M.CAR_W, M.CAR_K, M.CAR_R, M.CAR_B, M.CAR_S, M.TIRE, M.BUS, M.BURNT, M.TRUNK_LOOT]);
-const SAVE_KEY = NEW_PROVIDENCE ? 'slot15.newprovidence' : 'slot15';  // bumped whenever the map changes: old voxel edits no longer line up
+const SAVE_KEY = NEW_PROVIDENCE ? 'slot16.newprovidence' : 'slot16';  // bumped whenever the map changes (old voxel edits no longer line up), or to start everyone afresh (16: the prologue)
 export const SLOTS = 3;
 // Slot 1 keeps the plain key, so a save from before there were slots simply becomes the first character.
 const slotKey = (n) => (n === 1 ? SAVE_KEY : `${SAVE_KEY}.${n}`);   // 'sandbox' gives its own key too
@@ -181,7 +185,7 @@ class Game {
     this.day = 1;
     this.settings = this.loadSettings();
     this.stats = { shots: 0, jobs: 0, placed: 0 };
-    this.input = { keys: {}, pressed: {}, mouse: [false, false, false], mousePressed: [false, false, false], mouseDX: 0, mouseDY: 0, sens: .0022 };
+    this.input = { keys: {}, pressed: {}, mouse: [false, false, false], mousePressed: [false, false, false], mouseDX: 0, mouseDY: 0, sens: .0022, map: (code) => code };
     this.pickups = [];
     this.tempLights = [];
     this.explFlash = 0;
@@ -203,8 +207,11 @@ class Game {
   }
 
   defaultSettings() {
-    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .8, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: true, chatterNoHud: true, hitmarker: false, crosshair: false,
-      ...MENU_DEFAULTS, bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 11 };
+    return { ...LOOKS.cinematic, quality: 'ultra', view: 416, scale: 1, cap: 24000, sens: 1, volume: .5, motion: false, dof: true, fpsCap: 0, muteSiren: false, voices: true, clock24: false, drips: true, grassWave: false, sway: 1, minimap: false, place: false, chatterNoHud: true, hitmarker: false, crosshair: false,
+      ...MENU_DEFAULTS, bob: 1, vmFov: 75, music: 1, vibrance: 1, grade: 2, gradeAmt: .15, adsSens: 1, invertY: false, toggleAim: false, toggleCrouch: false, showFps: false, defaultsV: 13,
+      // The parts a quality level is made of, each a setting of its own, and the resolution (how many lines tall; 0 is the window's own).
+      ...qualityParts('ultra'), view: 416, lines: 0, fpsAway: 0, flashes: 1, toggleSprint: false, binds: {},
+      effects: 1, ambience: 1, speech: 1, uiSound: 1, muteAway: false };
   }
 
   loadSettings() {
@@ -212,7 +219,9 @@ class Game {
     try {
       const saved = localStorage.getItem(SETTINGS_KEY);
       if (saved) {
-        const mine = JSON.parse(saved), s = { ...base, ...mine };
+        // (Settings from before the parts of a quality level could be set one by one have them as their level does.)
+        const mine = JSON.parse(saved), s = { ...base, ...(mine.shadow ? {} : qualityParts(mine.quality)), ...mine };
+        if (typeof s.volume !== 'number') s.volume = base.volume;
         // The defaults moved. Anyone still on the old ones moves with them; anyone who chose something else keeps it.
         if (mine.defaultsV === undefined) {
           if (s.fov === 80) s.fov = 105;
@@ -241,6 +250,10 @@ class Game {
         if ((mine.defaultsV ?? 0) < 10) { if (((mine.grade ?? 0) === 0 && (mine.gradeAmt ?? 1) === 1) || (mine.grade === 2 && mine.gradeAmt === .1)) { s.grade = base.grade; s.gradeAmt = base.gradeAmt; } s.defaultsV = 10; }
         // Much less grain, and what is in your hands a touch closer: once, for anyone still on the old amounts.
         if ((mine.defaultsV ?? 0) < 11) { if (mine.grain === .48 || mine.grain === .3) s.grain = base.grain; if ((mine.vmFov ?? 78) === 78) s.vmFov = base.vmFov; s.defaultsV = 11; }
+        // No map in the corner by default, nor the name of where you are: once, for everyone; turn either back on and it stays on.
+        if ((mine.defaultsV ?? 0) < 12) { s.minimap = false; s.place = false; s.defaultsV = 12; }
+        // Half as loud by default: once, for anyone who never moved it.
+        if ((mine.defaultsV ?? 0) < 13) { if ((mine.volume ?? .8) === .8) s.volume = base.volume; s.defaultsV = 13; }
         return s;
       }
       // Older settings carry over, except motion blur, which now starts off for everyone.
@@ -262,7 +275,9 @@ class Game {
     I.invertY = !!s.invertY;
     I.toggleAim = !!s.toggleAim;
     I.toggleCrouch = !!s.toggleCrouch;
-    this.audio.setVolume(s.volume, s.music ?? 1);
+    I.toggleSprint = !!s.toggleSprint;
+    I.map = keyMap(s.binds);
+    this.audio.setVolume(s.volume, s.music ?? 1, s);
     this.audio.setMenuPiece(s.menuMusic);
     if (this.renderer) { this.renderer.brightness = s.brightness ?? 1; this.renderer.vibrance = s.vibrance ?? 1; this.renderer.gradeMode = s.grade | 0; this.renderer.gradeAmt = s.gradeAmt ?? 1; }
   }
@@ -270,7 +285,8 @@ class Game {
   setQualityPreset(key) {
     const q = QUALITY[key];
     const s = this.settings;
-    s.quality = key; s.view = q.view; s.scale = q.scale; s.motion = q.motion; s.dof = q.dof;
+    s.quality = key;
+    Object.assign(s, qualityParts(key));
     if (q.cap) s.cap = q.cap;
     for (const k of ['sway', 'drips', 'grassWave', 'grain']) if (k in q) s[k] = q[k];
     this.saveSettings();
@@ -279,7 +295,7 @@ class Game {
 
   applySettings(rebuild) {
     const s = this.settings;
-    this.renderer.applyQuality(s.quality, { scale: s.scale, motion: s.motion, dof: s.dof, view: s.view });
+    this.renderer.applyQuality(s.quality, { ...Object.fromEntries(Object.keys(qualityParts(s.quality)).map((k) => [k, s[k]])), lines: s.lines });
     this.applyLight();
     if (this.world && this.world.viewRadius !== s.view) {
       this.world.viewRadius = s.view;
@@ -295,6 +311,8 @@ class Game {
     const canvas = document.getElementById('gl');
     this.renderer = new Renderer(canvas);
     this.backdrop = new Backdrop(this);
+    this.prologue = new Prologue(this);
+    this.startCar = new StartCar(this);
     this.ui = new UI(this);
     this.ui.loading('', .05, '', false, true);
     await nextFrame();
@@ -468,19 +486,25 @@ class Game {
     const canvas = this.renderer.canvas;
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab') e.preventDefault();
-      if (!I.keys[e.code]) I.pressed[e.code] = true;
-      I.keys[e.code] = true;
+      // The key the game knows it by (keys.js). In a conversation they are only keys: Space and the rest do there what they always do.
+      const code = this.ui.modal === 'dialog' ? e.code : I.map(e.code);
+      if (!I.keys[code]) I.pressed[code] = true;
+      I.keys[code] = true;
       if (e.code === 'F3') { e.preventDefault(); this.showFPS = !this.showFPS; }
       // F1, out in the corner where nothing else is: the whole HUD off for a clean view, and back. Not saved: a new session has it on.
       if (e.code === 'F1') { e.preventDefault(); if (this.state === 'play') document.getElementById('hud').classList.toggle('hud-off'); }
       // The dev menu, wherever you are: the title screen, a game, paused, in a conversation.
       if (e.code === 'F4') { e.preventDefault(); if (this.state !== 'boot') this.toggleDev(); }
-      if (this.state === 'play') this.onKey(e);
+      if (this.state === 'play') this.onKey({ code, repeat: e.repeat, preventDefault: () => e.preventDefault() });
     });
-    window.addEventListener('keyup', (e) => { I.keys[e.code] = false; });
+    window.addEventListener('keyup', (e) => { I.keys[e.code] = I.keys[I.map(e.code)] = false; });
+    // The other buttons on a mouse can be given jobs as well: from here on they are keys.
+    const side = (e) => (e.button === 1 || e.button > 2 ? I.map(`Mouse${e.button}`) : '');
     window.addEventListener('mousedown', (e) => {
       if (this.state === 'play' && this.locked) {
         if (this.wakeFx) { e.preventDefault(); return; }
+        const code = side(e);
+        if (code) { I.pressed[code] = I.keys[code] = true; this.onKey({ code, repeat: false, preventDefault() {} }); }
         I.mouse[e.button] = true;
         I.mousePressed[e.button] = true;
         e.preventDefault();
@@ -488,6 +512,8 @@ class Game {
     });
     window.addEventListener('mouseup', (e) => {
       I.mouse[e.button] = false;
+      const code = side(e);
+      if (code) I.keys[code] = false;
     });
     window.addEventListener('mousemove', (e) => {
       if (this.locked) { I.mouseDX += e.movementX; I.mouseDY += e.movementY; }
@@ -509,6 +535,9 @@ class Game {
     });
     canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ui.modal) this.lock(); });
     window.addEventListener('blur', () => { I.keys = {}; I.mouse = [false, false, false]; });
+    const away = () => this.audio.setAway(!!this.settings.muteAway && !(document.hasFocus() && document.visibilityState === 'visible'));
+    for (const k of ['blur', 'focus']) window.addEventListener(k, away);
+    document.addEventListener('visibilitychange', away);
     window.addEventListener('beforeunload', () => { if (this.state === 'play') this.saveGame(); });
   }
 
@@ -566,11 +595,13 @@ class Game {
       }
       if (e.code === 'Space') { ui.finishLine(); return; }
     }
+    // Full screen in a browser, Escape is ours (settingspage.js): the mouse is let go here, and that is what pauses.
+    if (e.code === 'Escape' && !ui.modal && this.locked) { document.exitPointerLock(); return; }
     // Dead: the only way on is one of the buttons on that screen. Escape closing it left you dead with nothing to press.
     if (ui.modal === 'death') return;
     // Done at the counter: back to the person, in case there is anything else.
     if (e.code === 'Escape' && ui.modal === 'trade' && ui.dlgNpc && !ui.dlgNpc.dead) { ui.backToDialog(); return; }
-    if (e.code === 'Escape' && ui.modal && ui.modal !== 'pause') { this.resume(); return; }
+    if (e.code === 'Escape' && ui.modal && ui.modal !== 'pause' && ui.modal !== 'settings') { this.resume(); return; }
     if (e.code === 'Tab') {
       if (ui.modal === 'inventory') { this.resume(); return; }
       if (!ui.modal && P.alive) { this.openModal(() => ui.openInventory()); }
@@ -670,6 +701,7 @@ class Game {
   pause() {
     // The wake-up plays through whatever happens to the mouse or the window. The pause menu would only open behind it and stop it dead.
     if (this.wakeFx) return;
+    this.prologue.cleared();
     this.ui.open('pause', false);
     this.saveGame();
   }
@@ -719,7 +751,11 @@ class Game {
       this.dogs.pet(it.dog);
     } else if (it.kind === 'bike') {
       this.bikes.mount(it.bike);
-    } else if (it.kind === 'bed') this.sleepHere();
+    } else if (it.kind === 'car') {
+      const c = this.startCar.at;
+      if (c && this.time - (this.triedCar ?? -9) > .6) { this.triedCar = this.time; this.audio.sample('car_locked', P.x + (c.x - P.x) * .5, c.y + 1.4, P.z + (c.z - P.z) * .5, 1.8, 20, .06); this.ui.toast('Locked, and out of gas.'); }
+    }
+    else if (it.kind === 'bed') this.sleepHere();
     else if (it.kind === 'seat') {
       // Onto the seat itself, facing the way it faces (the table, the fire, the counter), and it is yours until you get up.
       P.sitting = true;
@@ -2105,7 +2141,8 @@ class Game {
     this.menuUiT = setTimeout(() => document.getElementById('menu').classList.remove('wait'), 1800);
   }
 
-  newGame(diff, campId = 0, kit = 'veteran') {
+  // film: whether a character of your own gets the prologue first. Starting the same one over goes straight to the roadside.
+  newGame(diff, campId = 0, kit = 'veteran', film = true) {
     const P = this.player;
     this.bikes.clear();
     this.difficulty = diff;
@@ -2134,7 +2171,7 @@ class Game {
     this.refreshCityLights();
     this.npcs.list.length = 0;
     this.dogs.reset();
-    this.npcs.followers.length = 0;
+    this.npcs.followers.length = this.npcs.lost.length = 0;
     this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; c.guards = []; c.gates.forEach((q) => { q.open = 0; q.target = 0; q.broken = false; q.ruinOpen = false; q.evac = false; }); });
     this.stats = { shots: 0, jobs: 0, placed: 0 };
     P.reset();
@@ -2150,17 +2187,36 @@ class Game {
     P.yaw = 0;
     // A survivor wakes before dawn, about an hour before the day report goes out at six, under whatever sky there is, as often as that
     // sky turns up.
-    if (kit === 'survival') this.weather.randomise(); else this.weather.clearSky();
+    const road = kit === 'survival' && !this.coop && this.slot !== 'sandbox';
+    if (road) this.weather.downpour(); else if (kit === 'survival') this.weather.randomise(); else this.weather.clearSky();
     this.freshStart();
-    const bed = kit === 'survival' ? this.placeInBed(c) : null;
-    P.discovered[c.id] = true;
+    // A character of your own begins with the prologue: out on the southern road beside a car with nothing in the tank, and Carver Yard somewhere
+    // ahead. The introduction there is waiting for you to walk in (npcs.js).
+    const bed = kit === 'survival' && !road ? this.placeInBed(c) : null;
+    if (road) {
+      this.startCar.put(LEFT);
+      Object.assign(P, { x: LEFT.stand.x, y: this.startCar.at.y, z: LEFT.stand.z, yaw: LEFT.stand.yaw, pitch: LEFT.stand.pitch, vx: 0, vy: 0, vz: 0 });
+      P.dlg.flags.introDue = c.id;
+      // All there was in the trunk.
+      P.add('axe', 1);
+      P.weapon = 'axe';
+    } else P.discovered[c.id] = true;
     this.tod = kit === 'survival' ? .201 + rand() * .016 : .33;
     this.day = 1;
     this.time = 0;
     this.lastBite = -1e9;
     this.pickups = [];
     this.spawnPending = true;
-    this.beginLoad('Entering Ballarat', () => {
+    const begin = () => this.beginLoad('Entering Ballarat', () => {
+      if (road) {
+        this.saveGame();
+        // Nothing is on top of you as it starts, and your hands are empty until the name of the place has gone.
+        const H = this.horde;
+        for (let i = H.n - 1; i >= 0; i--) if (Math.hypot(H.px[i] - P.x, H.pz[i] - P.z) < 70) { H.bank(H.px[i], H.pz[i]); H.n = H.removeAt(i, H.n); }
+        P.weapon = null;
+        this.prologue.arrive('Ballarat', () => { if (!P.weapon && P.alive && P.count('axe')) P.takeUp('axe'); });
+        return;
+      }
       const leader = LORE[c.key].cast.find((m) => m.role === 'leader');
       // Co-op: everyone carries their kit from the first moment, and nobody is sent to see the leader for it (one of you would come away
       // with the kit and the others with nothing). A survivor still wakes up in bed.
@@ -2185,6 +2241,7 @@ class Game {
       if (kit === 'survival') { if (!this.coop) this.npcs.startFor = c.id; this.wakeUp(c, bed, () => {}); return; }
       this.ui.banner(c.name, `You came in with nothing. Find ${leader.name}, who runs this place: they will get you set up.`);
     });
+    if (road && film) this.prologue.start(begin); else begin();
   }
 
   clearLoadedWorld() {
@@ -2365,13 +2422,15 @@ class Game {
     this.jobs.fromSave(s.jobs);
     this.ui.stepSeen = null; this.ui.trackerPrimed = false;
     this.bikes.fromSave(s.bikes);
+    this.startCar.fromSave(s.car);
     this.refreshCityLights();
     this.npcs.list.length = 0;
     this.dogs.reset();
-    this.npcs.followers.length = 0;
+    this.npcs.followers.length = this.npcs.lost.length = 0;
     this.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; c.guards = []; });
     // Whoever was with you is with you again, where they were standing.
     this.npcs.followersFromSave(s.followers);
+    this.npcs.followersFromSave(s.lost, this.npcs.lost);
     this.tod = s.tod;
     this.day = s.day;
     this.stats = s.stats || this.stats;
@@ -2387,8 +2446,8 @@ class Game {
     // A co-op guest's world is the host's, saved there. The host's co-op game has its own slot.
     if (this.coop && (this.coop.guest || this.slot !== 'coop')) return;
     const data = {
-      version: 1, garvey: GARVEY_V, west: WEST_V, mapV: MAP_V, campsV: CAMPS_V, player: this.player.toSave(), followers: this.npcs.followersToSave(), jobs: this.jobs.toSave(), edits: this.world.exportEdits(), horde: this.horde.exportState(),
-      tod: this.tod, day: this.day, difficulty: this.difficulty, stats: this.stats, lightsGone: [...(this.lightsGone || [])], lotHurt: [...(this.lotHurt || new Map())].map(([k, e]) => [k, e.lost, e.base, e.down ? 1 : 0]), camps: this.campSim.toSave(), bikes: this.bikes.toSave(), director: this.director.toSave(), weather: this.weather.toSave(), savedAt: Date.now(),
+      version: 1, garvey: GARVEY_V, west: WEST_V, mapV: MAP_V, campsV: CAMPS_V, player: this.player.toSave(), followers: this.npcs.followersToSave(), lost: this.npcs.followersToSave(this.npcs.lost), jobs: this.jobs.toSave(), edits: this.world.exportEdits(), horde: this.horde.exportState(),
+      tod: this.tod, day: this.day, difficulty: this.difficulty, stats: this.stats, lightsGone: [...(this.lightsGone || [])], lotHurt: [...(this.lotHurt || new Map())].map(([k, e]) => [k, e.lost, e.base, e.down ? 1 : 0]), camps: this.campSim.toSave(), bikes: this.bikes.toSave(), car: this.startCar.toSave(), director: this.director.toSave(), weather: this.weather.toSave(), savedAt: Date.now(),
       permaDead: this.player.loadout === 'survival' && !this.player.alive && !this.coop,
       // Co-op: the guests' characters, kept with the city they play in.
       coopGuests: this.coop ? this.coop.guestBook : undefined,
@@ -2407,6 +2466,7 @@ class Game {
   quitToMenu() {
     if (this.devOpen) this.toggleDev(false);
     this.audio.deathMusic(false);
+    this.prologue.cleared();
     this.player.fly = false;
     this.saveGame();
     if (this.coop) { this.coop.endSession(); this.slot = null; }
@@ -2665,7 +2725,7 @@ class Game {
   // Permadeath. The city stays as it is, holes and all; the person walking around in it is new.
   rollCharacter() {
     const P = this.player, c = this.survivalCamp();
-    if (!c) { this.newGame(this.difficulty, 0, 'survival'); return; }   // nowhere left standing: a fresh city
+    if (!c) { this.newGame(this.difficulty, 0, 'survival', false); return; }   // nowhere left standing: a fresh city
     const was = P.charName;
     P.reset();
     P.charName = was;
@@ -2686,7 +2746,7 @@ class Game {
     this.jobs.convoy = null; this.jobs.courierDay = -1;
     this.npcs.list.length = 0;
     this.dogs.reset();
-    this.npcs.followers.length = 0;
+    this.npcs.followers.length = this.npcs.lost.length = 0;
     this.npcs.camps.forEach((k) => { k.active = false; k.npcs = []; k.guards = []; });
     this.stats = { shots: 0, jobs: 0, placed: 0 };
     this.pickups = [];
@@ -2704,7 +2764,7 @@ class Game {
   restartSurvival() {
     if (this.player.loadout !== 'survival') return;
     this.ui.closeAll();
-    this.newGame(this.difficulty, 0, 'survival');
+    this.newGame(this.difficulty, 0, 'survival', false);
   }
 
   respawn() {
@@ -2790,7 +2850,8 @@ class Game {
     // keeps its pace: it does its work a frame at a time.)
     // (The title screen moves now, so it is not one of them: it runs at whatever the setting says, like the game.)
     const idle = this.state === 'play' && !!this.ui.modal && !LIVE_MODALS.has(this.ui.modal) && !this.coop;
-    const cap = idle ? Math.min(this.settings.fpsCap || 60, 60) : this.settings.fpsCap;
+    const own = this.settings.fpsCap, slow = this.settings.fpsAway && !document.hasFocus() ? this.settings.fpsAway : 0;
+    const cap = idle || slow ? Math.min(own || 999, idle ? 60 : 999, slow || 999) : own;
     if (cap) {
       const gap = 1000 / cap;
       if (now < (this.nextFrameAt || 0) - 1) return;
@@ -2864,6 +2925,7 @@ class Game {
       this.audio.stationOff(this.state !== 'play');
       if (this.campAudio.live.size) this.campAudio.clear();
     }
+    if (this.state === 'prologue') { this.prologue.step(dt); return; }
     if (this.state === 'loading') {
       this.updateLoading();
       this.drawScene(dt, true);
@@ -2927,7 +2989,7 @@ class Game {
   updateWeather(dt) {
     const w = this.weather, r = this.renderer, fx = this.particles, cam = this.cam;
     w.update(dt);
-    r.rain = w.rain; r.wet = w.wet; r.windX = w.windX; r.windZ = w.windZ; r.lightning = w.lightning;
+    r.rain = w.rain; r.wet = w.wet; r.windX = w.windX; r.windZ = w.windZ; r.lightning = w.lightning * (this.settings.flashes ?? 1);
     fx.windX = w.windX; fx.windZ = w.windZ;
     r.rainDriftX = (r.rainDriftX + w.windX * 27 * dt) % 840;
     r.rainDriftZ = (r.rainDriftZ + w.windZ * 27 * dt) % 840;
@@ -2940,7 +3002,7 @@ class Game {
     r.rainIndoor = play ? Math.min(1, Math.max(0, (1 - P.skyVis) / .92)) : 0;
     if (play) this.drips.update(dt, cam);
     // The title screen holds still, so it can afford to be drawn supersampled: sharper, and with clean edges.
-    r.superK = this.state === 'menu' && this.backdrop.sharp ? 2 : 1;
+    r.superK = this.settings.aa === 'super' || (this.state === 'menu' && this.backdrop.sharp) ? 2 : 1;
     // Thin enough on the menu to see across the harbour, the distance fading in over a long way rather than a short one.
     r.fogK = play ? 1 : this.state === 'menu' ? this.backdrop.fog : 1.5;
     r.rainFloor = r.sky.night * (this.state === 'menu' ? .09 : .12);
@@ -3051,6 +3113,7 @@ class Game {
   freshStart() {
     // Cheats belong to the game they were turned on in. A new game, a new character or a loaded one starts without them.
     if (this.bikes) this.bikes.clear();
+    if (this.startCar) this.startCar.clear();
     this.drops = []; this.dropsAfter = []; this.dropClock = 0;
     this.partHurt = new Map();
     this.rubbleFires = []; this.dustSites = [];
@@ -3238,6 +3301,7 @@ class Game {
       r.spotFrom = from; r.spotAim = aim;
     } else r.spotFrom = null;
     this.bikes.lights(r);
+    this.startCar.lights(r);
     this.explFlash = Math.max(0, this.explFlash - dt * 2.2);
     if (this.wakeFx) this.updateWake(dt);
     this.audio.infected?.update(dt, cam, W, guest ? this.coop : H);
@@ -3670,7 +3734,7 @@ class Game {
       const n = this.ui.dlgNpc;
       aperture = .55;
       r.focus = Math.max(1, Math.hypot(n.x - cam.x, n.y + 2 - cam.y, n.z - cam.z));
-    } else if (modal && isPlay) { aperture = 1.8; r.focus = 1.2; }
+    } else if (modal && modal !== 'settings' && isPlay) { aperture = 1.8; r.focus = 1.2; }   // (the settings show you what they do)
     if (this.state === 'menu') { aperture = this.backdrop.blur; r.focus = this.backdrop.S.focus; }
     if (this.wakeFx && this.wakeFx.blur > .05) { aperture = this.wakeFx.blur; r.focus = .6; }
     if (isPlay && !P.alive) { aperture = 1.1; r.focus = 1.5; }
@@ -3678,6 +3742,7 @@ class Game {
 
     // Prepare the moving geometry once. Placement outlines only enter the colour pass.
     this.bikes.build();
+    this.bikes.n = this.startCar.build(this.bikes.cubes, this.bikes.n);
     const previewN = this.state === 'play' ? P.blockPreview() : 0;
     this.particles.prepareCubes(gl, this.bikes.cubes, this.bikes.n, P.pvCubes, previewN);
     r.renderShadows(this.world, this.far, this.actors, this.collapseShadowDirty, this.particles);
@@ -3699,7 +3764,7 @@ class Game {
       motion: this.settings.motion ? (isPlay ? .3 : .2) : 0,
       hurt: isPlay ? Math.min(1, Math.max(P.hurtFlash, health < 40 ? (40 - health) / 55 : 0)) : 0,
       sat: isPlay ? .86 - (health < 30 ? (30 - health) / 60 : 0) - P.infection * .002 : .92,
-      flash: this.explFlash,
+      flash: this.explFlash * (this.settings.flashes ?? 1),
       fade: this.fadeK,
       flareVis: this.flareVis,
       infected: isPlay ? P.infection / 100 : 0,

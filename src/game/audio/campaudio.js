@@ -73,7 +73,7 @@ export class CampAudio {
     const here = this.hear(at, height, v.carry);
     v.level.gain.value = v.volume * here.gain;
     v.pan.pan.value = here.pan;
-    v.level.connect(v.pan); v.pan.connect(a.master);
+    v.level.connect(v.pan); v.pan.connect((/^(voice|talk2?)$/.test(slot) ? a.talk : a.fx) || a.master);
     v.source = a.play(clips[i], v.level, rate);
     this.live.add(v);
     v.source.onended = () => { this.live.delete(v); v.level.disconnect(); v.pan.disconnect(); };

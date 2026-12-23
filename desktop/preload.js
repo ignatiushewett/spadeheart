@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld('desktop', {
   quit: () => ipcRenderer.send('app:quit'),
   config: () => ipcRenderer.invoke('app:config'),
   setVsync: (on) => ipcRenderer.send('app:setVsync', !!on),
+  // The window: how it is shown (full, max or window), on which monitor, and how large.
+  display: () => ipcRenderer.invoke('app:display'),
+  setDisplay: (want) => ipcRenderer.send('app:setDisplay', want),
+  onDisplay: (fn) => { ipcRenderer.on('app:display', (e, now) => fn(now)); },
 });
 
 contextBridge.exposeInMainWorld('steam', {

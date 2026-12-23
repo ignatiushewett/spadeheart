@@ -16,6 +16,7 @@ import { OP_PAY } from '../game/people/npcs.js';
 import { NEED } from '../game/quests/requests.js';
 import { CHATTER } from '../game/audio/campvoices.js';
 import { MENU_LAYOUTS, MENU_BUTTONS, MENU_DEFAULTS } from '../game/ui/mainmenu.js';
+import { GRADES } from '../game/ui/settingspage.js';
 import { MENU_LOOKS } from '../game/ui/menulook.js';
 import { MENU_SCENES, MENU_ORDERS, MENU_HOURS, MENU_SKIES } from '../game/world/menuscenes.js';
 import { MENU_MUSIC } from '../game/audio/menumusic.js';
@@ -71,7 +72,6 @@ export function tweaks(g) {
   // played: not at the title, nor for a guest in co-op, whose world is the host's. OWN is what the game is tuned with, for anyone but a guest.
   const guest = () => !!(g.coop && g.coop.guest), NOW = { keep: false }, HERE = { ...NOW, when: () => !guest() }, LIVE = { ...NOW, when: () => g.state === 'play' && !guest() }, OWN = { when: () => !guest() };
   const later = (f, ms = 250) => { let id = 0; return () => { clearTimeout(id); id = setTimeout(f, ms); }; };
-  const listed = (id) => Object.fromEntries([...document.querySelectorAll(`#${id} option`)].map((o) => [o.textContent, +o.value]));   // as the settings page has it
   // The game's own settings, which it keeps for itself (saved). Some mean making the picture's buffers again: not on every step of a drag.
   const S = { src: 'settings', saved: true }, light = { ...S, on: () => { g.saveSettings(); g.ui.fillSettings?.(); } };
   const rebuild = later(() => { g.saveSettings(); g.applySettings(true); g.ui.fillSettings?.(); }), heavy = { ...S, on: rebuild };
@@ -108,7 +108,7 @@ export function tweaks(g) {
   }, HERE);
   t.add('Weather/Spells', SPELLS, null, { ...OWN, src: 'src/game/world/weather.js SPELLS' });
 
-  t.add('Look', g.settings, { brightness: [.4, 1.8], vibrance: [0, 2], grade: { options: listed('s-grade') }, gradeAmt: { label: 'Grade amount', range: [0, 1.5] }, grain: [0, 1] }, light);
+  t.add('Look', g.settings, { brightness: [.4, 1.8], vibrance: [0, 2], grade: { options: Object.fromEntries(GRADES.map((n, i) => [n, i])) }, gradeAmt: { label: 'Grade amount', range: [0, 1.5] }, grain: [0, 1] }, light);
   t.add('Look/Picture', PICTURE, { ...Object.fromEntries(Object.keys(PICTURE).map((k) => [k, [0, 3]])), handsEase: [0, 1], handsShade: [0, 1], lampVeil: [0, 6], lampGlow: [0, 40] }, { src: 'src/engine/renderer.js PICTURE' });
   t.add('Look/Rain at night', WET_NIGHT, { amount: [0, 1], from: [0, 1], full: [0, 1], mist: [0, 4], rainMist: [0, 4], rainFalling: [0, 4], rainGround: [0, 3], fog: [0, 2], mistLeft: [0, 3], blue: [0, 1], vibrance: [0, 2] }, { src: 'src/engine/renderer.js WET_NIGHT' });
   t.add('Look/Clouds', HEAVENS, { light: { label: 'Brightness', range: [0, 3] }, warm: { label: 'Heat haze', range: [0, 1.5] }, cover: { label: 'How much cloud', range: [.2, .9] }, shape: { label: 'Contrast', range: [0, 1.5] }, drift: { label: 'Speed', range: [0, 60] } }, { src: 'src/engine/renderer.js HEAVENS' });
@@ -120,7 +120,7 @@ export function tweaks(g) {
   t.add('Look/Camera', g.settings, { fov: { label: 'FOV', range: [60, 130, 1] }, vmFov: { label: 'Hands FOV', range: [50, 110, 1] }, bob: [0, 2], shake: [0, 3], sway: [0, 2] }, light);
   t.add('Look/Quality', g.settings, { quality: { options: Object.keys(QUALITY), hold: false, set: (v) => { g.setQualityPreset(v); g.ui.fillSettings?.(); } } }, S);
   t.add('Look/Quality', g.settings, { scale: [.4, 1.5, .05], view: { label: 'View distance', range: [96, 512, 32] }, dof: { label: 'Depth of field' }, motion: { label: 'Motion blur' } }, heavy);
-  t.add('Look/Quality', () => r.quality, { ssao: { label: 'SSAO' }, rays: { label: 'Sun rays' }, volume: { label: 'Volumetric fog' } }, { src: 'src/engine/renderer.js QUALITY' });
+  t.add('Look/Quality', g.settings, { ssao: { label: 'SSAO' }, rays: { label: 'Sun rays' }, volumetric: { label: 'Volumetric fog' }, bloom: { label: 'Glow' } }, heavy);
   t.add('Look/Quality', g.settings, { drips: true, grassWave: true }, light);
   t.add('Look/Quality', r, { ranges: { label: 'Shadow ranges', kind: 'vector', step: 5 } }, { src: 'src/engine/renderer.js Renderer.ranges' });
 
@@ -155,11 +155,11 @@ export function tweaks(g) {
   t.add('Settlements/Contract pay', OP_PAY, null, { ...OWN, src: 'src/game/people/npcs.js OP_PAY' });
 
   t.add('Sound', g.settings, { volume: [0, 1], music: [0, 2] }, light);
-  t.add('Sound', CHATTER, { on: { label: 'Voices around you' }, greet: { label: 'Voice when you talk' } }, { src: 'src/game/audio/campvoices.js CHATTER' });
+  t.add('Sound', CHATTER, { on: { label: 'Voices around you' }, greet: { label: 'Voice when you talk' }, vendors: { label: 'Vendor voice lines' } }, { src: 'src/game/audio/campvoices.js CHATTER' });
   t.add('Sound/Settlement volume', volume, Object.fromEntries(Object.keys(volume).map((k) => [k, [0, 5]])), { src: 'src/game/audio/campaudio.js volume' });
   t.add('Sound/Settlement reach', carry, Object.fromEntries(Object.keys(carry).map((k) => [k, { kind: 'vector', step: 1 }])), { src: 'src/game/audio/campaudio.js carry' });
 
-  t.add('UI', g.settings, { uiScale: { label: 'Scale', range: [.6, 1.4] }, uiAlpha: { label: 'Opacity', range: [.2, 1] }, crosshair: true, hitmarker: true, minimap: true }, light);
+  t.add('UI', g.settings, { uiScale: { label: 'Scale', range: [.6, 1.4] }, uiAlpha: { label: 'Opacity', range: [.2, 1] }, crosshair: true, hitmarker: true, minimap: true, place: true }, light);
   t.use(css({ src: 'index.html' }));
   t.use(webgl({ gl: r.gl, skip: /^u(Shadow|Load|Cascade|Bolt|GrassMap|RainMap|Beam|WaterBeam|Band|Flare|World|Room|Flood|Depth|Chunk|Tile|Face|DropScale|Cols|Scale$|Space$|VM|Local|Sky(Vis)|K$|Y$|Weight|Aspect)/,
     programs: () => Object.entries(r).filter(([k, v]) => /^p[A-Z]/.test(k) && v && v.p && v.u).map(([k, v]) => ({ name: k.slice(1), program: v.p, uniforms: v.u })) }));

@@ -264,6 +264,17 @@ vec3 applyFog(vec3 col, vec3 wp){
   return mix(col,fog,amt);
 }
 
+// Under a roof the lamps light the room their own way: warmer, pooled bright under each one and falling away to dark corners, rather
+// than the even wash they cast over a street. (dynLights has already added the street's share, so that much is taken back off.)
+vec3 indoorLamps(vec3 wp, vec3 n, float sky, float ao){
+  float inside=1.-sky, up=.55+.45*max(n.y,0.);
+  vec3 g=cityGlow(wp);
+  if(inside<=0.||g.r+g.g<=0.) return vec3(0.);
+  vec3 pool=g*g/(g+vec3(.16))*1.3*vec3(1.1,.86,.62);
+  // Daylight drowns a lamp outdoors. Under a roof it still does its job.
+  return inside*up*(pool*(uCityLightK+(1.-uCityLightK)*1.6)-g*uCityLightK)*mix(1.,ao,.5);
+}
+
 vec3 shade(vec3 albedo, vec3 wp, vec3 n, float sky, float ao, float dist){
   float ndl=max(dot(n,uSunDir),0.);
   float sh=ndl>0.?sampleShadow(wp,n,dist):0.;
@@ -272,17 +283,7 @@ vec3 shade(vec3 albedo, vec3 wp, vec3 n, float sky, float ao, float dist){
   amb+=vec3(.009,.007,.005)*(1.-uCityLightK*.9);
   // The fill a little lower and the corners a little deeper than they would be, for a heavier, grimier city.
   vec3 c=albedo*(amb*.9*pow(ao,1.25)+uSunCol*ndl*sh*mix(.25,1.,sky));
-  c+=albedo*dynLights(wp,n);
-  // Under a roof the lamps light the room their own way: warmer, pooled bright under each one and falling away to dark corners, rather
-  // than the even wash they cast over a street. (dynLights has already added the street's share, so that much is taken back off.)
-  float inside=1.-sky, up=.55+.45*max(n.y,0.);
-  vec3 g=cityGlow(wp);
-  if(inside>0.&&g.r+g.g>0.){
-    vec3 pool=g*g/(g+vec3(.16))*1.3*vec3(1.1,.86,.62);
-    // Daylight drowns a lamp outdoors. Under a roof it still does its job.
-    c+=albedo*inside*up*(pool*(uCityLightK+(1.-uCityLightK)*1.6)-g*uCityLightK)*mix(1.,ao,.5);
-  }
-  return c;
+  return c+albedo*(dynLights(wp,n)+indoorLamps(wp,n,sky,ao));
 }
 `;
 
@@ -1434,6 +1435,7 @@ uniform float uDomeMix;
 uniform vec4 uHeaven;    // how light it is, how much of the heat haze is in it, how much shape the clouds have, and whether there is a picture of them to look up
 uniform float uMoon;     // 1 when what is up there is the moon and not the sun
 uniform float uRainSky;  // how hard it is raining: the light comes through the cloud from all over, rather than from the sun
+uniform vec4 uDawn;      // first light along the bottom of the sky, over where the sun will be (Renderer.dawn): its colour, and how low it keeps. The prologue's; none of it otherwise
 uniform vec3 uMurk;      // thick air (Renderer.murk): how much of the sky's own heat it leaves, how deep it lies across the sky, and how high up it reaches
 // The moon takes the sun's place once the sun gives no light (Renderer.setTimeOfDay), and comes out by degrees as it climbs clear of the haze.
 // Pale, and enough to pick out the edge of a cloud: it lights nothing down here, as the nights are truly dark.
@@ -1469,6 +1471,13 @@ vec3 skyClouds(vec3 d,vec3 back,out float hid){
   float dusk=1.+1.1*lowSun(); sunC*=dusk; skyC*=dusk;
   vec3 c=mix(m.a*(sunC*.42+skyC*.55),m.r*sunC+m.g*skyC,uHeaven.z);
   return back*(1.-m.a)+max(c,vec3(0.))*uHeaven.x+m.r*vec3(.6,.72,1.)*.02*moon;
+}
+// Red at the edges and higher up, going to gold at the heart of it, and the clouds in front of it dark.
+vec3 firstLight(vec3 d,float hid){
+  if(uDawn.w<=0.) return vec3(0.);
+  float side=max(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz+1e-5)),0.),up=max(d.y,0.);
+  float k=exp(-up*uDawn.w)*(.1+.9*pow(side,9.)),core=exp(-up*uDawn.w*2.6)*pow(side,30.);
+  return uDawn.rgb*(k*mix(vec3(1.,.5,.36),vec3(1.,.72,.42),core)+core*.7*vec3(1.,.8,.5))*(1.-.65*hid)*smoothstep(-.035,-.012,d.y);
 }
 // Thick air lies over the sky as it does over the city: all but a wall along the bottom, thinner the higher you look, and the same colour as
 // what the far buildings go into (applyFog), so they fade into the sky behind them and the clouds soften away overhead. Nothing on a dry day.
@@ -1587,7 +1596,7 @@ void main(){
   float hid;
   vec3 skyR=skyOpen(r);
   if(uHeaven.w>.5) skyR=skyClouds(r,skyR,hid);
-  skyR=skyMurk(r,skyR)*1.15;
+  skyR=skyMurk(r,skyR)*1.15+firstLight(r,hid);
   // Far out the sea is still the sea: never all mirror at that low angle, and what it mirrors a shade duller than the sky itself,
   // so it reads as a darker, bluer band under the horizon rather than more sky.
   float far2=smoothstep(250.,1400.,dist);
@@ -1743,6 +1752,7 @@ void main(){
   // What is beyond it. The sun's disc is bright enough to drive bloom and flares.
   float sd=max(dot(d,uSunDir),0.);
   vec3 past=uSunCol*smoothstep(.9994,.9998,sd)*7.*uSunUp;
+  float over=0.;
   float moon=moonUp();
   if(moon>0.){
     vec3 e=normalize(cross(uSunDir,vec3(0.,1.,0.))),f=cross(e,uSunDir);
@@ -1770,12 +1780,15 @@ void main(){
       col=mix(col,mix(uSunCol*.1+uSkyCol*.3,uSkyCol*.16,smoothstep(.3,.72,fbm(p*1.6+uSunDir.xz*.7+uTime*.01))),hid);
     }
     past*=(1.-hid)*(1.-hid);
+    over=hid;
   }
   col=skyMurk(d,col+past);
   // Haze near the horizon and below it.
   float below=smoothstep(.2,-.01,d.y);
   // (The haze has the same heat in it as the sky over it.)
   col=mix(col,uFogCol*mix(vec3(1.),vec3(1.16,1.,.76),uHeaven.w>.5?uHeaven.y*(1.-.4*uRainSky)*(1.-uNight)*uMurk.x:0.),below*below);
+  if(uDawn.w>0.&&d.y<0.) col*=.55;
+  col+=firstLight(d,over);
   // Under the horizon there is nothing to see but the ground, so steeply down the sky goes to a dark grassy green: if a hole ever opens
   // in the world underfoot, it reads as shadowed ground, not a window onto bright sky. Darker still at night. Just under the horizon,
   // though, anything showing through is a long way off, across the haze, the bay or the far country, so there it stays the haze.
@@ -2454,6 +2467,8 @@ out vec3 vLocN;
 flat out float vBuilt;  // part of something built (a bike): it gets wet
 flat out float vSeed;
 flat out float vSpeed;
+flat out float vCar;    // the car: its cubes are twice the size of a bike's, and have no tag on them
+out vec3 vCarAt;        // where on it this is, as square to it as it is itself, for the rain on it to be all one from cube to cube
 flat out vec3 vMPos;
 flat out float vBlock;  // a piece of a block: weathered the way the blocks are
 uniform mat4 uShadowOverride;
@@ -2463,7 +2478,8 @@ void main(){
   vBlock=iGlow<-.1&&iGlow>-.5?(iGlow<-.32?2.:1.):0.;
   // A bike's voxel carries where on the bike it is in the last places of its size: a seed that goes where the bike goes.
   // The tag in the last places of a bike voxel's size: whether it is the bike being ridden, and where on the bike this voxel is.
-  float tg=max(0.,iPos.w-.125125), rd=tg>4.9e-4?1.:0., id=floor((tg-rd*5e-4)/3e-8+.5);
+  vCar=iGlow<-.5&&iGlow>-999.&&iPos.w>.2?1.:0.;
+  float tg=vCar>.5?0.:max(0.,iPos.w-.125125), rd=tg>4.9e-4?1.:0., id=floor((tg-rd*5e-4)/3e-8+.5);
   vMPos=vec3(mod(id,16.)-8.,mod(floor(id/16.),20.),floor(id/320.)-20.);
   vLoc=aPos; vLocN=aNormal; vSpeed=rd; vSeed=fract(id*.618)*91.;
   vHome=iHome; vLook=iLook;
@@ -2484,6 +2500,7 @@ void main(){
     bg=0.; bm=0.;
   }
   vec3 p=R*(aPos*sc)+iPos.xyz;
+  vCarAt=transpose(R)*p;
   vWorld=p; vNormal=R*aNormal; vCol=iCol.rgb; vGlow=built?bg-bm*4.:vBlock>.5?0.:iGlow; vMetal=built?bm:0.; vBuilt=built&&iGlow>-999.?1.:0.;
   gl_Position=(uDepthOnly==1?uShadowOverride:uViewProj)*vec4(p,1.);
   if(uDepthOnly==1&&iGlow<-999.) gl_Position=vec4(2.,2.,2.,1.);
@@ -2502,6 +2519,8 @@ in vec3 vLocN;
 flat in float vBuilt;
 flat in float vSeed;
 flat in float vSpeed;
+flat in float vCar;
+in vec3 vCarAt;
 flat in vec3 vMPos;
 flat in float vBlock;
 uniform float uRideSpeed;
@@ -2564,6 +2583,33 @@ vec3 standing(vec3 N,float dist,float fw,vec3 sw){
     return c*alpha+vec3(.004,.0035,.003)*(1.-alpha);
   }
   return shade(col,vWorld,N,sky,ao,dist);
+}
+// Rain on the car, laid over the whole of it and not cube by cube. On what faces up it lands, a flash of one small square and now and then the ring
+// it sends out, as it does in the street; and a scatter of beads sits there, no two the same size or quite where you would expect. Down the
+// sides and the glass it runs. p: where on the car, n: which way that side of it faces.
+float rainOnCar(vec3 p, vec3 n, float dist){
+  float hard=smoothstep(.03,.2,uRainNow), near=smoothstep(40.,14.,dist);
+  if(n.y<-.5) return 0.;
+  if(n.y<.5) return rainOnGlass(p,n,0.)*.5*near;
+  vec2 g=p.xz*13., cell=floor(g), id=floor(p.xz*16.);
+  // Beads: some spots have one, for a while.
+  float born=uTime*(.1+.12*hash12(cell+5.))+hash12(cell.yx)*9., life=fract(born);
+  vec2 h=cell+floor(born)*vec2(3.7,1.9), o=(vec2(hash12(h+3.),hash12(h.yx+9.))-.5)*.6;
+  float r=mix(.12,.3,hash12(h+1.)), has=step(hash12(h+17.),.1+.12*uRainNow)*smoothstep(0.,.04,life)*smoothstep(1.,.8,life);
+  float bead=has*smoothstep(r,r*.35,length(fract(g)-.5-o))*.24*near;
+  // Landing.
+  float ph=uTime*(3.+hash12(id)*3.)+hash12(id.yx)*9., f=1.-fract(ph);
+  float hit=step(1.-mix(.006,.022,smoothstep(.2,.85,uRainNow)),hash12(id+floor(ph)))*f*f*hard*.45;
+  float ring=0.;
+  if(dist<20.&&uRainNow>.15){
+    vec2 z=floor(id/7.);
+    float ph2=uTime*(1.6+hash12(z*1.7)*.9)+hash12(z.yx+3.1)*7., k=floor(ph2), a=fract(ph2);
+    if(hash12(z+k*1.31)<.3*uRainNow){
+      vec2 d=abs(id-(z*7.+3.)); float cheb=max(d.x,d.y), q=floor(a*3.)+1.;
+      ring=(abs(cheb-q)<.5?1.:0.)*pow(1.-a,3.)*.11*smoothstep(20.,8.,dist);
+    }
+  }
+  return bead+hit+ring;
 }
 void main(){
   vec3 col=pow(vCol,vec3(2.2));
@@ -2653,7 +2699,9 @@ void main(){
       // over it towards you, across one part and on to the next. Standing still (or anyone else's): each spot gets a drop now and then,
       // holds it and loses it, on the bike's own voxel so they go where it goes.
       bool flow=vSpeed>.5&&uRideSpeed>.5;
-      if(uRainNow>.01){
+      if(vCar>.5){
+        if(uRainNow>.01) c+=(L*.75+env*.25+vec3(.01))*mix(vec3(1.),.35+col*2.2,.35)*rainOnCar(vCarAt,normalize(vLocN),dist)*w;
+      } else if(uRainNow>.01){
         vec3 ln=normalize(vLocN), f, cell;
         float on;
         if(flow){
@@ -2849,15 +2897,28 @@ uniform mat4 uToLight;
 uniform mat4 uModelView;
 void main(){ gl_Position=uToLight*(uModelView*vec4(aPos,1.)); }`;
 
-export const BOX_FS = COMMON + DROP + /* glsl */`
+// Twice over: BOX_FS by itself for a thing in flight, and HELD_FS for what is in your hands, which is out there in the world with everything
+// else: lit where it is by the world's own light (LIGHTING), point by point, so a headlamp or a doorway falls across it as it does
+// across the wall beside it, and hidden by whatever is in front of it.
+const boxFS = (held) => COMMON + (held ? FRAME_UNIFORMS + LIGHTING : /* glsl */`
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;
+uniform vec3 uGroundCol;
+uniform highp sampler2DArrayShadow uShadow;   // the sun's shadows on the world, the nearest of the three
+`) + DROP + (held ? '#define HELD\n' : '') + /* glsl */`
 in vec3 vNormal;
 in vec3 vCol;
 in float vGlow;
 in vec3 vView;
+#ifdef HELD
+uniform float uNight;      // how far your eyes make up for the dark, on what is right in front of them
+uniform mat4 uBack;        // from the camera out into the world
+uniform sampler2D uDepth;  // how far off the world is
+uniform vec2 uNearFar;
+// What you hold is drawn at arm's length and is there at half of it: the same picture to your eye, and room for it between you and a wall.
+const float NEARER=.5;
+#endif
 uniform vec3 uSunView;
-uniform vec3 uSunCol;
-uniform vec3 uSkyCol;
-uniform vec3 uGroundCol;
 uniform float uSkyVis;
 uniform vec3 uFlash;
 uniform vec3 uLocalLight;
@@ -2871,7 +2932,6 @@ uniform float uAdd;     // the muzzle flash: light only, added on
 uniform float uSunVis;  // how much of the sun gets to where you are standing
 uniform float uNearEase; // how much a strong lamp is eased off on what you hold: 0 not at all
 uniform vec3 uUpV;      // which way is up in the world, as the camera has it: look down, and the tops of things still face the sky
-uniform highp sampler2DArrayShadow uShadow;   // the sun's shadows on the world, the nearest of the three
 uniform mat4 uToShade;     // from the camera to there
 uniform float uShadeOn;    // 1 while the sun throws any
 uniform highp sampler2DShadow uOwn;   // what you hold seen from the light, for the shade its own parts throw on each other
@@ -2904,6 +2964,12 @@ float ownShade(vec3 n){
   return s*.125;
 }
 void main(){
+#ifdef HELD
+  {
+    float d=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r*2.-1.;
+    if(-vView.z*NEARER>2.*uNearFar.x*uNearFar.y/(uNearFar.y+uNearFar.x-d*(uNearFar.y-uNearFar.x))) discard;
+  }
+#endif
   vec3 n=normalize(vNormal);
   vec3 col=pow(vCol,vec3(2.2));
   // Every box has its edges just taken off, as anything made of metal, wood or plastic has: the light turns over them, which is most of
@@ -2936,13 +3002,22 @@ void main(){
   // What you hold is lit to be read: the blackest finishes lifted a little, so the parts of a gun stay apart from each other.
   if(uVM>.5) col=col*.95+.01;
   // Wet: the finish goes dark, takes a hard shine, and beads of water sit on it, each catching what light there is.
-  float w=uWetVM;
-  col*=mix(1.,.72,w);
+  // (w is how much water there is to see on it, and can be turned up; soaked is as dark as the wet makes anything.)
+  float w=uWetVM, soaked=min(w,1.);
+  col*=mix(1.,.72,soaked);
   float ndl=max(dot(n,uSunView),0.), up=dot(n,uUpV), ao=vAO;
   // The light there is where you stand, as the world has it: the sky over it, the ground under it, and the sun where no wall, roof or tree is
   // in its way. And the shade its own parts throw on each other, from the sun or, after dark, from the lamp it is nearest to.
-  vec3 amb=mix(uGroundCol,uSkyCol,up*.5+.5)*mix(mix(.25,.12,uVM),1.,uSkyVis)*ao;
-  if(uVM>.5) amb=mix(vec3(dot(amb,vec3(.2126,.7152,.0722)))*vec3(1.04,1.,.94),amb,.55);   // and some of it comes by way of the ground and the walls
+#ifdef HELD
+  vec3 wp=(uBack*vec4(vView,1.)).xyz, wn=mat3(uBack)*n;
+  vec3 amb=(mix(uGroundCol,uSkyCol,up*.5+.5)*mix(.12,1.,uSkyVis)+vec3(.009,.007,.005)*(1.-uCityLightK*.9))*ao;
+  amb=mix(vec3(dot(amb,vec3(.2126,.7152,.0722)))*vec3(1.04,1.,.94),amb,.55);   // and some of it comes by way of the ground and the walls
+  // In the dark the world has mist and distance to lift it, and what is in your hands has neither, so it was a black shape against it. That
+  // close, you would make it out.
+  amb*=1.+uNight*(1.-smoothstep(.05,.45,dot(mix(uGroundCol,uSkyCol,.5),vec3(.2126,.7152,.0722))*mix(.12,1.,uSkyVis)));
+#else
+  vec3 amb=mix(uGroundCol,uSkyCol,up*.5+.5)*mix(.25,1.,uSkyVis)*ao;
+#endif
   float sunV=uSunVis, own=1.;
   if(uVM>.5){
     if(uShadeOn>.5&&dot(uSunCol,vec3(1.))>.001) sunV=worldSun();
@@ -2951,21 +3026,28 @@ void main(){
   float ownSun=mix(1.,own,uOwnK.x), ownLamp=mix(1.,own,uOwnK.y);
   vec3 vd=normalize(vView);
   vec3 r=reflect(vd,n);
-  float spec=pow(max(dot(r,uSunView),0.),mix(32.,90.,w));
+  float spec=pow(max(dot(r,uSunView),0.),mix(32.,90.,soaked));
   float fres=pow(1.-max(dot(-vd,n),0.),3.);
   // The lamps and fires light the side of it that is towards them. On what you hold a strong one is eased off, the stronger the more, as
   // your eye would: beside a fire or in a headlamp dark steel is still dark steel, with a side in shade that can be read.
-  vec3 near=uLocalLight;
-  if(uVM>.5) near/=1.+uNearEase*dot(near,vec3(.2126,.7152,.0722));
   float oneSide=clamp(length(uLampDir),0.,1.), lampN=dot(n,uLampDir/max(length(uLampDir),.001));
-  float lamp=mix(.6+.4*max(up,0.),mix(.22,.34,uVM)+mix(.95,.72,uVM)*max(lampN*.8+.2,0.)*ownLamp,oneSide)*mix(1.,ao,.7);
+#ifdef HELD
+  // The very light that falls on the world there: every lamp, fire, headlamp and torch, each from where it is. (uLocalLight is only the
+  // little your own torch throws back on it.)
+  vec3 near=(dynLights(wp,wn)+indoorLamps(wp,wn,uSkyVis,ao))*mix(1.,ownLamp,oneSide*.8)+uLocalLight*(.6+.4*max(up,0.));
+  near/=1.+uNearEase*max(dot(near,vec3(.2126,.7152,.0722))-.8,0.);
+  float lamp=mix(1.,ao,.7);
+#else
+  vec3 near=uLocalLight;
+  float lamp=mix(.6+.4*max(up,0.),.22+.95*max(lampN*.8+.2,0.)*ownLamp,oneSide)*mix(1.,ao,.7);
+#endif
   vec3 light=amb+uSunCol*ndl*sunV*ownSun*mix(.8,.95,uVM)+uFlash*(.4+.6*max(n.z,0.))+near*lamp;
   // The little that comes back off you and the ground at your feet, so the side towards you is never a flat black.
   if(uVM>.5) light+=(amb*.3+vec3(.011,.01,.0085)*ao)*(.4+.6*max(dot(n,normalize(vec3(-.35,.55,.75))),0.));
   // Metal shines and has the sky and the ground in it; wood, cloth and skin have next to none of that. Greys are the metal here, anything
   // with a colour to it is not.
   float hi=max(vCol.r,max(vCol.g,vCol.b)), metal=uVM*(1.-uCloth)*(1.-smoothstep(.12,.34,(hi-min(vCol.r,min(vCol.g,vCol.b)))/max(hi,.01)));
-  float lampSpec=oneSide*pow(max(dot(r,uLampDir/max(length(uLampDir),.001)),0.),mix(18.,60.,w));
+  float lampSpec=oneSide*pow(max(dot(r,uLampDir/max(length(uLampDir),.001)),0.),mix(18.,60.,soaked));
   vec3 c=col*light+uSunCol*spec*(mix(.12,mix(.02,.2,metal),uVM)+.9*w*(1.-.7*uCloth))*sunV*ownSun+near*lampSpec*(.05+mix(.4,.16,uVM)*w)*(1.-.75*edge*uVM)*ownLamp*(1.-.7*uCloth)+col*max(vGlow,0.);
   // Water shines at a glancing angle, but not along every edge at once: that would be an outline.
   float sheen=mix(fres,pow(1.-max(dot(-vd,normalize(vNormal)),0.),3.),uVM);
@@ -2973,7 +3055,7 @@ void main(){
   // (Brushed, not a mirror: it takes how bright the sky is more than how blue. A lamp keeps its colour.)
   if(uVM>.5) env=mix(vec3(dot(env,vec3(.2126,.7152,.0722))),env,.45);
   env=(env+near*mix(.5,.3,uVM))*ao;
-  c+=env*(sheen*w*.35*(1.-.6*uCloth)+metal*(.025+.18*sheen*(1.-w)));
+  c+=env*(sheen*w*.35*(1.-.6*uCloth)+metal*(.025+.18*sheen*(1.-soaked)));
   if(w>.01&&uRainVM>.01){
     // Drops, not a pattern: each spot gets a drop now and then, holds it a moment and loses it, every spot on its own clock.
     // Some of them run: down the gun a little way before they go. The rain keeps them coming.
@@ -3010,6 +3092,8 @@ void main(){
   }
   outCol=vec4(c,1.-uVM);
 }`;
+export const BOX_FS = boxFS(false);
+export const HELD_FS = boxFS(true);
 
 // --- Post processing --------------------------------------------------------------------------
 export const SSAO_FS = COMMON + /* glsl */`
@@ -3675,9 +3759,11 @@ export const FXAA_FS = COMMON + /* glsl */`
 in vec2 vUV;
 uniform sampler2D uTex;
 uniform vec2 uTexel;
+uniform float uSmooth;
 out vec4 outCol;
 void main(){
   vec4 cc=texture(uTex,vUV);
+  if(uSmooth<.5){ outCol=vec4(cc.rgb,1.); return; }
   float lM=cc.a;
   float lNW=textureOffset(uTex,vUV,ivec2(-1,-1)).a;
   float lNE=textureOffset(uTex,vUV,ivec2(1,-1)).a;

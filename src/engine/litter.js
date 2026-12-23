@@ -36,6 +36,8 @@ out vec3 vLocN;
 flat out float vBuilt;
 flat out float vSeed;
 flat out float vSpeed;
+flat out float vCar;
+out vec3 vCarAt;
 flat out vec3 vMPos;
 flat out float vBlock;
 void main(){
@@ -45,7 +47,7 @@ void main(){
   vWorld=p; vNormal=R*aNormal; vCol=iCol;
   // The mottle on a face is fixed to the piece: no two alike, and as fine on a big one as on a small one.
   vLoc=aPos*iSize*1.7+fract(iPos*vec3(.37,0.,.61))*9.; vLocN=aNormal;
-  vHome=vec4(0.); vLook=vec4(0.); vGlow=0.; vMetal=0.; vBuilt=0.; vSeed=0.; vSpeed=0.; vMPos=vec3(0.); vBlock=1.;
+  vHome=vec4(0.); vLook=vec4(0.); vGlow=0.; vMetal=0.; vBuilt=0.; vSeed=0.; vSpeed=0.; vCar=0.; vCarAt=vec3(0.); vMPos=vec3(0.); vBlock=1.;
   gl_Position=uViewProj*vec4(p,1.);
 }`;
 

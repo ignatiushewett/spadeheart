@@ -1,6 +1,7 @@
 // The light where you are standing, for what is in your hands: how much of the sky there is overhead, whether the sun reaches you, and the
 // lamps and fires round about, with where they are. It is worked out from the world the way the world itself is lit, and it changes
-// smoothly as you walk: nothing here goes by which block you happen to be on.
+// smoothly as you walk: nothing here goes by which block you happen to be on. (The lamps themselves light it in the world's own shader,
+// point by point; what comes of them here is which way they are, for the shade and the shine on it.)
 import { FLAGS, F_LEAF, isGlass } from '../../shared/materials.js';
 
 // Looks out over the upper half of everything, spread evenly but thickest overhead, where most of the sky's light comes from. Always the
@@ -77,6 +78,17 @@ export class HandLight {
       if (l >= R) continue;
       const a = (1 - l / R) ** 2 * .62, c = [r.lightCol[q] * a, r.lightCol[q + 1] * a, r.lightCol[q + 2] * a], w = lum(c);
       for (let j = 0; j < 3; j++) L[j] += c[j];
+      to[0] += vx / l * w; to[1] += vy / l * w; to[2] += vz / l * w;
+    }
+    // Headlamps and other people's torches: only inside the beam, as the world has it (dynLights in shaders.js).
+    const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < (r.spotN || 0); i++) {
+      const p = i * 4, q = i * 3, vx = r.spotPos[p] - x, vy = r.spotPos[p + 1] - y, vz = r.spotPos[p + 2] - z, l = Math.hypot(vx, vy, vz) || .01, R = r.spotDir[p + 3], s = r.spotPos[p + 3];
+      if (l > R + 3) continue;
+      const c = -(vx * r.spotDir[p] + vy * r.spotDir[p + 1] + vz * r.spotDir[p + 2]) / l;
+      const cone = s < 0 ? ss(.7, .9, c) * .22 + ss(.84, .99, c) * .85 : ss(.86, .94, c) * .3 + ss(.94, .993, c);
+      const a = Math.abs(s) * cone * (s < 0 ? ss(100, 12, l) * (.35 + .65 * ss(.5, 6, l)) / (1 + l * l * .0045) : 1 / (1 + l * l * .014)) * ss(R + 3, R, l), b = [r.spotCol[q] * a, r.spotCol[q + 1] * a, r.spotCol[q + 2] * a], w = lum(b);
+      for (let j = 0; j < 3; j++) L[j] += b[j];
       to[0] += vx / l * w; to[1] += vy / l * w; to[2] += vz / l * w;
     }
     // How one-sided it all is: 1 is a single lamp, 0 the same from everywhere.

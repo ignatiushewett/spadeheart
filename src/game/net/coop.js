@@ -439,7 +439,7 @@ export class Coop {
     w.cs.forEach((s, i) => { if (g.campSim.state[i]) g.campSim.state[i].status = s; });
     g.npcs.list.length = 0;
     g.dogs.reset();
-    g.npcs.followers.length = 0;
+    g.npcs.followers.length = g.npcs.lost.length = 0;
     g.npcs.camps.forEach((c) => { c.active = false; c.npcs = []; c.guards = []; });
     g.stats = { shots: 0, jobs: 0, placed: 0 };
     P.reset();

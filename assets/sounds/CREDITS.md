@@ -80,6 +80,28 @@ Public domain recordings from Wikimedia Commons (https://commons.wikimedia.org),
 | records/avalon_1920.ogg | Avalon, Al Jolson, 1920 (Jolson, Rose, DeSylva) | Al Jolson - Avalon (1920).ogg |
 | records/wreck_of_the_old_97_1924.ogg | Wreck of the Old 97, Vernon Dalhart, 1924 (traditional) | Wreck Of The Old 97 Vernon Dalhart (1924).oga |
 
+From the Internet Archive (https://archive.org), trimmed, level matched and made mono. These are in the public domain in the United States. In countries where a song is protected until 70 years after its writers' deaths, most of them are not: only Oh! Susanna, Row, Row, Row, Yes Sir, That's My Baby and The Charleston pass that too.
+
+Records released by 1925 (US protection of a recording from 1923 to 1946 ends after 100 years):
+
+| File | Recording | Source |
+|---|---|---|
+| records/charleston_1923.mp3 | The Charleston, Arthur Gibbs and His Gang, 1923 (Johnson, Mack, 1923) | https://archive.org/details/1923-USA-Archives-1923-10-10-Arthur-Gibbs-Gang-The-Charleston |
+| records/whatll_i_do_1924.mp3 | What'll I Do, Paul Whiteman and His Orchestra, 1924 (Berlin, 1923) | https://archive.org/details/1924-USA-Archives-1924-03-11-Paul-Whiteman-Orch-What-ll-I-Do |
+| records/yes_sir_thats_my_baby_1925.mp3 | Yes Sir, That's My Baby, Lee Morse, 1925 (Donaldson, Kahn, 1925) | https://archive.org/details/YesSirThatsMyBaby1925 |
+
+Soundtracks of Soundies, films for coin-operated film jukeboxes, 1940 to 1947. A film's soundtrack goes with the film, and a film of those years had to be renewed after 28. No renewal by the makers of these was found in the Catalog of Copyright Entries, Motion Pictures, 1967 to 1975. The songs were published by 1930, and are free after 95 years:
+
+| File | Recording | Source |
+|---|---|---|
+| records/aint_misbehavin_1941.mp3 | Ain't Misbehavin', Fats Waller and His Rhythm, 1941 (Waller, Brooks, Razaf, 1929) | https://archive.org/details/xd-38984c-official-films-african-americanand-southern-soundies-vwr |
+| records/i_cant_give_you_anything_but_love_1941.mp3 | I Can't Give You Anything but Love, Carolyn Marsh with Ray Bloch and His Orchestra, 1941 (McHugh, Fields, 1928) | https://archive.org/details/SoundieO |
+| records/oh_susanna_1940s.mp3 | Oh! Susanna, with Ring, Ring the Banjo, The Charioteers, 1940s (Foster, 1848 and 1851) | https://archive.org/details/xd-38984c-official-films-african-americanand-southern-soundies-vwr |
+| records/row_row_row_1940s.mp3 | Row, Row, Row, singers not named, 1940s (Monaco, Jerome, 1912) | https://archive.org/details/SoundieC |
+| records/shine_1942.mp3 | Shine, Louis Armstrong and His Orchestra, 1942 (Dabney, Mack, 1910; Brown, 1924) | https://archive.org/details/1083SoundieShineLouisArmstrong |
+| records/some_of_these_days_1942.mp3 | Some of These Days, Maxine Sullivan, 1942 (Brooks, 1910) | https://archive.org/details/ZDMaIZZhlMzHAjjfFECUQXFtqs2Irh |
+| records/stardust_1940s.mp3 | Stardust, singer not named, 1940s (Carmichael, 1927; Parish, 1929) | https://archive.org/details/SoundieJ |
+
 ## Motorcycles and settlement sounds
 
 Freesound recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), trimmed, faded and level matched in 48 kHz mono. Engine loops use egomassive’s edit of Allen Cote’s Harley_01. Vendor coins reuse the existing BigSoundBank recording.
@@ -112,3 +134,20 @@ merchant_1.mp3 to merchant_10.mp3 are cut from [Female merchant voices](https://
 ## Settlement voices, `sfx/voice/talk/`
 
 222 short lines from [GLOBE](https://huggingface.co/datasets/MushanW/GLOBE), built on [Mozilla Common Voice](https://commonvoice.mozilla.org/), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Changed: cut to single lines, filtered, level matched and encoded as 16 kHz mono mp3. Each file name starts with the speaker (m or f, and a number).
+
+## The prologue, `sfx/prologue/`
+
+Freesound and BigSoundBank recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The game cuts them, and takes the top off them with distance, as it plays them.
+
+| File in `sfx/prologue/` | Source |
+|---|---|
+| engine_a.wav, engine_b.wav | [lovretta · 141240, Renault 19 underhood acceleration](https://freesound.org/people/lovretta/sounds/141240/): 46.1–49.25 s and 44.7–46.8 s, brought to one steady pitch, evened out and looped, 32 kHz mono |
+| bren.mp3 | [craigsmith · 675591, distant sound of a Bren machine gun](https://freesound.org/people/craigsmith/sounds/675591/) |
+| rifle_shot.mp3 | [Resaural · 541164, Distant Gunshot](https://freesound.org/people/Resaural/sounds/541164/) |
+| firefight.mp3 | [TheBuilder15 · 404334, Firefight](https://freesound.org/people/TheBuilder15/sounds/404334/) |
+| blasts.mp3 | [Johnnyfarmer · 209769, Explosion Distant](https://freesound.org/people/Johnnyfarmer/sounds/209769/) |
+| blast_big.mp3 | [unfa · 156500, Big Far Explosion](https://freesound.org/people/unfa/sounds/156500/) |
+| blast_echo.ogg | [BigSoundBank #1023, Explosion far away #1](https://bigsoundbank.com/explosion-far-away-s1023.html) |
+| collapse.mp3 | [craigsmith · 845932, Building Collapse](https://freesound.org/people/craigsmith/sounds/845932/) |
+| car_dies.wav | engine_a.wav as above, slowed, broken up and stopped; then [craigsmith · 437995, Rattling Car Won't Start](https://freesound.org/people/craigsmith/sounds/437995/), 1.3–2.75 s. The rest of it is made |
+| car_locked_1.wav to car_locked_3.wav | [TheKaiza · 782360, Car Door Handle Locked](https://freesound.org/people/TheKaiza/sounds/782360/): 0.92–1.62, 3.15–3.95 and 4.5–5.2 s, level matched, 32 kHz mono |

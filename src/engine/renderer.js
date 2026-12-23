@@ -11,12 +11,16 @@ import { PALETTE } from '../shared/materials.js';
 export const QUALITY = {
   // For old or weak machines: half resolution, small shadows, a short view, fewer of the dead about, and none of the extras (no grass
   // blades, nothing swaying in the wind, no dripping water).
-  potato: { name: 'Potato', shadow: 512, cascades: 2, ssao: false, rays: false, motion: true, dof: false, volume: false, scale: .5, view: 128, cap: 4000, grass: false, sway: 0, drips: false, grassWave: false, grain: .05 },
-  low: { name: 'Low', shadow: 1024, cascades: 2, ssao: false, rays: false, motion: false, dof: false, volume: false, scale: .85, view: 224, sway: 1, drips: true },
-  medium: { name: 'Medium', shadow: 1536, cascades: 3, ssao: false, rays: false, motion: false, dof: true, volume: true, scale: 1, view: 288, sway: 1, drips: true },
-  high: { name: 'High', shadow: 2048, cascades: 3, ssao: true, rays: false, motion: false, dof: true, volume: true, scale: 1, view: 320, sway: 1, drips: true },
-  ultra: { name: 'Ultra', shadow: 4096, cascades: 3, ssao: true, rays: true, motion: false, dof: true, volume: true, scale: 1, view: 416, sway: 1, drips: true },
+  potato: { name: 'Potato', shadow: 512, cascades: 2, ssao: false, rays: false, motion: true, dof: false, volumetric: false, scale: .5, view: 128, cap: 4000, grass: false, sway: 0, drips: false, grassWave: false, grain: .05 },
+  low: { name: 'Low', shadow: 1024, cascades: 2, ssao: false, rays: false, motion: false, dof: false, volumetric: false, scale: .85, view: 224, sway: 1, drips: true },
+  medium: { name: 'Medium', shadow: 1536, cascades: 3, ssao: false, rays: false, motion: false, dof: true, volumetric: true, scale: 1, view: 288, sway: 1, drips: true },
+  high: { name: 'High', shadow: 2048, cascades: 3, ssao: true, rays: false, motion: false, dof: true, volumetric: true, scale: 1, view: 320, sway: 1, drips: true },
+  ultra: { name: 'Ultra', shadow: 4096, cascades: 3, ssao: true, rays: true, motion: false, dof: true, volumetric: true, scale: 1, view: 416, sway: 1, drips: true },
 };
+// The parts of it that are settings of their own (Settings > Graphics), as each level has them. `aa` is how edges are smoothed: off, fxaa
+// (a pass over the finished picture) or super (drawn at twice the size as well, and averaged down).
+const PARTS = { shadow: 2048, ssao: true, rays: true, volumetric: true, bloom: true, grass: true, aa: 'fxaa', scale: 1, view: 320, motion: false, dof: true };
+export const qualityParts = (key) => { const q = QUALITY[key] || QUALITY.high; return Object.fromEntries(Object.entries(PARTS).map(([k, v]) => [k, q[k] ?? v])); };
 
 // The light through the day: the sun, the sky overhead, the horizon and what comes back off the ground, by day, at dusk and at night.
 // `hours` is when it turns, by the evening clock (the morning is the same backwards; the sun sets at 18): the sun starts to fail, is gone,
@@ -38,7 +42,7 @@ const CLEAR = .004;   // the haze of a dry day, which the sky is painted with as
 // The picture as a whole: how much light it is exposed for, how bright it comes out after grading, and how much of the mist, and of each part
 // of the rain (in the air, falling, on the ground, on what you are holding), there is against what the weather asks for. Falling rain is
 // see-through by day (rainByDay), where at night the streaks are all there is to see of it.
-export const PICTURE = { exposure: .748, gain: 1.2, mist: 1.25, rainMist: 2, rainFalling: .75, rainByDay: .75, rainGround: 1.25, handsWet: 2, handsRain: .75, handsEase: .34, handsShade: 1, lampVeil: 2, lampGlow: 14 };
+export const PICTURE = { exposure: .748, gain: 1.2, mist: 1.25, rainMist: 2, rainFalling: .75, rainByDay: .75, rainGround: 1.25, handsWet: 2, handsRain: .75, handsEase: .34, handsNight: 1.7, handsShade: 1, lampVeil: 2, lampGlow: 14 };
 
 // The sky you look at, as against the light it gives (SKY): how light it is and how much heat haze is in it, how much of it is cloud on a dry day, how much
 // shape there is to them, and how fast they go over.
@@ -49,6 +53,8 @@ const DOME = { w: 2048, h: 640, strips: 64, noise: 96 };   // the picture of the
 // of it, by `full` all of it, and it comes with the dark. The first four are PICTURE's, for then; the next two SKY.fog's; `blue` is how cold
 // the whole picture turns, and `vibrance` how much stronger the colours are. `amount` 0 does without.
 export const WET_NIGHT = { amount: 1, from: .3, full: .8, mist: 2, rainMist: 3, rainFalling: 2.1, rainGround: 1.3, fog: 1, mistLeft: 2, blue: .617, vibrance: 1.2 };
+
+const NONE = [0, 0, 0, 0];
 
 class Program {
   constructor(gl, vs, fs, name) {
@@ -133,6 +139,7 @@ export class Renderer {
     this.pLitter = P(LITTER_VS, litterShader(SH.CUBE_FS), 'litter');
     this.pSprite = P(SH.SPRITE_VS, SH.SPRITE_FS, 'sprite');
     this.pBox = P(SH.BOX_VS, SH.BOX_FS, 'box');
+    this.pHeld = P(SH.BOX_VS, SH.HELD_FS, 'held');
     this.pHeldShadow = P(SH.HELD_SHADOW_VS, SH.SHADOW_FS, 'heldShadow');
     this.pSSAO = P(SH.FS_VS, SH.SSAO_FS, 'ssao');
     this.pBlurAO = P(SH.FS_VS, SH.BLUR_AO_FS, 'blurAO');
@@ -275,6 +282,8 @@ export class Renderer {
 
   applyQuality(key, overrides = {}) {
     this.quality = { ...QUALITY[key], ...overrides };
+    // Small shadow maps are spread over two distances rather than three: a third would be too coarse to be worth drawing.
+    if (overrides.shadow) this.quality.cascades = overrides.shadow <= 1024 ? 2 : 3;
     this.createShadowMaps();
     this.width = 0; // force target rebuild
   }
@@ -330,8 +339,11 @@ export class Renderer {
     // edge far better than FXAA can alone. Exactly twice, so the last pass's filtering is a clean average of four. Held back on a screen
     // big enough that it would be more than the card could take.
     const ssk = this.superK > 1 ? (cw * ch * 4 <= 1e7 ? 2 : cw * ch * 2.25 <= 1e7 ? 1.5 : 1) : 1;
-    const sw = Math.max(64, Math.floor(cw * this.quality.scale * ssk));
-    const sh = Math.max(64, Math.floor(ch * this.quality.scale * ssk));
+    this.over = ssk;
+    // A resolution of its own (Settings > Display): the world is drawn that tall, and stretched to fill the window. The interface stays sharp.
+    const rk = this.quality.lines ? Math.min(1, this.quality.lines / ch) : 1;
+    const sw = Math.max(64, Math.floor(cw * this.quality.scale * rk * ssk));
+    const sh = Math.max(64, Math.floor(ch * this.quality.scale * rk * ssk));
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
     if (sw === this.width && sh === this.height) return;
     this.width = sw; this.height = sh;
@@ -690,6 +702,7 @@ export class Renderer {
     if (p.u.uMoon) gl.uniform1f(p.u.uMoon, this.sky.isSun ? 0 : 1);
     if (p.u.uRainSky) gl.uniform1f(p.u.uRainSky, this.rain || 0);
     if (p.u.uMurk) gl.uniform3fv(p.u.uMurk, this.murk());
+    if (p.u.uDawn) gl.uniform4fv(p.u.uDawn, this.dawn || NONE);
     // Your eyes opening up indoors do not touch it: the sky stays as it is, whatever you are standing under.
     gl.uniform4f(p.u.uHeaven, H.light / Math.max(1, this.exposure || 1), H.warm, H.shape, 1);
   }
@@ -736,7 +749,7 @@ export class Renderer {
     if (u.uFogDensity) gl.uniform1f(u.uFogDensity, this.underwater ? .09 : s.fogDensity);
     if (u.uAir) {
       // The same mist drawMist lays down, taken as even: its banks come to about two fifths of their full thickness, more where rain fills the gaps.
-      const a = this.airNow(), k = a.dens * (.42 + .4 * Math.min(1, a.haze)), on = this.quality.volume ? 1 : 0;
+      const a = this.airNow(), k = a.dens * (.42 + .4 * Math.min(1, a.haze)), on = this.quality.volumetric ? 1 : 0;
       gl.uniform3f(u.uAir, k * on, k * (PICTURE.lampVeil + 1 - on), PICTURE.lampGlow);
     }
     if (u.uTime) gl.uniform1f(u.uTime, this.time);
@@ -1134,7 +1147,7 @@ export class Renderer {
   // and the same drop was bright against a wall and gone against the sky beside it.
   drawMist() {
     const gl = this.gl, f = this.fbos, w = this.width, h = this.height;
-    if (!this.quality.volume) return;
+    if (!this.quality.volumetric) return;
     const air = this.airNow(), bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
@@ -1449,8 +1462,8 @@ export class Renderer {
     const sceneTex = f.cine.tex;
 
     // Bloom pyramid
-    const chain = f.bloom;
-    {
+    const chain = f.bloom, glow = q.bloom !== false;
+    if (glow) {
       target(chain[0]);
       const p = this.pBright.use();
       bind(0, sceneTex);
@@ -1534,7 +1547,7 @@ export class Renderer {
       gl.uniform1i(p.u.uRays, 3);
       gl.uniform1f(p.u.uExposure, this.exposure * PICTURE.exposure * (this.brightness || 1));
       if (p.u.uGrain) gl.uniform1f(p.u.uGrain, this.grain ?? .3);
-      gl.uniform1f(p.u.uBloomAmt, .075);
+      gl.uniform1f(p.u.uBloomAmt, glow ? .075 : 0);
       gl.uniform3fv(p.u.uSunCol, this.sky.sunCol);
       gl.uniform3f(p.u.uFlareData, su, sv, flareVis);
       gl.uniform1f(p.u.uAspect, w / h);
@@ -1559,6 +1572,7 @@ export class Renderer {
     bind(0, f.composite.tex);
     gl.uniform1i(p.u.uTex, 0);
     gl.uniform2f(p.u.uTexel, 1 / w, 1 / h);
+    gl.uniform1f(p.u.uSmooth, q.aa === 'off' ? 0 : 1);
     fs();
     gl.activeTexture(gl.TEXTURE0);
     gl.depthMask(true);

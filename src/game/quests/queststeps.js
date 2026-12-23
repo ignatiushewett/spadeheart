@@ -63,6 +63,8 @@ export function stepsOf(j, ctx = {}) {
   const done = j.status && j.status !== 'active';
   const where = String(j.where || '').split(/,| · /)[0] || 'the place on your map';
   let all;
+  // (Whoever you knew: in any order, so all of them are up at once.)
+  if (j.type === 'reunion') return j.people.filter((p) => !p.gone).map((p) => ({ text: `Find ${p.name}, your ${p.bond.toLowerCase()}`, done: !!p.met, count: '', kind: 'req' }));
   if (j.type === 'visit') all = [[j.leader ? `Introduce yourself to ${j.leaderName || 'whoever runs the place'}` : j.title, false]];
   else if (j.intro) {
     all = [[`Introduce yourself to ${j.leaderName || 'the leader'}`, true], [S[1] || `Clear the ${j.side || ''} approach`.replace('  ', ' '), done, `${j.got} / ${j.need}`],

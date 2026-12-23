@@ -8,11 +8,11 @@
 import { lookOf } from '../people/people.js';
 import { SAYS, ASKS, ANSWERS } from './voicelines.js';
 
-// The recorded lines, in two parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
-// over their heads. `greet` is a line said straight to you as you start talking to somebody. With both off, as they are for now, the
-// settlements chat in words over their heads with the usual blips, and only the traders are recorded; the rest is not even fetched. Both
-// can be turned on in F4 > Sound.
-export const CHATTER = { on: false, greet: false };
+// The recorded lines, in three parts. `on` is the world's own: people talking across the yard, in the bar and in the hall, and the words
+// over their heads. `greet` is a line said straight to you as you start talking to somebody. `vendors` is the traders' own lines, over the
+// counter and as you walk up. With all of it off, as it is for now, everyone talks in the usual blips and nothing recorded is even fetched.
+// Each can be turned on in F4 > Sound.
+export const CHATTER = { on: false, greet: false, vendors: false };
 
 // For a man and for a woman: what starts a conversation or carries it on, and what does for an answer.
 const OPEN = {}, REPLY = {};
@@ -54,8 +54,8 @@ export class CampVoices {
     this.had = new Set();
   }
 
-  // The files there are to have, with the chatter as it is set now: the traders' always, the rest only if it is heard at all.
-  wanted() { return FILES.filter((f) => !this.had.has(f[0]) && (CHATTER.on || CHATTER.greet || !f[1].startsWith('talk/'))); }
+  // The files there are to have, as things are set now: only what is going to be heard.
+  wanted() { return FILES.filter((f) => !this.had.has(f[0]) && (f[1].startsWith('talk/') ? CHATTER.on || CHATTER.greet : CHATTER.vendors)); }
   // Something to load: at the start, and again if the chatter is turned on later.
   get due() { return !this.loading && this.wanted().length > 0; }
 
@@ -166,10 +166,11 @@ export class CampVoices {
     if (shop === was) return;
     this.shop = shop;
     if (shop) { this.money = P.scrip; this.serve(shop, t, 60); }
-    else if (!was.dead && this.money !== P.scrip) this.tell(was, pick(VENDOR.thanks[sexOf(was)]));
+    else if (CHATTER.vendors && !was.dead && this.money !== P.scrip) this.tell(was, pick(VENDOR.thanks[sexOf(was)]));
   }
 
   serve(n, t, gap) {
+    if (!CHATTER.vendors) return false;
     const me = this.about(n);
     if (t - me.served < gap || !this.tell(n, pick(VENDOR.serve[sexOf(n)]))) return false;
     me.served = t;

@@ -256,7 +256,7 @@ export class Backdrop {
     this.burning = [];
     g.campSim.reset();
     for (const c of g.npcs.camps) Object.assign(c, { active: false, npcs: [], guards: [] });
-    g.npcs.list.length = g.npcs.followers.length = 0;
+    g.npcs.list.length = g.npcs.followers.length = g.npcs.lost.length = 0;
     Object.assign(g.npcs, { showcase: true, fight: null });
     g.dogs.reset();
     g.campSim.alarm = null; g.campSim.alarmLevel = 0;

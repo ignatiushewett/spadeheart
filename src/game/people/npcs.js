@@ -8,7 +8,7 @@ import { loftWay } from '../../shared/outposts.js';
 import { RISE, twoBeds } from '../../shared/refuge.js';
 import { wordFrom } from '../map/places.js';
 import { lookOf, plainly } from './people.js';
-import { ITEMS, RUMORS, randomName, buildStock, pickFocus, CITIZENSHIP, papersFor, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from '../player/items.js';
+import { ITEMS, ROCKET_SPEED, RUMORS, randomName, buildStock, pickFocus, CITIZENSHIP, papersFor, SURVIVOR_NAMES, SURVIVOR_SURNAMES } from '../player/items.js';
 import { NPC_WEAPON, WARDROBE } from '../../engine/actors.js';
 import { isGlass as isGlassId, M, MOVING } from '../../shared/materials.js';
 import { civilianPhase, localExchange } from '../camps/camplife.js';
@@ -47,6 +47,7 @@ const SENTRY_PACE = 1.6;      // blocks a second: a slow, watchful walk
 const SENTRY_PAUSE = 6;       // seconds stood at each end of the beat, give or take
 const SPECIFIC = new Set([...Object.values(CAMP_TALK).flat(), ...Object.values(LORE).flatMap((l) => (l.barks ? Object.values(l.barks).flat() : []))]);
 import { makePersona } from './dialogue.js';
+import { BONDS } from './reunions.js';
 import { jobText } from '../quests/jobtext.js';
 import { returningToNpc, welcomeOf, fill } from '../quests/queststeps.js';
 import { REQUESTS, NEED, requestKind, requestText } from '../quests/requests.js';
@@ -387,6 +388,7 @@ export class NPCs {
     this.shotsBark = 0;
     this.pathBudget = 0;
     this.followers = [];
+    this.lost = [];    // people you knew before all this, at the first settlement you come to, until you have found them (startingGroup)
     this.trail = [];   // where you have walked lately, for your companions to follow
     this.raiders = [];
     this.raidT = 40;
@@ -2143,6 +2145,7 @@ export class NPCs {
 
   // On the crew's own channel: you, or one of them.
   crewSay(n, text) {
+    if (n && this.lost.includes(n)) return;    // not on your channel until you have found them
     // The group signs off with "Over", the same as you.
     if (n) {
       text = text.replace(/\bOut\.$/, 'Over.');
@@ -2237,20 +2240,22 @@ export class NPCs {
     setTimeout(() => { if (g.state === 'play' && !n.dead) this.crewSay(n, text); }, 4000 + rand() * 5000);
   }
 
-  // Who you already had when it all started: none, one or two people from your own settlement, family or old friends, already on your
-  // frequency. They are at home in the camp when you wake, and stay there until you ask them along.
-  startingGroup(c) {
+  // Who you already had when it all started: none, one or two people from your own settlement, family or old friends. They are at home in the
+  // camp when you wake, already on your frequency, and stay there until you ask them along. `apart`: you have come in off the road, and
+  // neither of you has known since before the outbreak whether the other was alive. They are not with you until you have found them, and
+  // finding them is a quest of its own.
+  startingGroup(c, apart = false) {
     const r = rand(), count = r < .3 ? 0 : r < .75 ? 1 : 2;
     if (!count) return;
     const pool = this.list.filter((n) => n.kind === 'resident' && n.camp === c.id && !n.dead && !n.kid && !n.patient && !n.clinic && !n.mech && !n.doctor && !n.evacuee);
-    const bonds = ['Sibling', 'Cousin', 'Partner', 'Old friend', 'Childhood friend', 'Neighbour', 'Workmate', 'Roommate'];
+    const bonds = [...BONDS];
     for (let k = 0; k < count && pool.length; k++) {
       const n = pool.splice(Math.floor(rand() * pool.length), 1)[0];
       if (!this.recruit(n, true)) break;
       n.bond = bonds.splice(Math.floor(rand() * bonds.length), 1)[0];
       // Family has your surname.
       const you = String(this.g.player.charName || '').split(' ');
-      if ((n.bond === 'Sibling' || n.bond === 'Cousin') && you.length > 1) {
+      if (n.bond === 'Sibling' && you.length > 1) {
         let firstName = n.name.split(' ')[0];
         if (firstName === you[0]) firstName = pickOf(SURVIVOR_NAMES.filter((q) => q !== you[0]));
         n.name = `${firstName} ${you.slice(1).join(' ')}`;
@@ -2261,7 +2266,24 @@ export class NPCs {
       if (crewArmourTier(n) > 0) n.variant = wardrobeRow(['civ']);
       n.purse = Math.floor(rand() * 8);
       n.order = 'camp'; n.orderCamp = c.id; n.atCamp = true;
+      if (apart) { this.followers.splice(this.followers.indexOf(n), 1); this.lost.push(n); }
     }
+    if (this.lost.length) { this.g.jobs.startReunion(c, this.lost); this.g.saveGame(); }
+  }
+
+  // Found: they are with you from here on. come: they will be at the gate when you go out; otherwise they stay where they are until asked.
+  reunite(n, come) {
+    const i = this.lost.indexOf(n);
+    if (i < 0) return;
+    this.lost.splice(i, 1);
+    n.slot = this.followers.length * 2.1 + 1;
+    n.joined = this.g.day;
+    this.followers.push(n);
+    if (come) {
+      const c = this.g.horde.inCamp(n.x, n.z, 0);
+      n.order = c ? 'gate' : null; n.gateCamp = c ? c.id : null; n.atCamp = false;
+    }
+    this.g.jobs.found(n);
   }
 
   recruit(n, quiet = false) {
@@ -2292,8 +2314,8 @@ export class NPCs {
   }
 
   // Your companions, for the save: who they are, what they carry, how hurt they are, and where they stand.
-  followersToSave() {
-    return this.followers.filter((n) => !n.dead).map((n) => ({
+  followersToSave(list = this.followers) {
+    return list.filter((n) => !n.dead).map((n) => ({
       name: n.name, weapon: n.weaponName || null, variant: n.variant, look: lookOf(n), personaId: n.personaId, loreId: n.loreId, hp: n.hp, maxHp: n.maxHp, title: n.title || null,
       camp: n.camp, home: n.home ?? n.camp, campKey: n.campKey, campName: n.campName, personaSeed: n.personaSeed, hired: !!n.hired,
       purse: n.purse || 0, joined: n.joined ?? null, kills: n.kills || 0, gunFrom: n.gunFrom || null, marketHire: !!n.marketHire,
@@ -2302,8 +2324,8 @@ export class NPCs {
     }));
   }
 
-  followersFromSave(list) {
-    this.followers.length = 0;
+  followersFromSave(list, into = this.followers) {
+    into.length = 0;
     for (const d of list || []) {
       const n = new NPC('follower', d.x, d.y, d.z, { name: d.name, weapon: d.weapon, variant: d.variant, hp: d.maxHp || d.hp, title: d.title || undefined, campKey: d.campKey, campName: d.campName, personaSeed: d.personaSeed });
       if (d.look != null) n.look = d.look;
@@ -2315,7 +2337,7 @@ export class NPCs {
       n.bond = d.bond || null; n.gateCamp = d.gateCamp ?? null;
       if (n.name && !n.name.includes(' ')) n.name = `${n.name} ${SURVIVOR_SURNAMES[(n.personaSeed >>> 3) % SURVIVOR_SURNAMES.length]}`;
       this.list.push(n);
-      this.followers.push(n);
+      into.push(n);
     }
   }
 
@@ -2832,7 +2854,7 @@ export class NPCs {
     const { n, sx, sy, sz, dx, dy, dz, d } = shot, ux = dx / d, uy = dy / d, uz = dz / d;
     n.yaw = n.ys = Math.atan2(dx, dz); n.aim = 1.2; n.busyT = 3;
     const st0 = shot.start ?? 2.2;
-    g.player.projectiles.push({ kind: 'rocket', hostile: true, loud: true, x: sx + ux * st0, y: sy + uy * st0, z: sz + uz * st0, vx: ux * 58, vy: uy * 58, vz: uz * 58, t: 0, fuse: 6, radius: 7, strength: 40, dmg: 380 });
+    g.player.projectiles.push({ kind: 'rocket', hostile: true, loud: true, x: sx + ux * st0, y: sy + uy * st0, z: sz + uz * st0, vx: ux * ROCKET_SPEED, vy: uy * ROCKET_SPEED, vz: uz * ROCKET_SPEED, t: 0, fuse: 2.3, radius: 7, strength: 40, dmg: 380 });
     g.audio.rocketLaunch(sx, sy, sz);
     g.particles.sprite(1, sx + ux * 1.6, sy + uy * 1.6, sz + uz * 1.6, 0, 0, 0, .6, 3, 9, 5, 2, 1, .08);
     g.ui.floatSay(n, pickOf(['Rocket out!', 'Backblast clear!', 'Heads down, rocket!', 'Eat this!']), 2);
@@ -3693,7 +3715,7 @@ export class NPCs {
     if (this.startFor != null) {
       const c = this.g.layout.camps[this.startFor];
       if (!c) this.startFor = null;
-      else if (this.list.some((n) => n.kind === 'resident' && n.camp === c.id)) { this.startFor = null; this.startingGroup(c); }
+      else if (this.list.some((n) => n.kind === 'resident' && n.camp === c.id)) { this.startFor = null; this.startingGroup(c, this.startApart); this.startApart = false; }
     }
     this.frameN = (this.frameN || 0) + 1;
     for (const c of g.layout.camps) {
@@ -3703,6 +3725,14 @@ export class NPCs {
       if (!this.showcase && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && !P.discovered[c.id] && g.campSim.state[c.id].status === 'holding') {
         P.discovered[c.id] = true;
         g.ui.banner(c.name, c.blurb);
+      }
+      // Come in off the road for the first time: the introduction starts here, and whoever you know here turns up.
+      if (P.dlg.flags.introDue === c.id && !this.showcase && !g.coop && P.x > c.x0 && P.x < c.x1 && P.z > c.z0 && P.z < c.z1 && g.campSim.state[c.id].status === 'holding') {
+        delete P.dlg.flags.introDue;
+        g.jobs.startVisit(c);
+        this.startFor = c.id;
+        this.startApart = true;
+        g.saveGame();
       }
       const st = this.camps[c.id];
       if (st.active) {
@@ -5841,6 +5871,8 @@ export class NPCs {
     }
     g.horde.addBody(n.x, n.y, n.z, n.yaw, clothesOf(n), !!n.headless, 0, n.kid, lookOf(n));
     if (n.task && n.task.poi && n.task.poi.by === n) n.task.poi.by = null;
+    const li = this.lost.indexOf(n);
+    if (li >= 0) { this.lost.splice(li, 1); this.leaveVisit(n); g.ui.toast(`${n.name} is dead.`, 'bad', 7); }
     const fi = this.followers.indexOf(n);
     if (fi >= 0) {
       this.followers.splice(fi, 1); this.leaveVisit(n);
@@ -7350,8 +7382,38 @@ export class Jobs {
     const P = this.g.player, lead = LORE[c.key].cast.find((m) => m.role === 'leader');
     P.dlg.flags.introStarted = c.id;
     this.active.push({ id: this.nextId++, type: 'visit', leader: true, leaderName: lead ? lead.name : '', campId: c.id, title: `Welcome to ${c.name}`,
-      desc: `You came in with nothing. ${lead ? `${lead.name}, ${lead.title.charAt(0).toLowerCase()}${lead.title.slice(1)},` : 'Whoever'} runs ${c.name.replace(/\.$/, '')}: go and introduce yourself, and they will get you set up.`,
+      desc: `You came in with next to nothing. ${lead ? `${lead.name}, ${lead.title.charAt(0).toLowerCase()}${lead.title.slice(1)},` : 'Whoever'} runs ${c.name.replace(/\.$/, '')}: go and introduce yourself, and they will get you set up.`,
       reward: 0, status: 'active', x: c.boss.x + .5, z: c.boss.z + .5, y: STREET_Y });
+  }
+
+  // People you knew, somewhere in here (npcs.startingGroup). It points at whichever of them is nearest until you have spoken to them all.
+  startReunion(c, people) {
+    const name = c.name.replace(/\.$/, ''), who = people.map((n) => `${n.name}, your ${n.bond.toLowerCase()}`), one = people.length === 1, P = people[0];
+    this.active.push({ id: this.nextId++, type: 'reunion', campId: c.id, title: one ? 'A Familiar Face' : 'Familiar Faces', people: people.map((n) => ({ pid: contactId(n), name: n.name, bond: n.bond, met: false })),
+      desc: `You have not heard from ${who.join(', or ')}, since before the outbreak. ${one ? 'There is somebody by that name' : 'Both names are'} on the register at ${name}. Go and find them.`,
+      reward: 0, status: 'active', x: P.x, z: P.z, y: P.y });
+  }
+
+  found(n) {
+    for (const j of this.active) if (j.type === 'reunion') for (const p of j.people) if (p.pid === contactId(n)) p.met = true;
+  }
+
+  reunionStep(j, dt) {
+    const g = this.g, P = g.player;
+    let near = null, best = Infinity;
+    for (const p of j.people) {
+      if (p.met || p.gone) continue;
+      const n = g.npcs.lost.find((m) => contactId(m) === p.pid);
+      if (!n) { p.gone = true; continue; }
+      const d = Math.hypot(n.x - P.x, n.z - P.z);
+      if (d < best) { best = d; near = n; }
+    }
+    if (near) { j.x = near.x; j.z = near.z; j.y = near.y; return; }
+    // Everyone is accounted for. Left up a moment once you are out of the conversation, so the last of it is seen to be ticked.
+    j.unmarked = true;
+    if (g.ui.modal || (j.over = (j.over || 0) + dt) < 3) return;
+    this.active.splice(this.active.indexOf(j), 1);
+    if (j.people.some((p) => p.met)) g.ui.toast(`Quest complete: ${j.title}`, 'good');
   }
 
   // Done the leader's job, or never had to (a save from before there was one).
@@ -7695,6 +7757,7 @@ export class Jobs {
       if (returningToNpc(j)) this.followGiver(j);
       if (j.status !== 'active') continue;
       if (j.type === 'courier') { this.courierStep(j, dt); continue; }
+      if (j.type === 'reunion') { this.reunionStep(j, dt); continue; }
       const d = Math.hypot(P.x - j.x, P.z - j.z);
       if (!j.reached && d < (REACH[j.type] || 0) && (j.type !== 'bounty' || j.spawned)) j.reached = true;
       if (j.type === 'defend') continue;

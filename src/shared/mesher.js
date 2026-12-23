@@ -24,7 +24,8 @@ TREE_LEAF[M.LEAF] = TREE_LEAF[M.LEAF2] = TREE_LEAF[M.LEAF3] = 1;
 const WAVE = new Uint8Array(256);
 WAVE[M.GRASS] = WAVE[M.GRASS2] = WAVE[M.GRASS_DRY] = 1;
 
-export function makeMesher(L, stumpKind) {
+// seams: at a distance too, the side of grass beside anything that is not is drawn (it stands a little proud, and there is a slit otherwise).
+export function makeMesher(L, stumpKind, seams = false) {
   const { height, terr, lot, edge, ground } = L;
   const mask = new Int32Array(CS * CS);
   const opaque = { buf: new Uint8Array(1 << 21), n: 0 };
@@ -165,7 +166,7 @@ export function makeMesher(L, stumpKind) {
             const selfG = FLAGS[id] & F_GLASS, nbG = nb !== 0 && (FLAGS[nb] & F_GLASS);
             let vis;
             if (lod) {
-              vis = nb === 0 || false;
+              vis = nb === 0 || (seams && ny === 0 && !!WAVE[id] && !WAVE[nb] && !at(x, y + 1, z) && !at(x + nx, y + 1, z + nz));
               // Interior air: nothing up close to see it, so drop the face.
               if (vis) {
                 const wy = oy + y + ny;
@@ -204,7 +205,7 @@ export function makeMesher(L, stumpKind) {
               const a0 = ao(c0, c2, s(-1, -1)), a1 = ao(c1, c2, s(1, -1)), a2 = ao(c1, c3, s(1, 1)), a3 = ao(c0, c3, s(-1, 1));
               // Sky term: fraction of nearby columns that are open above this face. The side of grass beside a path is lit as its top
               // is: the strip of it that shows when the wind lifts it is above the ground beside it, not down in it.
-              const lip = !lod && ny === 0 && WAVE[id];
+              const lip = (!lod || seams) && ny === 0 && WAVE[id];
               const wy = oy + sl + (lip ? 1 : 0);
               let open = 0;
               if (wy >= topAt(ox, oz, sx, sz)) open += 2;

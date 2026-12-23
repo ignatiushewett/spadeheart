@@ -64,7 +64,8 @@ const UI_SOUNDS = new Set(['ui', 'uiOver', 'uiConfirm', 'uiOpen', 'uiClose', 'co
 export class Audio2 {
   constructor() {
     this.ctx = null;
-    this.volume = .8;
+    this.volume = .5;
+    this.shares = { effects: 1, ambience: 1, speech: 1, uiSound: 1 };
     this.listener = { x: 0, y: 0, z: 0, yaw: 0 };
     this.ambientTimer = 20;
     this.bank = {};
@@ -105,7 +106,15 @@ export class Audio2 {
       return Math.abs(x) <= .71 ? x : Math.sign(x) * (.71 + .18 * Math.tanh((Math.abs(x) - .71) / .18));
     });
     comp.connect(guard);
-    guard.connect(ctx.destination);
+    // Everything, off while the game is not the window you are in, if that is how it is set.
+    this.awayG = ctx.createGain();
+    this.awayG.gain.value = this.away ? 0 : 1;
+    guard.connect(this.awayG);
+    this.awayG.connect(ctx.destination);
+    // The world in three parts, each with a volume of its own: what happens in it, what is always there (the weather, a crowd), and people
+    // talking.
+    const part = (k) => { const g = ctx.createGain(); g.gain.value = this.shares[k]; g.connect(this.master); return g; };
+    this.fx = part('effects'); this.amb = part('ambience'); this.talk = part('speech');
     // The music goes round the master, so a wake-up or a nap ducking the world does not cut it off. It still answers to the volume setting.
     this.musicLevel = ctx.createGain();
     this.musicLevel.gain.value = this.volume * .55 * (this.musicShare ?? 1);
@@ -118,8 +127,11 @@ export class Audio2 {
     // The interface, and the voice of whoever you are talking to, go round the muffle too: a menu being up is exactly when they need
     // to be heard, not when they should sound like they are through a wall.
     this.uiLevel = ctx.createGain();
-    this.uiLevel.gain.value = this.volume;
+    this.uiLevel.gain.value = this.volume * this.shares.uiSound;
     this.uiLevel.connect(comp);
+    this.speechLevel = ctx.createGain();
+    this.speechLevel.gain.value = this.volume * this.shares.speech;
+    this.speechLevel.connect(comp);
     if (this.wantMusic) this.music.play();
     if (this.wantLament) this.lament.play(1.2);
     // Long slapback impulse: the sound of gunfire between Albion towers.
@@ -144,8 +156,8 @@ export class Audio2 {
     this.revGain = ctx.createGain();
     this.revGain.gain.value = .4;
     this.reverb.connect(this.revGain);
-    this.revGain.connect(this.master);
-    this.infected = new InfectedAudio(ctx, this.master);
+    this.revGain.connect(this.fx);
+    this.infected = new InfectedAudio(ctx, this.fx);
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const nd = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = rand() * 2 - 1;
@@ -163,7 +175,8 @@ export class Audio2 {
     this.samples = this.samples || {};
     this.premixed = new Set(list._premixed || []);
     // Load footsteps first. Don't hold an entire material behind unrelated long recordings.
-    const priority = key => key.startsWith('step_') ? 0 : key === 'wet_step' ? 1 : 2;
+    // (Then the car: it is the first thing a new game has you hear.)
+    const priority = key => key.startsWith('step_') ? 0 : key === 'wet_step' ? 1 : key === 'car_dies' ? 2 : 3;
     for (const [kind, files] of Object.entries(list).sort(([a], [b]) => priority(a) - priority(b))) {
       if (kind.startsWith('_') || !Array.isArray(files)) continue;
       // Records are long: streamed off the disc as they play, never decoded whole.
@@ -261,7 +274,7 @@ export class Audio2 {
   recordedEngine() {
     if (!this.samples?.engine_idle?.length || !this.samples?.engine_drive?.length) return null;
     const ctx = this.ctx, pan = ctx.createStereoPanner();
-    pan.connect(this.master);
+    pan.connect(this.fx);
     const layers = ['engine_idle', 'engine_drive'].map(key => {
       const level = ctx.createGain(), src = ctx.createBufferSource();
       level.gain.value = 0;
@@ -347,7 +360,7 @@ export class Audio2 {
       const lvl = ctx.createGain(); lvl.gain.value = 0;
       const pan = ctx.createStereoPanner(), out = ctx.createGain();
       out.gain.value = 1;
-      o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(lvl); lvl.connect(pan); pan.connect(out); out.connect(this.master);
+      o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(lvl); lvl.connect(pan); pan.connect(out); out.connect(this.fx);
       o1.start(); o2.start();
       h = { o1, o2, f, lvl, out, pan };
       H.set(key, h);
@@ -401,19 +414,29 @@ export class Audio2 {
     setTimeout(() => { for (const n of [e.o1, e.o2, e.throb, e.rattle]) { try { n.stop(); } catch (_) { /* already stopped */ } } e.out.disconnect(); }, 900);
   }
 
-  setVolume(v, music = this.musicShare ?? 1) {
+  // How loud: everything, the music, and (from the settings) each part of the rest, as a share of everything.
+  setVolume(v, music = this.musicShare ?? 1, parts = this.shares) {
+    for (const k of Object.keys(this.shares)) this.shares[k] = parts[k] ?? 1;
     this.volume = v;
     this.musicShare = music;
     if (this.master) this.master.gain.value = v;
     if (this.musicLevel) this.musicLevel.gain.value = v * .55 * music;
-    if (this.uiLevel) this.uiLevel.gain.value = v;
+    if (!this.fx) return;
+    this.uiLevel.gain.value = v * this.shares.uiSound;
+    this.speechLevel.gain.value = v * this.shares.speech;
+    this.fx.gain.value = this.shares.effects; this.amb.gain.value = this.shares.ambience; this.talk.gain.value = this.shares.speech;
+  }
+
+  setAway(on) {
+    this.away = on;
+    if (this.awayG) this.awayG.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, .08);
   }
 
   // Straight to the speakers past the pause muffle: menu clicks, coins, and dialogue.
-  uiOut(gain) {
+  uiOut(gain, to = this.uiLevel) {
     const g = this.ctx.createGain();
     g.gain.value = gain;
-    g.connect(this.uiLevel);
+    g.connect(to);
     return g;
   }
 
@@ -460,17 +483,17 @@ export class Audio2 {
     return { gain, pan: Math.max(-1, Math.min(1, side)), dist: d };
   }
 
-  out(gain, pan, wet = .25) {
+  out(gain, pan, wet = .25, to = this.fx) {
     const ctx = this.ctx;
     const g = ctx.createGain();
     g.gain.value = gain;
     const p = ctx.createStereoPanner();
     p.pan.value = pan;
     g.connect(p);
-    p.connect(this.master);
+    p.connect(to);
     if (wet > 0) {
       const s = ctx.createGain();
-      s.gain.value = wet;
+      s.gain.value = to === this.fx ? wet : wet * to.gain.value;
       p.connect(s);
       s.connect(this.reverb);
     }
@@ -604,14 +627,14 @@ export class Audio2 {
     if (!this.voiceBus) {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 4200;
-      lp.connect(this.uiOut(1.05));
+      lp.connect(this.uiOut(1.05, this.speechLevel));
       this.voiceBus = lp;
       // The radio: nothing under 450 or over 2800, a little crushed, with the hiss of the channel under each word.
       const hp = this.ctx.createBiquadFilter(), lo = this.ctx.createBiquadFilter(), sh = this.ctx.createWaveShaper();
       hp.type = 'highpass'; hp.frequency.value = 450; lo.type = 'lowpass'; lo.frequency.value = 2800;
       const c = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); }
       sh.curve = c;
-      hp.connect(lo); lo.connect(sh); sh.connect(this.uiOut(.6));
+      hp.connect(lo); lo.connect(sh); sh.connect(this.uiOut(.6, this.speechLevel));
       this.radioBus = hp;
     }
     this.syllable(radio ? this.radioBus : this.voiceBus, v, ch, radio ? .75 : .7);
@@ -625,7 +648,7 @@ export class Audio2 {
     if (s.gain < .05) return;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 1600 + s.gain * 2000;
-    lp.connect(this.out(s.gain * (self ? 1.8 : this.recordedVoices ? .8 : 1.15), s.pan, .14));
+    lp.connect(this.out(s.gain * (self ? 1.8 : this.recordedVoices ? .8 : 1.15), s.pan, .14, this.talk));
     this.syllable(lp, v, ch, .68);
   }
 
@@ -912,7 +935,7 @@ export class Audio2 {
   // --- The long beds -----------------------------------------------------------------------------
   startAmbience() {
     const ctx = this.ctx;
-    const gain = (v, to = this.master) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const gain = (v, to = this.amb) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
     // Wind: two bands, low rush and a thin whistle between the buildings.
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;

@@ -92,7 +92,17 @@
   "records/parade_of_the_wooden_soldiers_1923.mp3",
   "records/somebody_loves_me_1924.mp3",
   "records/avalon_1920.ogg",
-  "records/wreck_of_the_old_97_1924.ogg"
+  "records/wreck_of_the_old_97_1924.ogg",
+  "records/aint_misbehavin_1941.mp3",
+  "records/charleston_1923.mp3",
+  "records/i_cant_give_you_anything_but_love_1941.mp3",
+  "records/oh_susanna_1940s.mp3",
+  "records/row_row_row_1940s.mp3",
+  "records/shine_1942.mp3",
+  "records/some_of_these_days_1942.mp3",
+  "records/stardust_1940s.mp3",
+  "records/whatll_i_do_1924.mp3",
+  "records/yes_sir_thats_my_baby_1925.mp3"
  ],
  "bolt_open": [
   "sfx/mixed/click.wav"
@@ -155,8 +165,11 @@
  "cricket": ["sfx/camp/cricket.wav"],
  "cicada": ["sfx/camp/cicada.wav"],
  "gate_whistle": ["sfx/camp/gate_whistle.wav"],
+ "car_dies": ["sfx/prologue/car_dies.wav"],
+ "car_locked": ["sfx/prologue/car_locked_1.wav", "sfx/prologue/car_locked_2.wav", "sfx/prologue/car_locked_3.wav"],
  "_premixed": [
   "gate_whistle",
+  "car_dies", "car_locked",
   "engine_idle", "engine_drive", "hammer", "saw", "wrench", "guitar", "cricket", "cicada",
   "dog_bark",
   "wet_step",

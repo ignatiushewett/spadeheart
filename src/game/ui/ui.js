@@ -1,5 +1,7 @@
 import { drawGrid, portrait } from '../people/connections.js';
 import { dressMenu } from './mainmenu.js';
+import { SettingsPage } from './settingspage.js';
+import { keyFor, keyName } from '../player/keys.js';
 import { askerOf, contactId, meet, placeContacts, remember, strength } from '../people/relationships.js';
 // HTML overlay: HUD, menus, inventory, trading, dialogue, maps.
 import { WX, WZ, CS, G } from '../../shared/constants.js';
@@ -7,6 +9,7 @@ import { ROLES } from '../../shared/layout.js';
 import { ITEMS, WEAPON_ORDER, BLOCKS, KITS, CAMP_START, TRUST_LOCK, START_CAMP, startingGear } from '../player/items.js';
 import { DIFFICULTY } from '../world/horde.js';
 import { standingName, LORE } from '../people/dialogue.js';
+import { reunionOf } from '../people/reunions.js';
 import { OP_PAY, CREW_ARMOUR, CREW_GUNS, CREW_GUN_NAMES, crewArmourTier } from '../people/npcs.js';
 import { WEAPON_TALK } from '../camps/camplore.js';
 import { OUTBREAK_DAYS } from '../camps/campsim.js';
@@ -14,7 +17,6 @@ import { opBanner } from './opbanner.js';
 import { MODELS as VM_MODELS, LMG_COVER, LMG_BOX } from '../player/viewmodel.js';
 import { itemIcon } from './itemicons.js';
 import { fillPlaces } from '../map/places.js';
-import { settlementLabel } from '../map/maplettering.js';
 import { lookOf } from '../people/people.js';
 import { TAC } from '../map/tacmap.js';
 import { returningToNpc, stepsOf, contractSteps, sideColour, freeHue } from '../quests/queststeps.js';
@@ -41,6 +43,23 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // A day's patrol that is done has nothing left to point at until tomorrow, and a night shift never has one spot to point at.
 // An operation is fought all round the settlement you are standing in: a marker in the middle of it points nowhere useful.
 const unpointed = (j) => j.unmarked || j.type === 'defend' || (j.type === 'patrol' && j.status === 'active' && (j.walked || j.waiting));
+// A colour half way to white, for writing beside something that is that colour.
+const paler = (hex) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * .55 + 255 * .45).toString(16).padStart(2, '0')).join('')}`;
+// Makes one piece of the page into another without rebuilding it: whatever is the same in both is left alone, so nothing that has already come in
+// comes in again.
+function alter(el, next) {
+  for (const { name } of [...el.attributes]) if (!next.hasAttribute(name)) el.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  const want = [...next.childNodes];
+  want.forEach((n, i) => {
+    const o = el.childNodes[i];
+    if (!o) el.append(n);
+    else if (o.nodeName !== n.nodeName) o.replaceWith(n);
+    else if (n.nodeType === 1) alter(o, n);
+    else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+  });
+  while (el.childNodes.length > want.length) el.lastChild.remove();
+}
 const opBannerHtml = (name) => `<div class="op-banner" style="background-image:url(${opBanner(name)})"><small>Operation</small><span>${name}</span></div>`;
 // The camp line in the top left ("Carver Yard: Quiet"). Hidden for now; set true to bring it back.
 const SHOW_CAMP_LINE = false;
@@ -196,11 +215,8 @@ function playedAgo(at) {
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
-// The two styles of play the settings offer, each a set of display and interface values. Casual is how the game used to start.
-export const LOOKS = {
-  cinematic: { fov: 95, shake: 1.5, grain: .1, uiScale: .9, uiAlpha: .75, brightness: .85 },
-  casual: { fov: 105, shake: 1, grain: .1, uiScale: 1, uiAlpha: 1, brightness: 1 },
-};
+// The screens that are a page of their own (index.html), with nothing of the game's own interface behind them.
+const PAGED = new Set(['pause', 'settings']);
 
 const CREW_AWAY = 40;   // blocks: further than this, a companion shows greyed out
 
@@ -232,7 +248,7 @@ export class UI {
     this.markerEls = [];
     this.bind();
     this.floaters = [];
-    this.bindSettings();
+    this.setPage = new SettingsPage(this);
   }
 
   bind() {
@@ -253,8 +269,8 @@ export class UI {
     click('m-chars', () => this.openCharacters());
     click('m-continue', () => g.continueGame());
     click('ch-back', () => this.open('menu'));
-    click('m-settings', () => { this.fillSettings?.(); this.open('settings'); });
-    click('m-controls', () => this.open('controls'));
+    click('m-settings', () => this.setPage.open());
+    click('m-controls', () => this.setPage.open('controls'));
     click('ng-back', () => this.open('menu'));
     click('m-sandbox', () => this.openSandbox());
     click('ng-continue', () => g.continueGame('sandbox'));
@@ -272,12 +288,15 @@ export class UI {
       g.slot = 'sandbox';
       g.newGame(this.readDifficulty(), this.campId, this.kitKey);
     });
-    click('s-close', () => this.back());
-    click('c-close', () => this.back());
     click('p-resume', () => g.resume());
-    click('p-save', () => { g.saveGame(); this.toast('Game saved'); });
-    click('p-settings', () => { this.fillSettings?.(); this.open('settings'); });
-    click('p-controls', () => this.open('controls'));
+    click('p-save', () => { const b = $('p-save'); g.saveGame(); b.textContent = 'Saved'; clearTimeout(this.savedT); this.savedT = setTimeout(() => { b.textContent = 'Save game'; }, 2000); });
+    click('p-settings', () => this.setPage.open());
+    click('p-controls', () => this.setPage.open('controls'));
+    // Escape goes back from any page off the title screen. (In a game the keys are the game's to see to: main.js onKey.)
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || g.state !== 'menu') return;
+      if (this.modal === 'characters' || this.modal === 'newgame' || (this.modal === 'coop' && $('coop-back'))) this.open('menu', false);
+    });
     click('p-menu', () => g.quitToMenu());
     // Only in the desktop app: a browser tab is closed the browser's own way.
     if (window.desktop) {
@@ -332,6 +351,8 @@ export class UI {
     this.modal = name;
     if (name === 'menu') this.dressMenu();
     if (name) $(name).classList.add('on');
+    document.body.classList.toggle('paged', PAGED.has(name));
+    document.body.classList.toggle('see-hud', name === 'settings' && this.setPage.page === 'interface');
   }
 
   back() {
@@ -341,6 +362,7 @@ export class UI {
   }
 
   closeAll() {
+    document.body.classList.remove('paged', 'see-hud');
     this.hideContractPage();
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('on'));
     document.body.classList.remove('talking');
@@ -438,127 +460,18 @@ export class UI {
 
   readDifficulty() { return { ...DIFFICULTY.hard }; }
 
-  // --- Settings ---------------------------------------------------------------------------
-  bindSettings() {
-    const g = this.g, s = g.settings;
-    // Pages: one subject at a time, and the last one you looked at is where it opens next.
-    const tabs = [...document.querySelectorAll('#settings .s-tab')], pages = [...document.querySelectorAll('#settings .s-page')];
-    const hint = $('s-hint');
-    const show = (key) => {
-      for (const t of tabs) t.classList.toggle('on', t.dataset.page === key);
-      for (const p of pages) p.classList.toggle('on', p.dataset.page === key);
-      hint.textContent = '';
-      this.settingsPage = key;
-    };
-    for (const t of tabs) t.addEventListener('click', () => show(t.dataset.page));
-    // What the setting under the pointer does, at the foot of the panel.
-    for (const r of document.querySelectorAll('#settings .row[data-hint]')) {
-      const say = () => { hint.textContent = r.dataset.hint; };
-      r.addEventListener('mouseenter', say);
-      r.addEventListener('focusin', say);
-    }
-
-    const pct = (v) => `${Math.round(v * 100)}%`;
-    const shows = {
-      view: (v) => `${v}`, scale: pct, cap: (v) => fmt(v), fov: (v) => `${v}`, vmFov: (v) => `${v}`, sens: (v) => v.toFixed(2), volume: pct, music: pct,
-      grain: (v) => (v > 0 ? pct(v) : 'Off'), uiScale: pct, uiAlpha: pct, brightness: pct, vibrance: pct, gradeAmt: pct, sway: (v) => (v > 0 ? pct(v) : 'Off'), bob: (v) => (v > 0 ? pct(v) : 'Off'), shake: (v) => (v > 0 ? pct(v) : 'Off'),
-      adsSens: (v) => `×${v.toFixed(2)}`,
-    };
-    // After any change: what has to happen beyond storing the value.
-    const after = {
-      minimap: () => $('hud').classList.toggle('no-map', !s.minimap),
-      chatterNoHud: () => $('hud').classList.toggle('keep-chatter', !!s.chatterNoHud),
-      uiScale: () => document.documentElement.style.setProperty('--ui-scale', s.uiScale),
-      uiAlpha: () => document.documentElement.style.setProperty('--ui-alpha', s.uiAlpha ?? 1),
-      drips: () => { if (!s.drips) g.drips.clear(); },
-      vibrance: () => g.applyLight(), brightness: () => g.applyLight(), gradeAmt: () => g.applyLight(),
-      view: () => g.applySettings(false), scale: () => g.applySettings(false), motion: () => g.applySettings(false), dof: () => g.applySettings(false),
-    };
-    // Every range and checkbox carries the name of its setting; they all work the same way.
-    const controls = [...document.querySelectorAll('#settings [data-k]')];
-    for (const el of controls) {
-      const k = el.dataset.k, out = $(`${el.id}-o`);
-      if (el.type === 'checkbox') {
-        el.addEventListener('change', () => { s[k] = el.checked; g.saveSettings(); after[k]?.(); });
-      } else {
-        el.addEventListener('input', () => { s[k] = +el.value; if (out) out.textContent = (shows[k] || String)(s[k]); g.saveSettings(); after[k]?.(); });
-      }
-    }
-    const q = $('s-quality');
-    q.addEventListener('change', () => { g.setQualityPreset(q.value); fill(); });
-    // The style: a handful of values set together. Shown as Custom once any of them is moved off it.
-    const look = $('s-look');
-    look.addEventListener('change', () => {
-      const L = LOOKS[look.value];
-      if (!L) return;
-      Object.assign(s, L);
-      g.saveSettings();
-      fill();
-    });
-    const lookOf = () => Object.keys(LOOKS).find((k) => Object.entries(LOOKS[k]).every(([key, v]) => Math.abs((s[key] ?? 0) - v) < 1e-6)) || 'custom';
-    for (const el of document.querySelectorAll('#settings [data-k]')) el.addEventListener('input', () => { look.value = lookOf(); });
-    $('s-fps').addEventListener('change', (e) => { s.fpsCap = +e.target.value; g.saveSettings(); });
-    // V-sync belongs to the desktop app's window: a browser always holds the game to the screen's refresh rate.
-    if (window.desktop && window.desktop.config) {
-      $('s-vsync-row').style.display = '';
-      window.desktop.config().then((c) => { $('s-vsync').value = c && c.uncapped === true ? 'off' : 'on'; }).catch(() => {});
-      $('s-vsync').addEventListener('change', (e) => { window.desktop.setVsync(e.target.value === 'on'); this.toast('Restart the game for this to take effect.'); });
-    }
-    $('s-clock').addEventListener('change', (e) => { clock24 = s.clock24 = e.target.value === '24'; g.saveSettings(); });
-    $('s-grade').addEventListener('change', (e) => { s.grade = +e.target.value; g.applyLight(); g.saveSettings(); });
-    // Puts every control in step with the settings, for opening the panel and after a reset or a preset.
-    const fill = () => {
-      for (const el of controls) {
-        const k = el.dataset.k, out = $(`${el.id}-o`);
-        if (el.type === 'checkbox') el.checked = !!s[k];
-        else { el.value = s[k]; if (out) out.textContent = (shows[k] || String)(s[k]); }
-      }
-      q.value = s.quality;
-      look.value = lookOf();
-      $('s-fps').value = String(s.fpsCap);
-      clock24 = !!s.clock24;
-      $('s-clock').value = clock24 ? '24' : '12';
-      $('s-grade').value = String(s.grade | 0);
-      for (const k in after) if (k === 'minimap' || k === 'uiScale' || k === 'uiAlpha' || k === 'chatterNoHud') after[k]();
-    };
-    this.fillSettings = fill;
-    fill();
-
-    // Both resets take a second press, and the first press wears off, the same as deleting a character.
-    const twice = (id, label, act) => {
-      let armed = 0;
-      $(id).addEventListener('click', async () => {
-        const b = $(id);
-        if (!armed) {
-          b.textContent = 'Really?';
-          b.classList.add('really');
-          armed = setTimeout(() => { armed = 0; b.textContent = label; b.classList.remove('really'); }, 3000);
-          return;
-        }
-        clearTimeout(armed); armed = 0;
-        b.textContent = label; b.classList.remove('really');
-        await act();
-      });
-    };
-    twice('s-reset-settings', 'Reset settings', () => {
-      // In place, so everything already holding the settings sees the new values.
-      const d = g.defaultSettings();
-      for (const k of Object.keys(s)) delete s[k];
-      Object.assign(s, d);
-      fill();
-      if (g.drips && !s.drips) g.drips.clear();
-      g.saveSettings();
-      g.applySettings(true);
-      this.toast('Settings are back to their defaults.');
-    });
-    twice('s-reset-saves', 'Delete all saves', async () => {
-      if (!(await g.deleteAllSaves())) { this.toast('Quit to the title screen first to delete your saves.', 'bad'); return; }
-      this.toast('Every save has been deleted.');
-    });
-  }
+  // --- Settings: settingspage.js ----------------------------------------------------------------
+  // Something else has changed them (the dev menu): the page is put in step.
+  fillSettings() { this.setPage?.refresh(); }
+  setClock(on) { clock24 = !!on; }
 
   // The title screen as it is set to be laid out (mainmenu.js).
-  dressMenu() { dressMenu($('menu'), this.g.settings); }
+  dressMenu() {
+    dressMenu($('menu'), this.g.settings);
+    // The other pages are picked out in its colour.
+    const own = $('menu').style.getPropertyValue('--amber');
+    for (const p of document.querySelectorAll('.page')) if (own) p.style.setProperty('--amber', own); else p.style.removeProperty('--amber');
+  }
 
   setContinue(who) {
     const b = $('m-continue');
@@ -588,6 +501,11 @@ export class UI {
     card.className = 'char';
     acts.className = 'char-acts';
     const line = (tag, words) => { const e = document.createElement(tag); e.textContent = words; text.appendChild(e); };
+    const facts = (rows) => {
+      const dl = document.createElement('dl');
+      for (const [k, v] of rows) if (v) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; dl.append(a, b); }
+      text.appendChild(dl);
+    };
     const button = (words, primary, fn) => {
       const b = document.createElement('button');
       b.className = primary ? 'btn primary' : 'btn';
@@ -598,21 +516,19 @@ export class UI {
     if (s.empty) {
       card.classList.add('empty');
       line('b', 'Empty');
-      // Every character is a survivor: straight into a bed in Carver Yard.
+      // Every character is a survivor: the prologue, and then the southern road (main.js newGame).
       button('New character', true, () => { g.slot = s.n; g.newGame(this.readDifficulty(), 0, 'survival'); });
     } else {
-      const kills = `${s.kills.toLocaleString('en-US')} infected down`;
+      const count = (n) => n.toLocaleString('en-US'), ago = s.savedAt ? playedAgo(s.savedAt) : '';
       if (s.dead) {
         card.classList.add('dead');
         line('b', `${s.name} is dead`);
-        line('small', `${s.lived === 1 ? 'One day' : `${s.lived} days`} in the city, ${kills}.`);
+        facts([['Lived', s.lived === 1 ? 'One day' : `${s.lived} days`], ['Infected down', count(s.kills)], ['Played for', s.playSecs && playTime(s.playSecs)], ['Last played', ago]]);
       } else {
         line('b', s.name);
-        line('small', `${(KITS[s.kit] || { name: 'Unknown' }).name}, day ${s.day}, ${kills}, ${s.scrip.toLocaleString('en-US')} \u2660`);
+        facts([['Day', count(s.day)], ['Started as', (KITS[s.kit] || { name: 'Unknown' }).name], ['Infected down', count(s.kills)], ['Spades', count(s.scrip)], ['Played for', s.playSecs && playTime(s.playSecs)], ['Last played', ago]]);
         button('Play', true, () => g.continueGame(s.n));
       }
-      if (s.playSecs) line('small', `Played for ${playTime(s.playSecs)}`);
-      if (s.savedAt) line('small', `Last played ${playedAgo(s.savedAt)}`);
       // Deleting takes a second press, and the first press wears off.
       let armed = 0;
       button('Delete', false, async (b) => {
@@ -650,12 +566,8 @@ export class UI {
   banner(title, text) {
     const b = $('banner');
     const heading = b.children[0];
-    const camp = this.g.layout?.camps.find(c => c.name === title);
-    const tile = camp && settlementLabel(camp, getComputedStyle(heading).color, 34, false);
-    if (tile) {
-      tile.setAttribute('aria-label', title);
-      heading.replaceChildren(tile);
-    } else heading.textContent = title;
+    heading.textContent = title;
+    heading.classList.toggle('settlement', !!this.g.layout?.camps.some((c) => c.name === title));
     b.children[1].textContent = text || '';
     b.style.opacity = 1;
     this.bannerOn = true;
@@ -819,7 +731,7 @@ export class UI {
 
     const pr = $('prompt');
     if (!this.g.locked && !this.modal && P.alive) { pr.style.display = 'block'; pr.textContent = 'Click to play'; }
-    else if (P.interact && P.alive) { pr.style.display = 'block'; if (P.interact.noKey) pr.textContent = P.interact.label; else pr.innerHTML = `<span class="kbd">E</span> ${P.interact.label}`; }
+    else if (P.interact && P.alive) { pr.style.display = 'block'; if (P.interact.noKey) pr.textContent = P.interact.label; else pr.innerHTML = `<span class="kbd">${keyName(keyFor(g.settings.binds, 'use'))}</span> ${P.interact.label}`; }
     else pr.style.display = 'none';
 
     this.updateMagBar();
@@ -895,12 +807,8 @@ export class UI {
       if (campHere) {
         const label = document.createElement('span');
         label.className = 'settlement';
+        label.textContent = campHere.name;
         locEl.replaceChildren(label);
-        const tile = settlementLabel(campHere, getComputedStyle(label).color);
-        if (tile) {
-          tile.setAttribute('aria-label', campHere.name);
-          label.append(tile);
-        } else label.textContent = campHere.name;
       } else locEl.textContent = loc.district;
     }
     // No day counter, unless an operation is on. Then it is that operation's count.
@@ -908,7 +816,7 @@ export class UI {
     // The faction you are standing in, or the one you belong to. Anyone who lives there knows when an operation is on, whether or not they are in it.
     const here = g.horde.inCamp(P.x, P.z, 0), sim = g.campSim;
     if (here) sim.lastCamp = here.id;
-    const fid = here ? here.id : sim.lastCamp >= 0 ? sim.lastCamp : P.home, faction = fid >= 0 ? g.layout.camps[fid] : null;
+    const fid = here ? here.id : sim.yours(), faction = fid >= 0 ? g.layout.camps[fid] : null;
     // The camp's name and how it is doing used to sit here. It is off for now (SHOW_CAMP_LINE); the camp is still worked out, since
     // the operation box and the rest of the HUD go by it.
     if (faction && SHOW_CAMP_LINE) {
@@ -975,11 +883,14 @@ export class UI {
   }
 
   // Right, under the minimap: what you have taken on. An operation contract also gets the command post's picture of how it is going.
+  // Each is a box of its own (keyed by the job), and only what has changed in it is touched: one coming in, or a number going up, leaves the
+  // rest where they are, with no coming in all over again.
   renderTracker() {
-    const g = this.g, box = $('tracker');
-    let html = this.operationQuest();
+    const g = this.g, box = $('tracker'), list = [], own = this.operationQuest();
+    if (own) list.push(['op', own]);
     for (const j of g.jobs.active) {
       if (j.plan === 'commission') continue;
+      let html = '';
       const camp = g.layout.camps[j.campId], op = j.type === 'defend' ? g.campSim.state[j.campId].op : null;
       if (j.type === 'defend' && j.plan === 'vanguard') {
         // What you have to do comes first, on its own. Everything else is a glance further down.
@@ -1011,17 +922,36 @@ export class UI {
         if (arrive !== null) html += this.questBox(j, arrive);
       }
       else html += `<div class="trk${j.status === 'done' ? ' done' : ''}${j.fullPay > j.reward ? ' docked' : ''}"><b>${j.title}</b><span>${this.jobLine(j)}</span>${this.cutLine(j)}</div>`;
+      if (html) list.push([j.id, html]);
     }
     if (g.state === 'play') this.trackerPrimed = true;
+    const html = list.map(([, h]) => h).join('');
     if (html !== this.trackerHtml || this.trackerUnmeasured) {
-      if (html !== this.trackerHtml) { this.trackerHtml = html; box.innerHTML = html; }
+      if (html !== this.trackerHtml) { this.trackerHtml = html; this.setBoxes(box, list); }
       // Too many on at once to fit above the ammunition: below the first quest, only the step each one is on. (Measured again once it
       // is on screen, if it was changed while hidden.)
       box.classList.remove('tight');
       const r = box.getBoundingClientRect();
-      this.trackerUnmeasured = !r.height && !!html;
+      this.trackerUnmeasured = !r.height && list.length > 0;
       if (r.bottom > innerHeight * .84) box.classList.add('tight');
     }
+  }
+
+  // The boxes in a column, by key: the ones there already are changed where they stand, new ones added, and the ones done with taken away.
+  setBoxes(box, list) {
+    const had = this.boxes || (this.boxes = new Map()), keep = new Map(), make = document.createElement('template');
+    list.forEach(([key, html], i) => {
+      let b = had.get(key);
+      if (!b || b.html !== html) {
+        make.innerHTML = html;
+        const next = make.content.firstElementChild;
+        if (b && b.el.parentNode === box) { b.html = html; alter(b.el, next); } else b = { html, el: next };
+      }
+      keep.set(key, b);
+      if (box.children[i] !== b.el) box.insertBefore(b.el, box.children[i] || null);
+    });
+    while (box.children.length > list.length) box.lastElementChild.remove();
+    this.boxes = keep;
   }
 
   // What the steps of a quest need to know about the world: the names of places and people, money, and the time of day.
@@ -1178,7 +1108,7 @@ export class UI {
       x.fillStyle = l === 'N' ? `rgba(200,69,58,${1 - Math.abs(r) / fov})` : `rgba(233,228,216,${1 - Math.abs(r) / fov})`;
       x.fillText(l, px, 18);
     }
-    // Where the work is: a blue square on the compass, and how far, the way a breach is shown. Nothing is drawn out in the world itself.
+    // Where the work is: a square on the compass, and how far, the way a breach is shown. Nothing is drawn out in the world itself.
     x.font = '600 17px Quantico, Bahnschrift, Segoe UI, sans-serif';
     for (const j of this.g.jobs.active) {
       if ((j.status !== 'active' && !returningToNpc(j)) || unpointed(j)) continue;
@@ -1187,11 +1117,13 @@ export class UI {
       while (r < -Math.PI) r += Math.PI * 2;
       if (Math.abs(r) > fov) continue;
       const px = W / 2 + r / fov * W / 2, dist = Math.round(Math.hypot(j.x - P.x, j.z - P.z));
-      x.fillStyle = '#6ec6ff';
+      // (In the quest's own colour, the one down the side of its box.)
+      const own = sideColour(j);
+      x.fillStyle = own;
       x.fillRect(px - 6, 5, 12, 12);
       x.strokeStyle = 'rgba(8,14,20,.9)'; x.lineWidth = 2; x.strokeRect(px - 6, 5, 12, 12);
       const label = j.type === 'patrol' && j.posts ? `${j.posts[j.next].name}, ${dist}m` : `${dist}m`;
-      tags.push({ px, text: label, fill: '#a8dcff', under: false });
+      tags.push({ px, text: label, fill: paler(own), under: false });
     }
     // Holes in the wall of any camp you know of, nearby: a red diamond, and how far.
     const g = this.g;
@@ -1217,9 +1149,9 @@ export class UI {
         tags.push({ px, text: `${dist}m`, fill: `rgba(255,150,130,${a})`, under: false });
       }
     }
-    // Your settlement, the one you were last in or call home, when you are not inside it: a yellow square, its name in its own lettering
+    // Your settlement, the one you were last in or call home, when you are not inside it (and not before you have found it): a yellow square, its name in its own lettering
     // and colour as on the map, and how far.
-    const homeId = g.campSim.lastCamp >= 0 ? g.campSim.lastCamp : P.home, home = homeId >= 0 ? g.layout.camps[homeId] : null;
+    const homeId = g.campSim.yours(), home = homeId >= 0 ? g.layout.camps[homeId] : null;
     if (home && !g.horde.inCamp(P.x, P.z, 0)) {
       let r = Math.atan2(home.cx - P.x, -(home.cz - P.z)) - yaw;
       while (r > Math.PI) r -= Math.PI * 2;
@@ -1228,8 +1160,7 @@ export class UI {
         const px = W / 2 + r / fov * W / 2, dist = Math.round(Math.hypot(home.cx - P.x, home.cz - P.z));
         x.fillStyle = '#e8b04a'; x.fillRect(px - 6, 5, 12, 12);
         x.strokeStyle = 'rgba(20,14,6,.9)'; x.lineWidth = 2; x.strokeRect(px - 6, 5, 12, 12);
-        const tint = NAME_TINT[home.id], tile = settlementLabel(home, tint, 23);
-        tags.push({ px, tile, text: tile ? `${dist}m` : `${home.name}, ${dist}m`, fill: tint || '#f0c870', under: false });
+        tags.push({ px, text: `${home.name.toUpperCase()}  ${dist}m`, fill: NAME_TINT[home.id] || '#f0c870', under: false });
       }
     }
     // Your companions: a green circle each, always, with their name, and how far once they are more than a few steps off.
@@ -1251,7 +1182,7 @@ export class UI {
     x.font = '600 21px Quantico, Bahnschrift, Segoe UI, sans-serif';
     const rows = [];
     const place = (t, from) => {
-      const w = x.measureText(t.text).width + (t.tile ? t.tile.width + 4 : 0) + 14, a = t.px - w / 2, b = t.px + w / 2;
+      const w = x.measureText(t.text).width + 14, a = t.px - w / 2, b = t.px + w / 2;
       let k = from;
       while (k < 5 && (rows[k] || []).some(([l, r]) => a < r && b > l)) k++;
       if (k >= 5) return;
@@ -1274,15 +1205,9 @@ export class UI {
     for (const t of tags) {
       if (t.row === undefined) continue;
       const y = LY + t.row * ROW;
-      let at = t.px;
-      if (t.tile) {
-        const gap = 4, left = Math.round(t.px - (t.tile.width + gap + x.measureText(t.text).width) / 2);
-        x.drawImage(t.tile, left, Math.round(y - t.tile.height / 2));
-        at += (t.tile.width + gap) / 2;
-      }
-      x.strokeText(t.text, at, y);
+      x.strokeText(t.text, t.px, y);
       x.fillStyle = t.fill;
-      x.fillText(t.text, at, y);
+      x.fillText(t.text, t.px, y);
     }
     x.fillStyle = '#c8453a';
     x.fillRect(W / 2 - 1, H - 20, 2, 18);
@@ -1694,7 +1619,7 @@ export class UI {
   // The radio: every channel you can pick up, and the one you are on. Your crew; and each settlement you know of, twice: its
   // operations channel, which you always hear, and its civilian channel, which you hear only if you listen in.
   renderRadio() {
-    const g = this.g, P = g.player, sim = g.campSim, home = sim.lastCamp >= 0 ? sim.lastCamp : P.home;
+    const g = this.g, P = g.player, sim = g.campSim, home = sim.yours();
     const chans = [{ key: 'crew', name: 'Private Frequency' }];
     // Only the stations you can pick up from here.
     for (const c of g.layout.camps) {
@@ -1779,7 +1704,7 @@ export class UI {
       if (j.plan === 'commission') continue;
       // An operation you have not signed a contract for is not yours to walk away from: it ends when the operation does.
       // Nor is the first job you are given when you arrive, or going to meet whoever runs the place.
-      const fixed = ((j.type === 'defend' || j.type === 'defended') && j.plan !== 'vanguard') || j.intro || (j.type === 'visit' && j.leader);
+      const fixed = ((j.type === 'defend' || j.type === 'defended') && j.plan !== 'vanguard') || j.intro || j.type === 'reunion' || (j.type === 'visit' && j.leader);
       const stepped = !!(stepsOf(j) || contractSteps(j)), reward = j.reward ? `Reward: ${SP} ${fmt(j.reward)}${j.bonus && ITEMS[j.bonus] ? ` and ${ITEMS[j.bonus].name}` : ''}` : j.earned ? `Earned so far: ${SP} ${fmt(j.earned)}, paid at the end` : '';
       html += `<div class="job${stepped ? ' q' : ''}"><b>${j.title}</b>${stepped ? this.questSteps(j) : ''}<p>${j.desc}</p><span class="pay">${stepped ? reward : this.jobLine(j)}</span>${stepped ? '' : this.cutLine(j)}${fixed ? '' : `<button class="abandon" data-abandon="${j.id}">Abandon</button>`}</div>`;
     }
@@ -2153,7 +2078,9 @@ export class UI {
     this.open('dialog', false);
     this.heard(npc);
     try {
-      this.say(g.dialogue.greeting(npc));
+      const hello = g.dialogue.greeting(npc);
+      if (g.npcs.lost.includes(npc)) { this.reunion(npc); return; }
+      this.say(hello);
       this.renderOptions();
     } catch (e) {
       // Whatever went wrong in there, the way out is always on the screen.
@@ -2161,6 +2088,26 @@ export class UI {
       $('dlg-opts').innerHTML = '';
       this.optionButton('Leave', () => g.resume(), 'seen');
     }
+  }
+
+  // Somebody you knew before all this, found again: a conversation of its own (reunions.js) in place of the usual greeting and questions. Walk
+  // off in the middle of it and it is still to be had. At the end of it they are with you, at your side or waiting here.
+  reunion(n) {
+    const g = this.g, R = reunionOf(n.bond), you = String(g.player.charName || '').split(' ')[0] || 'You', lead = LORE[g.layout.camps[n.camp]?.key]?.cast.find((m) => m.role === 'leader');
+    const fill = (s) => s.replace(/\{you\}/g, you).replace(/\{leader\}/g, lead ? lead.name : 'Somebody at the Town Hall');
+    const turn = (k) => {
+      if (k < R.turns.length) {
+        this.setChoices(R.turns[k].map(([ask, reply]) => ({ label: ask, fn: () => { this.say(fill(k === R.turns.length - 1 ? `${reply} ${R.then}` : reply)); turn(k + 1); } })), null);
+        return;
+      }
+      this.setChoices([R.come, R.stay].map(([ask, reply], i) => ({ label: ask, fn: () => {
+        g.npcs.reunite(n, i === 0);
+        this.say(fill(reply));
+        this.setChoices([{ label: i === 0 ? 'See you there.' : 'Will do.', fn: () => g.resume() }], null);
+      } })), null);
+    };
+    this.say(fill(R.open));
+    turn(0);
   }
 
   // A recorded line from them, as you start talking. The blips of the words typing out wait until it is over.
@@ -2336,12 +2283,12 @@ export class UI {
       const job = g.jobs.leaderJob(c);
       $('dlg-jobs').innerHTML = '';
       this.say(job.desc);
-      this.setChoices([{ label: 'Understood.', cls: 'primary', fn: () => {
+      this.setChoices([{ label: 'Understood.', fn: () => {
         const got = P.takeKit();
         if (!got.length) { g.resume(); return; }
         g.audio.simple('crate');
-        this.say(`One more thing. You came in with nothing, and you are no use to me like that. Take this: ${got.join(', ')}.`);
-        this.setChoices([{ label: 'Thanks.', cls: 'primary', fn: () => g.resume() }], null);
+        this.say(`One more thing. You came in with next to nothing, and you are no use to me like that. Take this: ${got.join(', ')}.`);
+        this.setChoices([{ label: 'Thanks.', fn: () => g.resume() }], null);
       } }], null);
     } });
     if (n.kind === 'boss' && P.home !== n.camp && g.campSim.state[n.camp].status === 'holding' && g.npcs.admitted(n.camp)) {
@@ -2437,7 +2384,7 @@ export class UI {
       remember(g,n,t,this.typeFull);
       // Said yes to coming along, or agreed to head home: that is the conversation over. One key and you are on your way.
       if (((t.recruit || t.hire) && n.kind === 'follower') || t.dismiss || t.home) {
-        this.setChoices([{ label: t.dismiss || t.home ? 'Take care.' : 'Let\'s go.', cls: 'primary', fn: () => g.resume() }], null);
+        this.setChoices([{ label: t.dismiss || t.home ? 'Take care.' : 'Let\'s go.', fn: () => g.resume() }], null);
         return;
       }
       if (r.then) this.talkMenu(r.then); else after();
@@ -2517,7 +2464,7 @@ export class UI {
     const word = (list) => list[[...String(n.personaId)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % list.length];
     $('dlg-jobs').innerHTML = '';
     if (!job) { J.markAsked(n); this.say(word(NO_NEED[n.kind === 'vendor' ? 'vendor' : 'resident'])); this.renderOptions(); return; }
-    const busy = J.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'migrate').length >= 5;
+    const busy = J.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'migrate').length >= 5;
     const price = job.payAt === 'giver' ? `I can give you ${SP} ${fmt(job.reward)} for it.` : `The Town Hall pays ${SP} ${fmt(job.reward)} for it.`;
     this.say(busy ? `${job.desc} ${BUSY}` : `${job.desc} ${price}`);
     const [yes, thanks] = word(TAKE), [no, fine] = word(DECLINE);
@@ -2546,7 +2493,7 @@ export class UI {
   jobBoard(n, tab, sel) {
     const g = this.g, P = g.player, c = g.layout.camps[n.camp];
     this.hideContractPage();
-    const busy = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'migrate').length;
+    const busy = g.jobs.active.filter((a) => a.type !== 'defend' && a.type !== 'defended' && a.type !== 'visit' && a.type !== 'reunion' && a.type !== 'migrate').length;
     const rows = tab === 'work' ? this.workRows(n, busy) : this.contractRows(n);
     // The clerk says their piece when a tab is opened, not every time you look at a different line.
     if (sel === undefined) this.say(this.jbWords);
@@ -3448,7 +3395,7 @@ export class UI {
       const trouble = known && line !== 'Holding', shut = known && !trouble && !g.npcs.admitted(c2.id);
       const color = line === 'Overrun' && known ? '#d8493b' : trouble && recovering(line) ? '#6aa6c8' : trouble ? '#f08a3c' : known ? '#eef3f3' : 'rgba(206,218,221,.75)';
       const tint = NAME_TINT[c2.id] + (known ? '' : 'd8');
-      const lines = [{ text: c2.name, font: NAME, color: tint, tile: settlementLabel(c2, tint) }];
+      const lines = [{ text: c2.name.toUpperCase(), font: NAME, color: tint }];
       if (!known && this.mapScale() >= .38) lines.push({ text: '(Unknown)', font: STATUS, color: 'rgba(233,228,216,.68)' });
       else if (trouble) lines.push({ text: `(${line})`, font: STATUS, color: line === 'Overrun' ? '#ff8a7a' : recovering(line) ? '#9cc8e0' : '#ffb26b' });
       else if (shut) lines.push({ text: '(Citizens only)', font: STATUS, color: 'rgba(233,228,216,.68)' });
@@ -3478,7 +3425,7 @@ export class UI {
       let w = 0, h = 0;
       for (const l of it.lines) {
         x.font = l.font;
-        w = Math.max(w, l.tile ? l.tile.width - 4 : x.measureText(l.text).width);
+        w = Math.max(w, x.measureText(l.text).width);
         h += l.font === NAME ? 15 : 13;
       }
       w += 4; h += 2;
@@ -3518,11 +3465,6 @@ export class UI {
       x.fillRect(it.x - it.r, it.y - it.r, it.r * 2, it.r * 2);
       let y = it.by + 1;
       for (const l of it.lines) {
-        if (l.tile) {
-          x.drawImage(l.tile, Math.round(it.bx), Math.round(it.by));
-          y += 15;
-          continue;
-        }
         x.font = l.font;
         x.lineWidth = 3.5;
         x.strokeStyle = 'rgba(8,10,12,.92)';

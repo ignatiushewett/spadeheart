@@ -1,7 +1,7 @@
 // First-person player: movement, voxel collision, weapons, inventory and vitals.
 import { WATER_Y, WX, WZ } from '../../shared/constants.js';
 import { M, FLAGS, F_GLASS, isLoot, isBed, F_MOVER } from '../../shared/materials.js';
-import { ITEMS, WEAPON_ORDER, BLOCKS, startingGear } from './items.js';
+import { ITEMS, WEAPON_ORDER, BLOCKS, ROCKET_SPEED, startingGear } from './items.js';
 import { clamp, damp } from '../../engine/math.js';
 import { SKIN_TONE_COUNT } from './viewmodel.js';
 
@@ -89,6 +89,8 @@ export class Player {
     this.fireCd = 0;
     this.reloadT = 0;
     this.swapT = 0;
+    this.takeT = 0;      // what is left of taking up the first thing you have to hand, and how long that is in all
+    this.takeDur = 1;
     this.spread = 0;
     this.recoil = 0;
     this.kickY = 0;
@@ -169,7 +171,8 @@ export class Player {
   giveStarterKit(kit = 'veteran', campKey = 'bryant') {
     const gear = startingGear(kit, campKey);
     this.loadout = kit;
-    for (const [id, n] of gear.items) this.add(id, n);
+    // (Nobody hands you a second axe: if you walked in with one, it is a crowbar.)
+    for (const [id, n] of gear.items) this.add(id === 'axe' && kit === 'survival' && this.count(id) ? 'crowbar' : id, n);
     // Everyone else has one to hand. In Survival it is something you go and find.
     if (kit !== 'survival') this.add('flashlight', 1);
     this.scrip = gear.scrip;
@@ -276,6 +279,7 @@ export class Player {
     if (ITEMS[id].type === 'block') this.lastBlock = id;
     this.weapon = id;
     this.swapT = .3;
+    this.takeT = 0;
     this.reloadT = 0;
     this.reloadQ = 0;
     this.reloadPhase = null;
@@ -283,6 +287,13 @@ export class Player {
     this.cook = 0;
     this.g.audio.simple('click');
     this.g.ui.hudDirty = true;
+  }
+
+  // The first thing in your hands: brought up slowly from below, rather than just there (viewmodel.js). You can swing it once it is nearly up.
+  takeUp(id) {
+    this.selectWeapon(id);
+    this.takeT = this.takeDur = 1.6;
+    this.swapT = 1.25;
   }
 
   selectIndex(i) {
@@ -435,7 +446,10 @@ export class Player {
     // Run dry and you are winded until you have properly got your breath back, however hard you hold the key.
     if (this.stamina <= 0 && this.stim <= 0) this.winded = true;
     else if (this.stamina >= 25 || this.stim > 0) this.winded = false;
-    let sprint = locked && input.keys.ShiftLeft && moving && fw > 0 && !this.crouch && !this.aiming && !this.winded && !over;
+    // Held, or pressed once to run until you stop.
+    if (input.toggleSprint) { if (locked && input.pressed.ShiftLeft) this.sprintOn = !this.sprintOn; if (fw <= 0) this.sprintOn = false; }
+    const run = input.toggleSprint ? this.sprintOn : input.keys.ShiftLeft;
+    let sprint = locked && run && moving && fw > 0 && !this.crouch && !this.aiming && !this.winded && !over;
     let speed = this.swim ? MOVE.swim : this.crouch ? MOVE.crouch : sprint ? MOVE.sprint : MOVE.walk;
     if (this.aiming) speed *= MOVE.aim;
     if (over) speed *= .55;
@@ -730,6 +744,7 @@ export class Player {
   updateWeapon(dt, input, locked) {
     this.fireCd = Math.max(0, this.fireCd - dt);
     this.swapT = Math.max(0, this.swapT - dt);
+    this.takeT = Math.max(0, this.takeT - dt);
     // A blow that lands holds the swing for an instant, so you feel it connect.
     if (this.hitStop > 0) this.hitStop -= dt;
     else this.swing = Math.max(0, this.swing - dt);
@@ -890,7 +905,7 @@ export class Player {
       muzzleX = R.camPos[0] + d[0] * along; muzzleY = R.camPos[1] + d[1] * along; muzzleZ = R.camPos[2] + d[2] * along;
     }
     if (it.projectile === 'rocket') {
-      this.projectiles.push({ kind: 'rocket', x: muzzleX, y: muzzleY, z: muzzleZ, vx: f[0] * 62, vy: f[1] * 62, vz: f[2] * 62, t: 0, fuse: 8, radius: 7, strength: 45, dmg: 420 });
+      this.projectiles.push({ kind: 'rocket', x: muzzleX, y: muzzleY, z: muzzleZ, vx: f[0] * ROCKET_SPEED, vy: f[1] * ROCKET_SPEED, vz: f[2] * ROCKET_SPEED, t: 0, fuse: 3.2, radius: 7, strength: 45, dmg: 420 });
     } else {
       let anyHit = false;
       for (let p = 0; p < pellets; p++) {
@@ -1174,19 +1189,20 @@ export class Player {
       const p = this.projectiles[i];
       p.t += dt;
       if (p.kind === 'rocket') {
-        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-        g.particles.sprite(0, p.x, p.y, p.z, 0, .5, 0, .5, 1.4, .5, .5, .5, .3, 1.2);
+        // Several blocks to a frame: taken less than a block at a time, so that it cannot go through a wall, or through anybody, between two of them.
+        const steps = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy, p.vz) * dt / .8)), h = dt / steps;
+        let boom = p.t > p.fuse;
+        for (let s = 0; s < steps && !boom; s++) {
+          p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
+          if (!(s & 1)) g.particles.sprite(0, p.x, p.y, p.z, 0, .5, 0, .5, 1.4, .5, .5, .5, .3, 1.2);
+          boom = w.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+          if (!boom) g.horde.forRadius(p.x, p.z, 1.4, (j) => { if (Math.abs(g.horde.py[j] + 1.4 - p.y) < 1.6) boom = true; });
+        }
         g.particles.fire(p.x, p.y, p.z, 1.6);
         g.renderer.addLight(p.x, p.y, p.z, 16, 4, 2.2, .8);
-        let boom = p.t > p.fuse || w.solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
-        if (!boom) {
-          const list = [];
-          g.horde.forRadius(p.x, p.z, 1.4, (j) => { if (Math.abs(g.horde.py[j] + 1.4 - p.y) < 1.6) list.push(j); });
-          if (list.length) boom = true;
-        }
         if (boom) {
           this.projectiles.splice(i, 1);
-          g.explode(p.x - p.vx * dt * .5, p.y - p.vy * dt * .5, p.z - p.vz * dt * .5, p.radius, p.strength, p.dmg, !!p.hostile, !!p.loud);
+          g.explode(p.x - p.vx * h * .5, p.y - p.vy * h * .5, p.z - p.vz * h * .5, p.radius, p.strength, p.dmg, !!p.hostile, !!p.loud);
         }
         continue;
       }
@@ -1275,6 +1291,7 @@ export class Player {
       this.interact = { kind: 'breach', breach: br, label: br.busy ? 'Breach: cannot repair while they are coming through' : done > 0 ? `Hold to repair the breach: ${done}%` : 'Hold to repair the breach' };
       return;
     }
+    if (hit && hit.parked && hit.dist < 3.8) { this.interact = { kind: 'car', label: 'Try the car' }; return; }
     if (hit && isLoot(hit.id) && hit.dist < 3.9) {
       const label = hit.id === M.CRATE_MED ? 'Search Medical Crate' : hit.id === M.CRATE_AMMO ? 'Search Ammo Crate' : hit.id === M.TRUNK_LOOT ? 'Search Trunk' : 'Search Crate';
       this.interact = { kind: 'loot', hit, label };

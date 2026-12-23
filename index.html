@@ -111,6 +111,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 #menu[data-layout=poster] .menu-title h1 { font-size: min(clamp(56px, 11.4vw, 300px), calc(14.2vw / var(--menu-size, 1))); letter-spacing: .02em; }
 #menu[data-layout=poster] .menu-list { flex-direction: row; flex-wrap: wrap; justify-content: center; width: auto; max-width: 92%; gap: calc(4px + var(--menu-gap, 0px)) calc(10px + var(--menu-gap, 0px)); margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(233,228,216,.34); }
 #menu[data-layout=poster] .menu-list button { width: auto; padding: 9px 18px; font-size: 19px; }
+/* Who Continue would carry on as: under it, and only while it is pointed at, so the row stays a row and nothing moves. */
+#menu[data-layout=poster] #m-continue { position: relative; }
+#menu[data-layout=poster] #m-continue small { position: absolute; left: 50%; top: calc(100% - 5px); transform: translateX(-50%); font-size: 13px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
+#menu[data-layout=poster] #m-continue:is(:hover, :focus-visible, :active) small { opacity: .8; }
 
 /* Tiles: large ones, with a word on what each is for, and Continue the largest. */
 #menu[data-layout=tiles]::before { background: radial-gradient(ellipse 60% 60% at center, rgba(0,0,0,.4), transparent); }
@@ -255,23 +259,15 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .center { align-items: center; justify-content: center; background: rgba(0,0,0,.42); }
 .panel { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(8px); max-height: 90vh; display: flex; flex-direction: column; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); gap: 16px; }
-.panel-head h2 { font-size: 22px; }
+.panel-head h2 { font-size: 22px; font-weight: 700; letter-spacing: .02em; }
 .panel-body { padding: 16px 20px; overflow: auto; }
 .panel-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line); }
-.btn { padding: 7px 16px; border: 1px solid var(--line); background: var(--panel-2); }
-.btn:hover { border-color: var(--amber); color: var(--amber); }
-.char { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); background: var(--panel-2); }
+.btn { padding: 7px 16px; border: 1px solid var(--line); background: var(--panel-2); transition: color .12s, background .12s, border-color .12s; }
+.btn:hover { border-color: var(--amber); color: color-mix(in srgb, var(--amber) 76%, #fff); }
 #m-continue small { display: block; font-size: 11px; opacity: .6; font-weight: 400; }
-.char + .char { margin-top: 8px; }
-.char b { display: block; font-size: 16px; font-weight: 600; }
-.char small { display: block; margin-top: 2px; font-size: 12px; opacity: .72; }
-.char.empty b { font-weight: 400; opacity: .55; }
-.char.dead b { color: #d8493b; }
-.char.dead small { opacity: .55; }
-.char-acts { display: flex; gap: 6px; flex: none; }
 .btn.really { border-color: #d8493b; color: #d8493b; }
-.btn.primary { background: var(--amber); color: #15120a; border-color: var(--amber); font-weight: 600; }
-.btn.primary:hover { background: #d9584c; color: #15120a; }
+.btn.primary { background: var(--ink); color: #14130f; border-color: var(--ink); font-weight: 700; }
+.btn.primary:hover { background: var(--amber); border-color: var(--amber); color: #fff; }
 .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); color: var(--dim); }
 #radio-foot { display: flex; padding: 12px 20px; border-top: 1px solid var(--line); flex: none; }
 #radio-foot .btn { flex: 1; }
@@ -305,10 +301,6 @@ em.over { font-style: normal; color: #ff9a4a; }
 #tracker .bonus.perk ul { margin: 2px 0 0; padding-left: 14px; }
 #tracker .bonus.perk li { list-style: disc; }
 .row output { font-family: var(--mono); text-align: right; font-size: 12px; color: var(--amber); }
-/* Settings: a page per subject, tabs across the top, and a line at the bottom saying what the setting under the pointer does. */
-.settings-panel { width: min(700px, 94vw); height: min(560px, 90vh); }
-.s-tabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; flex: none; }
-.s-tabs::-webkit-scrollbar { display: none; }
 /* Every list that scrolls (a trader's counter, your pack, the job board): a slim bar in the game's own colours, not the browser's. */
 * { scrollbar-width: thin; scrollbar-color: rgba(200,69,58,.5) rgba(255,255,255,.035); }
 ::-webkit-scrollbar { width: 7px; height: 7px; }
@@ -316,24 +308,134 @@ em.over { font-style: normal; color: #ff9a4a; }
 ::-webkit-scrollbar-thumb { background: rgba(200,69,58,.45); }
 ::-webkit-scrollbar-thumb:hover { background: rgba(200,69,58,.8); }
 ::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none; background: transparent; }
-.s-page .row input[type=checkbox] { justify-self: start; width: 16px; height: 16px; accent-color: var(--amber); }
-.s-tab { padding: 10px 14px 9px; color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; font-size: 14px; }
-.s-tab:hover { color: var(--ink); }
-.s-tab.on { color: var(--amber); border-bottom-color: var(--amber); }
-.settings-panel .panel-body { flex: 1; }
-.s-page { display: none; }
-.s-page.on { display: block; }
-.s-page .row { padding: 7px 8px; margin: 0 -8px; }
-.s-page .row:hover { background: rgba(255,255,255,.035); }
-.s-page .row label { color: var(--ink); }
-.s-page .row .btn { justify-self: start; }
-.s-page .row select { justify-self: start; min-width: 150px; }
-.s-note { color: var(--dim); font-size: 12px; line-height: 1.5; margin: 0 0 10px; }
-.s-hint { flex: none; min-height: 38px; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.45; }
 .btn.danger { color: #d8493b; }
 input[type=range] { width: 100%; accent-color: var(--amber); }
-select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); padding: 4px 8px; font: inherit; }
-.controls-grid { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 14px; align-items: center; color: var(--dim); font-size: 13px; }
+select { appearance: none; background: #1c1b18 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e9e4d8' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--ink); border: 1px solid var(--line); padding: 6px 28px 6px 10px; font: inherit; }
+
+/* Full-screen pages: paused, the settings, characters, the sandbox and multiplayer. All in the manner of the title screen's poster: a large
+   name, a thin line, and plain words, over the view. */
+.page { --hot: color-mix(in srgb, var(--amber) 76%, #fff); --rule: rgba(233,228,216,.34); --lift: 0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(0,0,0,.65); flex-direction: column; padding: clamp(18px, 5vh, 70px) clamp(22px, 6.5vw, 170px) 0; }
+.page.on { z-index: 100; }
+.page [hidden] { display: none !important; }
+.page::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(8,8,7,.6), rgba(8,8,7,0) 30%, rgba(8,8,7,0) 74%, rgba(8,8,7,.72)), linear-gradient(90deg, rgba(8,8,7,.94), rgba(8,8,7,.9) 48%, rgba(8,8,7,.3) 74%, rgba(8,8,7,.12)); }
+.page.full::before { background: linear-gradient(180deg, rgba(8,8,7,.9), rgba(8,8,7,.76) 34%, rgba(8,8,7,.76) 70%, rgba(8,8,7,.92)); }
+.page > h2 { flex: none; font: 700 40px/1 var(--title); letter-spacing: .02em; text-transform: uppercase; filter: drop-shadow(0 2px 6px rgba(0,0,0,.8)); }
+.page-tabs { flex: none; display: flex; gap: 2px; min-height: 22px; margin-top: 16px; border-bottom: 1px solid var(--rule); }
+.page-tabs button { position: relative; padding: 9px 18px 13px; font-size: 17px; color: rgba(233,228,216,.68); text-shadow: var(--lift); white-space: nowrap; transition: color .12s; }
+.page-tabs button:first-child, .page-foot > .word:first-child { margin-left: -18px; }
+.page-tabs button.on { color: var(--ink); }
+.page-tabs button.on::after { content: ''; position: absolute; left: 18px; right: 18px; bottom: -2px; height: 3px; background: var(--amber); }
+.page-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 14px 26px 0; }
+.page-foot { flex: none; display: flex; align-items: center; gap: 6px; min-height: 64px; padding: 10px 0 clamp(10px, 2.6vh, 34px); border-top: 1px solid var(--rule); }
+.word, .page-foot .btn:not(.primary) { padding: 9px 18px; border: 0; background: none; font-size: 17px; color: var(--ink); text-shadow: var(--lift); white-space: nowrap; transition: color .12s; }
+.page .word:is(:hover, :focus-visible), .page-tabs button:is(:hover, :focus-visible), .page-foot .btn:not(.primary):hover { color: var(--hot); outline: none; }
+.page-foot .btn.primary { padding: 9px 22px; font-size: 16px; }
+.page-foot .btn:not(.primary):first-child { margin-left: -18px; }
+.page .word.really { color: var(--hot); }
+.page-note { flex: 1; min-width: 0; padding: 0 14px; color: rgba(233,228,216,.86); font-size: 14px; text-align: right; text-shadow: var(--lift); }
+.page-keys { display: flex; gap: 18px; margin-right: 12px; color: rgba(233,228,216,.6); font-size: 13px; white-space: nowrap; }
+.page-keys kbd { margin-right: 4px; padding: 1px 6px; border: 1px solid rgba(233,228,216,.3); font: 12px var(--mono); color: var(--ink); }
+/* What is on the screen in the game is out of the way behind a page, but for the settings that are about it. */
+body.paged:not(.see-hud) #hud { visibility: hidden; }
+
+/* Paused: a list down the middle, its name over it, picked out the way the settings are. */
+#pause { align-items: center; justify-content: center; padding: 0; }
+#pause::before { background: radial-gradient(ellipse 60% 80% at 50% 50%, rgba(8,8,7,.62), rgba(8,8,7,.4)); }
+.pause-box { width: min(400px, 92vw); border: 1px solid rgba(233,228,216,.16); background: rgba(12,12,11,.8); box-shadow: 0 18px 60px rgba(0,0,0,.45); }
+.pause-box h2 { padding: 24px 28px 18px; border-bottom: 1px solid var(--rule); font: 700 30px/1 var(--title); letter-spacing: .02em; text-transform: uppercase; }
+.pause-list { display: flex; flex-direction: column; padding: 10px 0 12px; }
+.pause-list button { position: relative; padding: 13px 28px; font-size: 18px; text-align: left; color: rgba(233,228,216,.86); transition: color .12s; }
+.pause-list button:is(:hover, :focus-visible) { background: linear-gradient(90deg, rgba(233,228,216,.13), rgba(233,228,216,.03)); color: var(--ink); outline: none; }
+.pause-list button:is(:hover, :focus-visible)::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+#p-menu { margin-top: 10px; }
+#p-menu::after { content: ''; position: absolute; left: 28px; right: 28px; top: -5px; height: 1px; background: rgba(233,228,216,.14); }
+
+/* Settings: the list down the left, and the view it changes left clear on the right with a word on what is picked. */
+.s-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 820px) minmax(230px, 1fr); gap: clamp(24px, 4vw, 100px); }
+.page-body, #s-list { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(233,228,216,.34) transparent; }
+#s-list { min-height: 0; margin-left: -16px; padding: 4px 14px 26px 0; overflow-y: auto; }
+.s-page { display: none; }
+.s-page.on { display: block; }
+.s-page h3 { margin: 26px 16px 8px; font-size: 14px; font-weight: 700; letter-spacing: .02em; color: rgba(233,228,216,.6); }
+.s-page h3:first-child { margin-top: 16px; }
+.s-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 340px); align-items: center; gap: 20px; min-height: 45px; padding: 0 16px; border-bottom: 1px solid rgba(233,228,216,.075); outline: none; }
+.s-row.at { background: linear-gradient(90deg, rgba(233,228,216,.12), rgba(233,228,216,.035)); }
+.s-row.at::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+.s-name { font-size: 16px; color: rgba(233,228,216,.84); }
+.s-row.at .s-name { color: var(--ink); }
+.s-ctl { display: flex; align-items: center; min-width: 0; }
+.s-ctl input[type=range] { --at: 50%; appearance: none; flex: 1; min-width: 0; height: 30px; margin: 0 0 0 10px; background: none; cursor: pointer; outline: none; }
+.s-ctl input::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--ink) var(--at), rgba(233,228,216,.22) var(--at)); }
+.s-ctl input::-moz-range-track { height: 4px; background: linear-gradient(90deg, var(--ink) var(--at), rgba(233,228,216,.22) var(--at)); }
+.s-ctl input::-webkit-slider-thumb { appearance: none; width: 9px; height: 20px; margin-top: -8px; background: var(--ink); transition: background .12s; }
+.s-ctl input::-moz-range-thumb { width: 9px; height: 20px; border: 0; border-radius: 0; background: var(--ink); }
+.s-ctl input:is(:hover, :active)::-webkit-slider-thumb { background: var(--amber); }
+.s-ctl output { flex: none; width: 66px; font: 14px var(--mono); text-align: right; color: var(--ink); }
+.s-less, .s-more { flex: none; width: 34px; height: 38px; padding: 0; }
+.s-less::before, .s-more::before { content: ''; display: inline-block; width: 8px; height: 8px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateX(2px) rotate(45deg); }
+.s-more::before { border-width: 2px 2px 0 0; transform: translateX(-2px) rotate(45deg); }
+.s-word { flex: 1; min-width: 0; height: 42px; padding: 0; }
+.s-word b { display: block; font-size: 16px; font-weight: 400; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-word i { display: flex; justify-content: center; gap: 3px; margin-top: 5px; }
+.s-word u { flex: 0 1 18px; height: 2px; background: rgba(233,228,216,.22); }
+.s-word u.on { background: var(--ink); }
+.s-ctl button { transition: color .12s, opacity .12s; }
+.s-ctl button:is(:hover, :focus-visible) { color: var(--hot); outline: none; }
+.s-ctl button:disabled { opacity: .18; cursor: default; color: inherit; }
+.s-key { min-width: 132px; margin-left: auto; padding: 6px 14px; border: 1px solid rgba(233,228,216,.3); font: 14px var(--mono); text-align: center; background: rgba(14,14,13,.4); }
+span.s-key { border-color: transparent; background: none; color: rgba(233,228,216,.6); }
+.s-key.on { border-color: var(--amber); background: var(--amber); color: #fff !important; }
+.s-ctl .btn { min-width: 132px; margin-left: auto; }
+#s-about { align-self: end; justify-self: end; width: min(100%, 400px); padding: 0 0 26px; text-shadow: var(--lift); }
+#s-about h4 { margin: 0 0 8px; font-size: 24px; font-weight: 700; }
+#s-about p { margin: 0; font-size: 15px; line-height: 1.5; color: rgba(233,228,216,.92); }
+.s-cost { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 14px; margin-top: 16px; font-size: 14px; }
+.s-cost span { color: rgba(233,228,216,.76); }
+.s-cost i { display: flex; gap: 3px; }
+.s-cost u { width: 18px; height: 5px; background: rgba(233,228,216,.24); }
+.s-cost u.on { background: var(--ink); }
+.s-cost em { font-style: normal; }
+.s-facts { display: flex; flex-direction: column; gap: 3px; margin-top: 16px; font: 13px var(--mono); color: rgba(233,228,216,.76); }
+@media (max-width: 1050px) {
+  .s-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0; }
+  #s-about { width: 100%; justify-self: start; padding: 12px 0; border-top: 1px solid rgba(233,228,216,.12); }
+  #s-about h4, .s-facts, .page-keys { display: none; }
+  #settings::before { background: rgba(8,8,7,.86); }
+}
+
+/* Characters: one to a card, the name first. */
+#char-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-content: center; gap: 18px; padding-right: 0; }
+.char { display: flex; flex-direction: column; min-height: min(380px, 52vh); padding: 26px 26px 22px; border: 1px solid rgba(233,228,216,.18); background: rgba(14,14,13,.55); transition: border-color .12s; }
+.char:hover { border-color: rgba(233,228,216,.5); }
+.char b { font-size: 30px; font-weight: 700; line-height: 1.1; }
+.char dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 20px 0; padding-top: 18px; border-top: 1px solid rgba(233,228,216,.18); font-size: 15px; }
+.char dt { color: rgba(233,228,216,.66); }
+.char dd { margin: 0; text-align: right; }
+.char.empty b { font-weight: 400; color: rgba(233,228,216,.6); }
+.char.dead b { color: color-mix(in srgb, var(--red) 82%, #fff); }
+.char-acts { display: flex; gap: 8px; margin-top: auto; }
+.char-acts .btn { padding: 10px 18px; font-size: 16px; }
+.char-acts .btn.primary { flex: 1; }
+
+/* The sandbox and multiplayer, on the same page. */
+#newgame .page-body { max-width: 860px; }
+#newgame .camp, #newgame .kit { padding: 11px 14px; background: rgba(14,14,13,.5); border-color: rgba(233,228,216,.18); transition: border-color .12s; }
+#newgame :is(.camp, .kit):hover { border-color: rgba(233,228,216,.5); }
+#newgame :is(.camp, .kit).sel { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 20%, rgba(14,14,13,.6)); color: var(--ink); }
+#newgame .kit.sel b { color: var(--ink); }
+#newgame .kit b, #newgame .camp { font-size: 16px; font-weight: 600; }
+#newgame .kit span { font-size: 13px; }
+#newgame .camp small { font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: rgba(233,228,216,.62); }
+#newgame .camp small::first-letter { text-transform: uppercase; }
+#newgame .camp-blurb { font-size: 14px; }
+.page .ng-label { margin-top: 22px; font-size: 14px; font-weight: 700; color: rgba(233,228,216,.6); }
+#coop-panel .coop-note, #coop-panel .coop-status { font-size: 15px; }
+#coop-panel .coop-name { gap: 18px; margin: 10px 0 6px; }
+#coop-panel .coop-name label { width: 110px; font-size: 16px; letter-spacing: 0; text-transform: none; color: rgba(233,228,216,.84); }
+#coop-panel .coop-name input { max-width: 340px; padding: 10px 14px; font-size: 16px; }
+#coop-panel .coop-name .btn { padding: 10px 20px; font-size: 16px; }
+#coop-panel { width: min(780px, 100%); }
+#coop-panel.coop-wide { width: min(1240px, 100%); }
 
 /* HUD */
 #hud { zoom: var(--ui-scale, 1); opacity: var(--ui-alpha, 1); }
@@ -385,8 +487,9 @@ select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); 
 #compass { width: 420px; height: 43px; display: block; }
 #loc { font-size: 15px; font-weight: 600; }
 /* A settlement's name reads a little differently from a district's: in the amber, spaced out. */
-#loc .settlement { color: #e8b04a; letter-spacing: .05em; }
-#loc .settlement canvas { display: block; margin: 0 auto; }
+/* A settlement's name, wherever it is a title: the title screen's lettering. */
+.settlement { font-family: var(--title); font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+#loc .settlement { color: #e8b04a; }
 #gate-note { display: none; width: fit-content; margin: 4px auto 0; padding: 2px 10px; font-size: 13px; font-weight: 600; color: #ffe7c2; background: rgba(140,70,20,.82); }
 #gate-note.on { display: block; animation: gate-in .25s ease-out; }
 #gate-note.open { background: rgba(40,90,50,.8); color: #e2f5e2; }
@@ -428,6 +531,9 @@ select { background: #1c1b18; color: var(--ink); border: 1px solid var(--line); 
 #hud.hud-off:not(.keep-chatter) > #overhead { visibility: hidden !important; }
 #hud.hud-off #overhead .npc-mark, #hud.hud-off #overhead .player-dot { visibility: hidden !important; }
 #hud.no-map #right-col { top: 56px; }
+#hud.no-place #loc { display: none; }
+#hud.no-place #right-col { top: 224px; }
+#hud.no-map.no-place #right-col { top: 16px; }
 #tracker { display: flex; flex-direction: column; gap: 5px; }
 .trk { padding: 4px 9px 5px; background: rgba(0,0,0,.42); border-left: 2px solid #6ec6ff; font-size: 12px; text-shadow: 0 1px 2px #000; }
 .trk.done { border-left-color: var(--green); }
@@ -550,13 +656,13 @@ body.waking #hud > * { visibility: hidden; }
 @keyframes wake-line { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 #sleep-veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.6s ease-out; z-index: 5; }
 #sleep-veil.on { opacity: 1; transition: opacity 1s ease-in; }
-/* What has just happened, at the left, half way up: a name, on one line if it will go, and a line or two under it. One soft shadow falls
-   from both, down and to the right. */
-#banner { position: absolute; left: 26px; top: 47%; transform: translateY(-50%); width: 64vw; text-align: left; color: var(--ink); opacity: 0; transition: opacity .6s; filter: drop-shadow(2px 3px 2px rgba(0,0,0,.85)) drop-shadow(3px 5px 9px rgba(0,0,0,.75)) drop-shadow(2px 6px 22px rgba(0,0,0,.6)); }
+/* What has just happened, in the middle, a little above where you are looking: a name, on one line if it will go, and a line or two under it.
+   One soft shadow falls from both, down and to the right. */
+#banner { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); width: 64vw; text-align: center; color: var(--ink); opacity: 0; transition: opacity .6s; filter: drop-shadow(2px 3px 2px rgba(0,0,0,.85)) drop-shadow(3px 5px 9px rgba(0,0,0,.75)) drop-shadow(2px 6px 22px rgba(0,0,0,.6)); }
 #banner h2, #banner p { color: var(--ink); text-shadow: none; }
-#banner h2 { font-size: 32px; line-height: 1.1; filter: drop-shadow(1px 2px 4px rgba(0,0,0,.8)); }
-#banner h2 canvas { display: block; margin: 0 0 0 -8px; max-width: calc(100% + 8px); height: auto; }
-#banner p { text-shadow: 1px 2px 3px rgba(0,0,0,.9), 2px 3px 10px rgba(0,0,0,.7); max-width: min(440px, 36vw); margin: 5px 0 0; font-size: 16px; line-height: 1.4; text-wrap: pretty; }
+#banner h2 { font-size: 24px; line-height: 1.1; filter: drop-shadow(1px 2px 4px rgba(0,0,0,.8)); }
+#banner h2.settlement { font-size: 29px; }
+#banner p { text-shadow: 1px 2px 3px rgba(0,0,0,.9), 2px 3px 10px rgba(0,0,0,.7); max-width: min(400px, 36vw); margin: 4px auto 0; font-size: 14px; line-height: 1.4; text-wrap: pretty; }
 #dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #dmg i { position: absolute; left: -70px; top: -220px; width: 140px; height: 54px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(216,50,40,.8), rgba(216,50,40,0) 70%); transform-origin: 70px 220px; animation: dmg .9s forwards; }
 @keyframes dmg { to { opacity: 0; } }
@@ -671,7 +777,6 @@ body.waking #hud > * { visibility: hidden; }
 .coop-name input { flex: 1; max-width: 260px; padding: 6px 10px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); font: inherit; }
 #coop-vis { padding: 6px 8px; }
 /* The lobby: players on the left, the game on the right. */
-#coop-panel.coop-wide { width: min(1000px, 96vw) !important; }
 .coop-lobby { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 22px; align-items: start; }
 @media (max-width: 760px) { .coop-lobby { grid-template-columns: 1fr; } }
 .coop-slot { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; margin-bottom: 6px; background: var(--panel-2); border: 1px solid var(--line); font-size: 15px; }
@@ -977,6 +1082,21 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 #menu-look.label .cam, #menu-look.label .clock { display: block; }
 #menu-look .static { display: none; background: repeating-linear-gradient(0deg, rgba(190,194,188,.5) 0 2px, rgba(20,20,20,.9) 2px 7px, rgba(120,124,118,.6) 7px 8px, rgba(12,12,12,.95) 8px 15px); }
 #menu-look.label.cut .static { display: block; }
+/* How a new game opens (prologue.js): black, the name of the place, and what is said over the radio. */
+#prologue { position: fixed; inset: 0; z-index: 98; display: none; cursor: none; }
+#prologue.on { display: block; }
+#prologue.over { pointer-events: none; }
+#hud { transition: opacity .8s ease; }
+body.arriving #hud { opacity: 0; }
+#pl-black { position: absolute; inset: 0; background: #000; }
+#pl-title { position: absolute; left: 0; right: 0; top: 50%; margin: 0; transform: translateY(-50%); text-align: center; opacity: 0; color: #f2ede2; font: 700 min(9.6vh, 8vw)/1 var(--title); letter-spacing: .06em; text-indent: .06em; text-transform: uppercase; text-shadow: 0 .04em .3em rgba(0,0,0,.55); }
+#pl-sub { position: absolute; left: 50%; bottom: 6vh; width: min(900px, 84vw); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .35s ease; }
+#pl-sub.on { opacity: 1; }
+#pl-sub b { display: block; margin-bottom: .5em; color: #c9b991; font: 700 min(1.9vh, 17px)/1 var(--title); letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+#pl-sub p { margin: 0; color: #f4efe4; font: 400 max(20px, 3vh)/1.35 "Geo Big", var(--title); text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 2px 12px rgba(0,0,0,.7); text-wrap: balance; }
+#pl-skip { position: absolute; right: 3vw; bottom: 4vh; padding-bottom: 8px; opacity: 0; transition: opacity .3s ease; color: #d9d2c4; font: 400 15px/1 var(--title); text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+#pl-skip.on { opacity: .85; }
+#pl-skip::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: #d9d2c4; transform: scaleX(var(--k, 0)); transform-origin: left; }
 #menu-veil { position: fixed; inset: 0; z-index: 99; background: #000; opacity: 0; pointer-events: none; }
 /* The title screen's buttons sit over the black while the view behind them builds: the menu is there at once, and the city fades in under it. */
 #menu.screen.on { z-index: 100; }
@@ -987,7 +1107,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 /* The veil comes down slowly, darkest where the words are, so they read over a lit street or a blaze as well as the dark. */
 #death::before { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(ellipse 60% 55% at center, rgba(14,3,3,.8), rgba(0,0,0,.93) 78%); }
 #death > * { position: relative; z-index: 1; }
-#death h1 { font-size: 66px; color: var(--red); font-weight: 700; text-shadow: 0 2px 18px rgba(0,0,0,.9); }
+#death h1 { font-size: 44px; max-width: 92vw; text-align: center; line-height: 1.05; text-transform: uppercase; letter-spacing: .02em; color: var(--red); font-weight: 700; text-shadow: 0 2px 18px rgba(0,0,0,.9); }
 #death p { color: #d6cfc3; max-width: 540px; text-align: center; font-size: 15px; line-height: 1.55; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
 /* Cinematic: the veil first, then the name drawing together out of a blur, then what it meant, then the way out. */
 #death.on::before { animation: death-veil 3.2s ease-out both; }
@@ -1091,28 +1211,26 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
   </div>
 </div>
 
-<div id="characters" class="screen center">
-  <div class="panel" style="width:min(620px,94vw);max-height:96vh;overflow:auto">
-    <div class="panel-head"><h2>Characters</h2></div>
-    <div class="panel-body" id="char-list"></div>
-    <div class="panel-foot"><button class="btn" id="ch-back">Back</button></div>
-  </div>
+<div id="characters" class="screen page full">
+  <h2>Characters</h2>
+  <div class="page-tabs"></div>
+  <div class="page-body" id="char-list"></div>
+  <div class="page-foot"><button class="word" id="ch-back">Back</button></div>
 </div>
 
 <div id="coop-chat"><input maxlength="120" autocomplete="off" spellcheck="false" placeholder="Say something. Enter to send, Esc to cancel."></div>
 
-<div id="coop" class="screen center">
-  <div class="panel" id="coop-panel" style="width:min(620px,94vw);max-height:96vh;overflow:auto">
-    <div class="panel-head"><h2>Multiplayer</h2></div>
-    <div class="panel-body" id="coop-body"></div>
-    <div class="panel-foot" id="coop-foot"></div>
-  </div>
+<div id="coop" class="screen page full">
+  <h2>Multiplayer</h2>
+  <div class="page-tabs"></div>
+  <div class="page-body" id="coop-panel"><div id="coop-body"></div></div>
+  <div class="page-foot" id="coop-foot"></div>
 </div>
 
-<div id="newgame" class="screen center">
-  <div class="panel" style="width:min(760px,94vw);max-height:96vh;overflow:auto">
-    <div class="panel-head"><h2>Sandbox</h2></div>
-    <div class="panel-body">
+<div id="newgame" class="screen page">
+  <h2>Sandbox</h2>
+  <div class="page-tabs"></div>
+    <div class="page-body">
       <div class="ng-label" style="margin-top:0">How you start</div>
       <div class="camp-grid" id="kit-grid"></div>
       <div class="ng-label" id="camp-label">Where you start</div>
@@ -1122,101 +1240,26 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
       <div class="camp-grid" id="prov-grid"><button class="camp" data-prov="old">Current</button><button class="camp" data-prov="new">New (test)</button></div>
       <div class="camp-blurb" id="prov-blurb"></div>
     </div>
-    <div class="panel-foot"><button class="btn" id="ng-back">Back</button><button class="btn" id="ng-continue" style="display:none">Continue sandbox</button><button class="btn primary" id="ng-start">Enter the city</button></div>
+    <div class="page-foot"><button class="word" id="ng-back">Back</button><span style="flex:1"></span><button class="btn" id="ng-continue" style="display:none">Continue sandbox</button><button class="btn primary" id="ng-start">Enter the city</button></div>
+</div>
+
+<!-- What is in it is all in src/game/ui/settingspage.js. -->
+<div id="settings" class="screen page">
+  <h2>Settings</h2>
+  <nav class="page-tabs" id="s-tabs"></nav>
+  <div class="s-main"><div id="s-list"></div><aside id="s-about"></aside></div>
+  <div class="page-foot">
+    <button class="word" id="s-close">Back</button>
+    <span class="page-note" id="s-note" role="status"></span>
+    <span class="page-keys"><span><kbd>Q</kbd><kbd>E</kbd>Page</span><span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Change</span><span><kbd>Esc</kbd>Back</span></span>
+    <button class="word" id="s-reset">Reset this page</button>
   </div>
 </div>
 
-<div id="settings" class="screen center">
-  <div class="panel settings-panel">
-    <div class="panel-head"><h2>Settings</h2></div>
-    <nav class="s-tabs"><button class="s-tab on" data-page="display">Display</button><button class="s-tab" data-page="graphics">Graphics</button><button class="s-tab" data-page="audio">Audio</button><button class="s-tab" data-page="controls">Controls</button><button class="s-tab" data-page="interface">Interface</button><button class="s-tab" data-page="data">Data</button></nav>
-    <div class="panel-body">
-      <div class="s-page on" data-page="display">
-        <div class="row" data-hint="Sets field of view, camera shake, film grain, HUD scale and interface opacity together. Cinematic is tighter and rougher with a lighter HUD; Casual is wide and steady with the HUD at full size."><label>Style</label><select id="s-look"><option value="cinematic">Cinematic</option><option value="casual">Casual</option><option value="custom" disabled>Custom</option></select><span></span></div>
-        <div class="row" data-hint="How much of the city you see at once, in degrees. Wider shows more but makes things smaller."><label>Field of view</label><input type="range" id="s-fov" data-k="fov" min="60" max="120" step="1"><output id="s-fov-o"></output></div>
-        <div class="row" data-hint="How wide the lens on your gun and hands is. Higher shows more of the gun and the arms, smaller and further off."><label>Weapon field of view</label><input type="range" id="s-vmFov" data-k="vmFov" min="60" max="95" step="1"><output id="s-vmFov-o"></output></div>
-        <div class="row" data-hint="Lifts or darkens the whole picture. Nights are meant to be dark; raise this if you cannot see anything at all."><label>Brightness</label><input type="range" id="s-bright" data-k="brightness" min="0.6" max="1.6" step="0.05"><output id="s-bright-o"></output></div>
-        <div class="row" data-hint="A different look over the whole picture. Spadeheart is the game's own grade."><label>Colour grade</label><select id="s-grade"><option value="0">Spadeheart</option><option value="1">Natural</option><option value="2">Bleach</option><option value="3">Golden</option><option value="4">Winter</option><option value="5">Noir</option><option value="6">Vivid</option><option value="7">Sepia</option><option value="8">Toxic</option><option value="9">Night shift</option></select><span></span></div>
-        <div class="row" data-hint="How much of the chosen colour grade is laid over the game's own look."><label>Grade strength</label><input type="range" id="s-gradeamt" data-k="gradeAmt" min="0" max="1" step="0.05"><output id="s-gradeamt-o"></output></div>
-        <div class="row" data-hint="How strong the colours are. 100% is the game's own look. Higher brings out the duller colours most; lower drains them."><label>Vibrance</label><input type="range" id="s-vibrance" data-k="vibrance" min="0" max="2" step="0.05"><output id="s-vibrance-o"></output></div>
-        <div class="row" id="s-vsync-row" style="display:none" data-hint="On holds the frame rate to your screen's refresh rate (the default). Off lets it go past. Takes effect when you next start the game."><label>V-Sync</label><select id="s-vsync"><option value="on">On</option><option value="off">Off</option></select><span></span></div>
-        <div class="row" data-hint="Caps the frame rate. Saves power and heat on a laptop."><label>FPS limit</label><select id="s-fps"><option value="0">Off</option><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="144">144</option></select><span></span></div>
-        <div class="row" data-hint="How much your view and your gun sway as you walk."><label>View bobbing</label><input type="range" id="s-bob" data-k="bob" min="0" max="1.5" step="0.05"><output id="s-bob-o"></output></div>
-        <div class="row" data-hint="How hard explosions, collapses and gunfire knock the camera about."><label>Camera shake</label><input type="range" id="s-shake" data-k="shake" min="0" max="1.5" step="0.05"><output id="s-shake-o"></output></div>
-        <div class="row" data-hint="Smears the picture when you turn quickly."><label>Motion blur</label><input type="checkbox" id="s-motion" data-k="motion"><span></span></div>
-        <div class="row" data-hint="A fine noise over the picture, like old film."><label>Film grain</label><input type="range" id="s-grain" data-k="grain" min="0" max="1" step="0.05"><output id="s-grain-o"></output></div>
-      </div>
-      <div class="s-page" data-page="graphics">
-        <div class="row" data-hint="Sets view distance, render scale, motion blur and depth of field together."><label>Preset</label><select id="s-quality"><option value="potato">Potato</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select><span></span></div>
-        <div class="row" data-hint="How far out the city is drawn, in blocks. The biggest cost on the graphics card."><label>View distance</label><input type="range" id="s-view" data-k="view" min="128" max="512" step="32"><output id="s-view-o"></output></div>
-        <div class="row" data-hint="Draws the world at a fraction of your screen resolution, then scales it up. Lower is faster and softer."><label>Render scale</label><input type="range" id="s-scale" data-k="scale" min="0.35" max="1" step="0.05"><output id="s-scale-o"></output></div>
-        <div class="row" data-hint="How many of the dead are simulated around you at once. Mostly a cost on the processor."><label>Max active zombies</label><input type="range" id="s-cap" data-k="cap" min="2000" max="60000" step="1000"><output id="s-cap-o"></output></div>
-        <div class="row" data-hint="Blurs what is far from where you are looking."><label>Depth of field</label><input type="checkbox" id="s-dof" data-k="dof"><span></span></div>
-        <div class="row" data-hint="How much leaves, crops, tents, awnings and flags move in the wind. Off holds them all still."><label>Swaying</label><input type="range" id="s-sway" data-k="sway" min="0" max="2" step="0.05"><output id="s-sway-o"></output></div>
-        <div class="row" data-hint="Grass rippling in long waves as the wind blows over it. Off, it stands still."><label>Grass in the wind</label><input type="checkbox" id="s-grasswave" data-k="grassWave"><span></span></div>
-        <div class="row" data-hint="Water running off roofs, ledges and people after rain."><label>Dripping water</label><input type="checkbox" id="s-drips" data-k="drips"><span></span></div>
-        <div class="row" data-hint="With the HUD hidden (F1), still show what people around you are saying."><label>Chatter with HUD hidden</label><input type="checkbox" id="s-chatter" data-k="chatterNoHud"><span></span></div>
-      </div>
-      <div class="s-page" data-page="audio">
-        <div class="row" data-hint="Everything you hear."><label>Master volume</label><input type="range" id="s-vol" data-k="volume" min="0" max="1" step="0.05"><output id="s-vol-o"></output></div>
-        <div class="row" data-hint="The title-screen music, as a share of the master volume."><label>Music volume</label><input type="range" id="s-music" data-k="music" min="0" max="1" step="0.05"><output id="s-music-o"></output></div>
-        <div class="row" data-hint="Silences settlement alarm sirens. You still get the warning on screen."><label>Mute siren</label><input type="checkbox" id="s-siren" data-k="muteSiren"><span></span></div>
-        <div class="row" data-hint="Recorded voices for the traders over the counter. Off leaves them to the usual blips, like everyone else."><label>Recorded voices</label><input type="checkbox" id="s-voices" data-k="voices"><span></span></div>
-      </div>
-      <div class="s-page" data-page="controls">
-        <div class="row" data-hint="How far the view turns for a given mouse movement."><label>Mouse sensitivity</label><input type="range" id="s-sens" data-k="sens" min="0.3" max="3" step="0.05"><output id="s-sens-o"></output></div>
-        <div class="row" data-hint="Turning speed while aiming down the sights, against the normal sensitivity."><label>Aiming sensitivity</label><input type="range" id="s-adssens" data-k="adsSens" min="0.3" max="1.5" step="0.05"><output id="s-adssens-o"></output></div>
-        <div class="row" data-hint="Pushing the mouse forward looks down."><label>Invert mouse</label><input type="checkbox" id="s-invert" data-k="invertY"><span></span></div>
-        <div class="row" data-hint="Click the right button once to aim and again to stop, instead of holding it."><label>Toggle aim</label><input type="checkbox" id="s-toggleaim" data-k="toggleAim"><span></span></div>
-        <div class="row" data-hint="Tap C to crouch and again to stand, instead of holding it."><label>Toggle crouch</label><input type="checkbox" id="s-togglecrouch" data-k="toggleCrouch"><span></span></div>
-      </div>
-      <div class="s-page" data-page="interface">
-        <div class="row" data-hint="The size of everything on the screen around the game."><label>HUD scale</label><input type="range" id="s-ui" data-k="uiScale" min="0.6" max="1.2" step="0.02"><output id="s-ui-o"></output></div>
-        <div class="row" data-hint="How see-through everything on the screen around the game is: the bars, the map, the notes and the rest."><label>Interface opacity</label><input type="range" id="s-ualpha" data-k="uiAlpha" min="0.3" max="1" step="0.05"><output id="s-ualpha-o"></output></div>
-        <div class="row" data-hint="A small square at the middle of the screen."><label>Crosshair</label><input type="checkbox" id="s-crosshair" data-k="crosshair"><span></span></div>
-        <div class="row" data-hint="A brief cross on the crosshair when a shot hits."><label>Hitmarker</label><input type="checkbox" id="s-hitmarker" data-k="hitmarker"><span></span></div>
-        <div class="row" data-hint="A small map in the corner of the screen."><label>Minimap</label><input type="checkbox" id="s-minimap" data-k="minimap"><span></span></div>
-        <div class="row" data-hint="A frame-rate counter in the corner. F3 shows the full debug readout."><label>Show FPS</label><input type="checkbox" id="s-showfps" data-k="showFps"><span></span></div>
-        <div class="row" data-hint="How the time of day is written."><label>Clock</label><select id="s-clock"><option value="12">12 hour</option><option value="24">24 hour</option></select><span></span></div>
-      </div>
-      <div class="s-page" data-page="data">
-        <p class="s-note">Settings and saves are both kept in this browser: one save per character, plus the sandbox.</p>
-        <div class="row" data-hint="Puts every setting back to how it started. Press twice."><label>Settings</label><button class="btn" id="s-reset-settings">Reset settings</button><span></span></div>
-        <div class="row" data-hint="Deletes every character and the sandbox for good. Only from the title screen. Press twice."><label>Saves</label><button class="btn danger" id="s-reset-saves">Delete all saves</button><span></span></div>
-      </div>
-    </div>
-    <div class="s-hint" id="s-hint"></div>
-    <div class="panel-foot"><button class="btn primary" id="s-close">Done</button></div>
-  </div>
-</div>
-
-<div id="controls" class="screen center">
-  <div class="panel" style="width:min(640px,94vw)">
-    <div class="panel-head"><h2>Controls</h2></div>
-    <div class="panel-body">
-      <div class="controls-grid">
-        <span class="kbd">WASD</span><span>Move</span><span class="kbd">Shift</span><span>Sprint</span>
-        <span class="kbd">Space</span><span>Jump / swim up</span><span class="kbd">C</span><span>Crouch (quieter)</span>
-        <span class="kbd">LMB</span><span>Fire, swing, throw, place</span><span class="kbd">RMB</span><span>Aim, change material</span>
-        <span class="kbd">R</span><span>Reload</span><span class="kbd">E</span><span>Search, talk, trade</span>
-        <span class="kbd">1-9 / Wheel</span><span>Change weapon</span><span class="kbd">G</span><span>Quick grenade</span>
-        <span class="kbd">H</span><span>Quick heal</span><span class="kbd">F</span><span>Flashlight (nights are dark)</span>
-        <span class="kbd">B</span><span>Building blocks</span><span class="kbd">RMB</span><span>With a melee tool: switch to blocks</span>
-        <span class="kbd">Tab</span><span>Inventory</span><span class="kbd">M</span><span>City map and jobs</span>
-        <span class="kbd">Caps Lock</span><span>People</span><span class="kbd">Esc</span><span>Pause</span>
-        <span class="kbd">F1</span><span>Hide HUD</span><span></span><span></span>
-        <span class="kbd">F3</span><span>Performance overlay</span><span class="kbd">F4</span><span>Dev menu</span>
-      </div>
-      <p style="color:var(--dim);margin-bottom:0">Every voxel can be broken. Anything cut off from the ground falls. Noise draws the horde, and zombies chew through barricades in time.</p>
-    </div>
-    <div class="panel-foot"><button class="btn primary" id="c-close">Done</button></div>
-  </div>
-</div>
-
-<div id="pause" class="screen center">
-  <div class="panel" style="width:320px">
-    <div class="panel-head"><h2>Paused</h2></div>
-    <div class="panel-body menu-list">
+<div id="pause" class="screen page">
+  <div class="pause-box">
+    <h2>Paused</h2>
+    <div class="pause-list">
       <button id="p-resume">Resume</button>
       <button id="p-save">Save game</button>
       <button id="p-settings">Settings</button>
@@ -1319,6 +1362,7 @@ body.talking #hud > *:not(#caption) { visibility: hidden; }
 </div>
 
 <div id="menu-veil"></div>
+<div id="prologue"><div id="pl-black"></div><h1 id="pl-title"></h1><div id="pl-sub"><b></b><p></p></div><div id="pl-skip">Hold <kbd>Space</kbd> to skip</div></div>
 
 <div id="error" class="screen"><h2>The game could not start</h2><pre id="error-text"></pre></div>
 

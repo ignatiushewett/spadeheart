@@ -114,7 +114,7 @@ export class Dialogue {
     const bond = {
       Sibling: [`Hey, ${you}. You eating enough?`, 'Mum would have hated all this, you know.', `${you}. Don't do anything stupid out there.`],
       Cousin: [`${you}! Thought you had wandered off again.`, 'Family reunion, is it?', 'Never thought it would be you and me at the end of the world.'],
-      Partner: [`Hey, you. ${you}.`, 'Come here. You look tired.', 'I keep checking the radio for you, you know.'],
+      Partner: [`${you}. Your turn to fetch the water.`, 'You look tired. There is coffee, of a sort.', 'Back already?'],
       'Old friend': [`${you}. Like old times, this.`, 'Remember when the worst thing was the Monday train?', 'You still owe me a beer, for the record.'],
       'Childhood friend': [`${you}! You remember the old creek? Feels like a hundred years ago.`, 'We used to play at this, you know. Zombies. Wish we had not.', `If ten-year-old ${you} could see you now.`],
       Neighbour: ['Who would have thought, eh? Neighbours to the end.', 'At least you stopped mowing at six in the morning.', `${you}. Never thought I would be glad to see you every day.`],

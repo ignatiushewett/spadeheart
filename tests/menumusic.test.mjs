@@ -44,8 +44,9 @@ test('a record starts at once, comes round again when it ends, and stops when th
   // At random: all of them before any comes twice.
   const any = menuPlayer(ctx, node(), 'radio');
   any.play();
-  for (let i = 0; i < 4; i++) { any.el.on.ended(); ctx.currentTime += 3; t.mock.timers.tick(300); }
-  assert.equal(new Set(any.el.played).size, 5);
+  const all = MENU_MUSIC.radio.records.length;
+  for (let i = 1; i < all; i++) { any.el.on.ended(); ctx.currentTime += 3; t.mock.timers.tick(300); }
+  assert.equal(new Set(any.el.played).size, all);
   // Something else picked: off and gone, even with the clock stopped.
   any.drop();
   t.mock.timers.tick(2000);

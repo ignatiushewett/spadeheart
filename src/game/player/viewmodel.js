@@ -5,6 +5,7 @@ import { PICTURE } from '../../engine/renderer.js';
 import { HandLight } from './handlight.js';
 import { VMFeel } from './vmfeel.js';
 import { ITEMS } from './items.js';
+import { F_LEAF } from '../../shared/materials.js';
 
 // Few parts, each a clean shape of the right size, in two or three tones: the metal, whatever is not metal, and black where there is a hole.
 // The shader takes the edges off every box (shaders.js, BOX_FS), so nothing here needs drawn-on lines to look solid.
@@ -190,6 +191,11 @@ const MUZZLE = {
   pistol: [0, .016, -.213], revolver: [0, .022, -.314], smg: [0, .012, -.406], shotgun: [0, .02, -.604], rifle: [0, .014, -.63],
   deer: [0, .03, -.69], hunting: [0, .03, -.77], lmg: [0, .014, -.65],
 };
+// Where it goes when there is a wall in the way, all the way up: across, up, back; then muzzle up, turned in, and rolled over. A long gun is
+// brought up across the chest, a handgun in close and pointing up, a tool back against the shoulder.
+const LIFTS = { long: [-.06, -.05, .17, 1.02, .1, .3], hand: [-.02, -.05, .13, .82, .05, .1], tool: [.07, -.05, .1, .2, -.12, -.3], other: [.02, -.07, .12, .1, 0, 0] };
+const FEEL_FOR = [[0, 0], [.32, -.18], [-.16, -.12], [.12, -.4]];   // across and up, for each one out: in the direction you look
+
 // How big each gun's flash is, against the rifle's. A shotgun throws a great ragged ball of it; the sniper rifle and the magnum a lot.
 const FLASH_SIZE = { shotgun: 2.1, deer: 1.3, hunting: 1.45, revolver: 1.4, lmg: 1.15, pistol: 1, smg: .9 };
 // A flash at the muzzle: a hot core, a short spike straight out, and four petals. Built once, turned and sized every shot.
@@ -452,6 +458,7 @@ export class ViewModel {
     this.pieceN = 0;
     this.toLight = mat4();
     this.toShade = mat4();
+    this.lift = 0; this.reaches = {};
     this.back = mat4();
     this.slide = 0;
     this.hands = {};
@@ -721,6 +728,21 @@ export class ViewModel {
     this.put(this.dripVao, L);
   }
 
+  // How far up out of the way it is, 0 to 1: by how near the nearest solid thing is in front of you, against how far out the thing in your
+  // hands reaches. Felt for along where you look and either side of it, on the side it is held and a little below.
+  liftOf(player, id, pose, r, dt) {
+    const W = player.g && player.g.world;
+    if (!W || !W.raycast) return 0;
+    const reach = this.reaches[id] || (this.reaches[id] = Math.min(1.5, Math.max(...MODELS[id].map((b) => b[5] / 2 - b[2])) - pose.pos[2]) + (pose.melee ? .45 : .1));
+    const v = r.view, o = player.eyePos(), want = FEEL_FOR.reduce((most, [x, y]) => {
+      const l = Math.hypot(x, y, 1), d = [0, 4, 8].map((k) => (v[k] * x + v[k + 1] * y - v[k + 2]) / l), hit = W.raycast(o[0], o[1], o[2], d[0], d[1], d[2], reach * l + .1, F_LEAF);
+      return hit ? Math.max(most, Math.min(1, (reach - hit.dist / l) / (reach * .5))) : most;
+    }, 0);
+    this.lift += (want - this.lift) * (1 - Math.exp(-(want > this.lift ? 13 : 7) * dt));
+    if (this.lift < .001) this.lift = 0;
+    return this.lift * this.lift * (3 - 2 * this.lift);
+  }
+
   draw(gl, r, player, dt) {
     const id = player.weapon;
     const m = id && this.modelOf(gl, id);
@@ -745,6 +767,7 @@ export class ViewModel {
     }
     // The rest of handling the gun has some weight to it too: the magazine slapped home at the end of a reload, the tip forward as
     // one starts, and a gun just drawn settling into your hands.
+    if (pose.melee && this.prevSwap > 0 && !(player.swapT > 0) && !(player.takeT > 0)) F.nudge(.002, -.012, .004, -.04, 0, .02);
     if (!pose.melee && player.weapon === this.lastWeapon) {
       // Loaded by hand there is no magazine to slap: those ease in and out of the reload with no jolt at either end.
       const byHand = id === 'shotgun' || id === 'revolver' || id === 'deer' || id === 'hunting';
@@ -822,7 +845,12 @@ export class ViewModel {
         pz += .045 * bump(.9, .08) * k; rz -= .2 * bump(.9, .08) * k; ry -= .12 * bump(.9, .08) * k;
       }
     }
-    if (player.swapT > 0) { const w = player.swapT / .3, e = w * w * (3 - 2 * w); py -= e * .21; rx -= e * .48; rz += e * .35; px += e * .03; }
+    // Brought up into view: from right out of it, for something as long as an axe, and a good deal slower for the first thing you take up (takeUp).
+    if (player.takeT > 0 || player.swapT > 0) {
+      const slow = player.takeT > 0, w = slow ? player.takeT / player.takeDur : Math.min(1, player.swapT / .3), e = w * w * (3 - 2 * w);
+      if (slow) { py -= e * .95; rx -= e * .42; } else if (pose.melee) { py -= e * .5; rx -= e * .75; rz -= e * .3; px += e * .1; }
+      else { py -= e * .21; rx -= e * .48; rz += e * .35; px += e * .03; }
+    }
     // Eased, not switched, so the model never snaps between poses when a sprint starts or ends.
     const run = (player.sprintK || 0) * (pose.melee ? 1 : 1 - this.flickK);
     if (run > .001) {
@@ -856,6 +884,13 @@ export class ViewModel {
       }
     }
     if (player.cook > 0) { py += .08; pz += .08; rx += .4; }
+    // Something solid in front of you: it is brought up and in, out of the way, and goes back out as you step clear. A shot or a swing
+    // brings it down for as long as it takes.
+    const up = this.liftOf(player, id, pose, r, sd) * (1 - .65 * this.flickK) * (player.swing > 0 ? .15 : 1) * (player.takeT > 0 ? 0 : 1);
+    if (up > .001) {
+      const K = LIFTS[pose.melee ? 'tool' : MUZZLE[id] || id === 'rocket' ? (pose.flip ? 'hand' : 'long') : 'other'], a = up * (1 - .35 * (this.rl || 0));
+      px += K[0] * a; py += K[1] * a; pz += K[2] * a; rx += K[3] * a; ry += K[4] * a; rz += K[5] * a;
+    }
     // The pump racked a beat after the shot (when it is heard, player.js), back and forward, the gun canted into it and the left hand
     // going with the forend.
     let pump = 0;
@@ -880,10 +915,20 @@ export class ViewModel {
     mv[8] = sy * cx; mv[9] = -sx; mv[10] = cy * cx; mv[11] = 0;
     mv[12] = px; mv[13] = py; mv[14] = pz; mv[15] = 1;
 
-    const p = r.pBox.use();
+    const p = r.pHeld.use();
     const u = p.u;
+    // The world's own light and air, less your torch, which is pointing away from it.
+    r.frameUniforms(p);
+    gl.uniform4f(u.uSpotPos, 0, 0, 0, 0);
     gl.uniformMatrix4fv(u.uProj, false, r.vmProj);
     this.shades(gl, u, r);
+    gl.uniformMatrix4fv(u.uBack, false, this.back);
+    gl.uniform1f(u.uNight, PICTURE.handsNight);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, r.fbos.depth);
+    gl.uniform1i(u.uDepth, 4);
+    gl.uniform2f(u.uNearFar, r.zNear || .2, 9000);
+    gl.activeTexture(gl.TEXTURE0);
     this.pieceN = 0;
     const v = r.view, s = r.sky.sunDir;
     gl.uniform3f(u.uSunView, v[0] * s[0] + v[4] * s[1] + v[8] * s[2], v[1] * s[0] + v[5] * s[1] + v[9] * s[2], v[2] * s[0] + v[6] * s[1] + v[10] * s[2]);
@@ -897,10 +942,9 @@ export class ViewModel {
     gl.uniform1f(u.uSunVis, HL.sun);
     { const d = HL.to; gl.uniform3f(u.uLampDir, v[0] * d[0] + v[4] * d[1] + v[8] * d[2], v[1] * d[0] + v[5] * d[1] + v[9] * d[2], v[2] * d[0] + v[6] * d[1] + v[10] * d[2]); }
     gl.uniform3f(u.uFlash, player.flash * 5, player.flash * 3, player.flash * 1.3);
-    const L = HL.lamp;
     // Your own torch points away from the gun: it only catches the back of it a little.
     const torch = player.flashlight ? .055 : 0;
-    gl.uniform3f(u.uLocalLight, L[0] + torch, L[1] + torch * .95, L[2] + torch * .85);
+    gl.uniform3f(u.uLocalLight, torch, torch * .95, torch * .85);
     if (u.uVM) gl.uniform1f(u.uVM, 1);
     if (u.uNearEase) gl.uniform1f(u.uNearEase, PICTURE.handsEase);
     if (u.uAdd) gl.uniform1f(u.uAdd, 0);

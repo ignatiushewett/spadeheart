@@ -341,7 +341,7 @@ export class CampSim {
     // Only the last word on something gets its own report. A fight you slept through is in the day's count.
     for (const r of list) if (r.fell || r.opEnd || r.daily) g.ui.battleReport(r);
     // Something happened to an operation while you were out. You hear about it right after you wake, and only where you are based.
-    const yours = this.lastCamp >= 0 ? this.lastCamp : g.player.home, mine = yours >= 0 ? this.state[yours] : null;
+    const yours = this.yours(), mine = yours >= 0 ? this.state[yours] : null;
     if (mine && mine.op && mine.op.slept) g.ui.bannerNext(`Operation ${mine.op.name} has begun`, `${g.layout.camps[yours].name} is under threat. The Town Hall is taking contracts.`);
     else if (mine && mine.opNext && mine.opNext.slept) g.ui.bannerNext(`Operation ${mine.opNext.name} has been posted`, 'Enlist at the Town Hall.');
     for (const s of this.state) {
@@ -407,7 +407,7 @@ export class CampSim {
     this.radio(c, `This is now Operation ${name}, ${this.opLength(predict)} by our reckoning. The Town Hall is taking contracts.`, c.name, false);
     if (restock >= 10) this.radio(c, emergency ? `Every spare box we had is going up on the wall. Ammunition is at ${Math.round(s.ammo)} percent. Make it last.` : `The supply runs came through for ${name}. Crates are going up on the wall now: ammunition is at ${Math.round(s.ammo)} percent.`);
     this.logOp(c, name, 'Begun', `${c.name} is under threat. The Town Hall is taking contracts.`);
-    const yours = this.lastCamp >= 0 ? this.lastCamp : g.player.home;
+    const yours = this.yours();
     if (!this.passing && this.known(c) && yours === c.id) {
       g.ui.banner(`Operation ${name} has begun`, `${c.name} is under threat. The Town Hall is taking contracts.`);
     }
@@ -448,7 +448,7 @@ export class CampSim {
     s.opNext = { name, quota: g.jobs.quotaFor(c), at: now + OP_EMERGENCY + .2, postedAt: now, emergency: true, slept: !!this.passing, cap, predict: this.predictDays(c, cap) };
     this.radio(c, `The wall is breached. This is now an emergency: the Town Hall has posted Operation ${name} and is taking contracts now.`, c.name, false);
     this.logOp(c, name, 'Posted', 'Emergency. The wall is breached. It starts within the hour. Enlist at the Town Hall.');
-    const yours = this.lastCamp >= 0 ? this.lastCamp : g.player.home;
+    const yours = this.yours();
     // After the hole itself has been announced, not instead of it.
     if (!this.passing && this.known(c) && yours === c.id) setTimeout(() => g.ui.bannerNext(`Operation ${name} has been posted`, 'Emergency. It starts in 1 hour. Enlist at the Town Hall.'), 0);
   }
@@ -503,7 +503,7 @@ export class CampSim {
     const was = s.morningSnap || count;
     s.morning = morning;
     s.morningSnap = count;
-    const P = g.player, yours = this.lastCamp >= 0 ? this.lastCamp : P.home;
+    const P = g.player, yours = this.yours();
     const killed = Math.round(count.kills - was.kills), breaches = count.breaches - was.breaches, mine = count.yours - was.yours;
     const guardsLost = Math.max(0, Math.round(was.guards - s.guards)), folkLost = Math.max(0, Math.round(was.folk - s.folk));
     const rows = [['Dead burned', CampSim.rough(killed)]];
@@ -521,6 +521,8 @@ export class CampSim {
       const dd = this.opDayOf(op, morning + .25);
       this.logOp(c, op.name, dd.text, dd.over ? `${note} It has now run past the ${dd.predict === 1 ? 'day' : `${dd.predict} days`} it was meant to take.` : note, { rows: opRows, at: morning + .25 });
     }
+    // Nobody sends you word of a place you have never set foot in, even if it is where you are going to end up.
+    if (!this.known(c) && !s.real) return;
     if (yours !== c.id && !(op && (P.home === c.id || s.real || g.jobs.active.some((j) => j.type === 'defend' && j.campId === c.id)))) return;
     if (this.passing) {
       // Slept through more than one: the latest is the one that matters.
@@ -635,7 +637,7 @@ export class CampSim {
     const note = pay ? `${docked ? 'Missed quotas docked your pay. ' : ''}Your pay is waiting at the ${c.name} Town Hall. If the settlement falls first, so does your pay.` : 'They have stood down, for now.';
     const report = { clock: now, win: true, title: `Operation ${op.name} succeeded`, camp: c.name, rows, note, day: g.day, fell: false, campId: c.id, opEnd: true, op: op.name, kills: Math.round(op.kills) };
     this.logOp(c, op.name, 'Succeeded', note, { rows, at: now });
-    if (had || s.real || g.player.home === c.id) {
+    if (had || s.real || (g.player.home === c.id && this.known(c))) {
       if (this.passing) this.passReports.push(report);
       else g.ui.battleReport(report);
       this.lastReport = report;
@@ -681,6 +683,13 @@ export class CampSim {
 
   // You only pick up the camps you have actually found.
   known(c) { return !!this.g.player.discovered[c.id]; }
+
+  // The one you hear about: the last you were inside, or where you live, once you have found it. -1 before that (out on the road, as it starts).
+  yours() {
+    if (this.lastCamp >= 0) return this.lastCamp;
+    const home = this.g.player.home;
+    return home >= 0 && this.g.player.discovered[home] ? home : -1;
+  }
 
   // always: an evacuation's own calls, which go out whatever state the place is in. Anything else from a settlement that is being given
   // up, coming down, or gone is not sent at all: no magnitudes, no gate calls, no losses, no rockets from a wall nobody is on.
@@ -1153,7 +1162,7 @@ export class CampSim {
       : wallHeld ? (left > .8 ? 'The wall held, and they took that well. There is plenty of fight left in this place.' : left > .5 ? 'The wall held, but it hurt. They are already rebuilding.' : left > .25 ? 'The wall held, but they cannot take many more like that.' : 'The wall held, but one more night like that and it is over.')
       : left > .8 ? 'They took that well. There is plenty of fight left in this place.' : left > .5 ? 'It hurt. They are already rebuilding.' : left > .25 ? 'They held, but they cannot take many more like that.' : 'One more night like that and it is over.';
     const report = { clock: this.now(), win: !fell, title, camp: op && !fell ? `Operation ${op.name}, ${c.name}` : c.name, rows, note, day: g.day, fell: outcome === 'fell', campId: c.id, kills: Math.round(r.kills), raiders: r.raiders, guardsLost, folkLost, op: op ? op.name : null };
-    if (r.present || P.home === c.id) {
+    if (r.present || (P.home === c.id && this.known(c))) {
       if (this.passing) this.passReports.push(report);
       else g.ui.battleReport(report);
       this.lastReport = report;

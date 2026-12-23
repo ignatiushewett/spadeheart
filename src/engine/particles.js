@@ -4,7 +4,7 @@ import { aabbInFrustum } from './math.js';
 
 const BLOOD_SCALE = 2.4, GORE_SCALE = 2;   // everything that bleeds goes through these
 // Room for a building's worth of falling blocks on top of everything else (see onCollapse).
-const CUBE_CAP = 20000;
+const CUBE_CAP = 28000;
 // The glow given to a piece of a block (a falling one, a lump, a chip): read by the shader as "weather this like a wall", not as light.
 const BLOCK = -.25, BLOCK_GLASS = -.4;
 // Which of the two a block's pieces get: glass catches the sky, anything else is weathered like a wall.
@@ -299,6 +299,19 @@ export class Particles {
     c[k + 30] = 2 + FLAGS[id] + (look ? look.hid * 256 : 0);
     c[k + 31] = vx; c[k + 32] = vz; c[k + 34] = delay;
     c[k + 35] = look && look.light ? 1 : 0;   // only to look at: hurts nobody where it lands, and leaves nothing
+  }
+
+  // The same block, put where somebody else says it has got to: for a fall that is scripted (world/prologuefall.js), and gone after this frame.
+  // (x, y, z) is the middle of it, (hx, hy, hz) the block it was, ao and ao2 how it was shaded into its corners, out under an open sky; and mo how far
+  // it has gone over to rubble, under 0 for as long as it is part of something.
+  pose(x, y, z, size, rot, hx, hy, hz, id, ao, ao2, mo) {
+    if (this.cn >= CUBE_CAP) return;
+    const c = this.c, k = this.cn++ * this.CF;
+    c[k] = x; c[k + 1] = y; c[k + 2] = z; c[k + 6] = size;
+    c[k + 7] = PALETTE[id * 4] / 255; c[k + 8] = PALETTE[id * 4 + 1] / 255; c[k + 9] = PALETTE[id * 4 + 2] / 255;
+    c[k + 10] = rot; c[k + 13] = tagOf(id); c[k + 14] = 2;
+    c[k + 17] = Math.max(0, mo); c[k + 19] = 0; c[k + 23] = 1; c[k + 33] = mo < 0 ? 0 : 2;
+    c[k + 20] = hx; c[k + 21] = hy; c[k + 22] = hz; c[k + 27] = OPEN_SKY; c[k + 28] = ao; c[k + 29] = ao2; c[k + 30] = 2 + FLAGS[id];
   }
 
   update(dt) {
