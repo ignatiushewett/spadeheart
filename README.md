@@ -1,5 +1,6 @@
 # Spadeheart: NPC-driven voxel zombie survival
 
+https://www.youtube.com/watch?v=xmR4mrkIS5c
 
 Prototype built with Claude, playable in browser:
 https://ignatiushewett.github.io/spadeheart/
