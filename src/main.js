@@ -52,7 +52,7 @@ const rand = Math.random;
 // The timeout keeps boot moving in a background tab, where animation frames stop.
 const nextFrame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 120); });
 const DAY_SECONDS = 1500;
-const keptTweaks = () => { try { const s = localStorage.getItem('tinker:spadeheart') || ''; return !s.includes('"started":true') || /"(values|plugins)":\{"/.test(s); } catch { return false; } };
+const keptTweaks = () => { try { const s = localStorage.getItem('tinker:spadeheart') || ''; return !s.includes('"started":true') || !s.includes('"base":4') || /"(values|plugins)":\{"/.test(s); } catch { return false; } };
 const GARVEY_V = 6;        // which build of Carver Yard a save's edits belong to
 const WEST_V = 1;          // which lie of the land west of Weston a save's edits belong to (Mt Page and Fort Vigil moved south)
 const CAMPS_V = new URLSearchParams(location.search).get('providence') === 'old' ? 6 : 7;         // which plan of the camps' insides a save's edits belong to (3: the bar and clinic face the lanes; 4: a deeper bar; 5: laid out again;

@@ -466,7 +466,20 @@ select option { background: var(--panel); color: var(--ink); }
 
 const NOTHING = { values: {}, plugins: {} };
 // A copy of a set of changes, each marked as still to be put on, and why.
-const due = (snap, why) => { const s = JSON.parse(JSON.stringify(snap)); for (const v of Object.values(s.values)) v.due = why; return s; };
+const due = (snap, why) => { const s = JSON.parse(JSON.stringify(snap)); for (const v of Object.values(s.values)) v.due = v.due || why; return s; };
+// What was kept of a preset that comes with the game, brought up to how it comes now: what is still as it came moves with it, what has been
+// changed since stays, and what is new in it goes on (unless it is a setting somebody has set).
+export function follow(kept, was, now) {
+  const next = due(now, 'now').values;
+  for (const [id, w] of Object.entries(was.values)) {
+    const mine = kept.values[id];
+    if (!mine || !same(mine.to, w.to) || (next[id] && same(next[id].to, w.to))) continue;
+    if (next[id]) kept.values[id] = { ...next[id], from: next[id].from ?? mine.from, due: 'over' };
+    else if (mine.from !== undefined) kept.values[id] = { ...mine, to: mine.from, due: 'over' };
+    else delete kept.values[id];
+  }
+  for (const id of Object.keys(next)) if (!was.values[id] && !kept.values[id]) kept.values[id] = { ...next[id], due: now.values[id].due || 'first' };
+}
 
 export class Tinker {
   // presets: ones that come with the game, by name, each as Copy gives it. base and rebase: when the game's own values have moved, a higher
@@ -480,6 +493,9 @@ export class Tinker {
     this.saved = { values: {}, plugins: {}, presets: {}, preset: '', ui: {} };
     try { Object.assign(this.saved, JSON.parse(this.store.getItem(`tinker:${id}`) || '{}')); } catch { /* nothing kept, or no storage */ }
     if ((this.saved.base ?? 1) < base) { if (rebase) rebase(this.saved); this.saved.base = base; this.save(); }
+    // One of the game's own is on, and it has changed since: it is the one there is now that is wanted, not a copy of the old one.
+    const comes = this.comes(), was = this.saved.came;
+    if (comes && was && JSON.stringify(was) !== JSON.stringify(comes)) { follow(this.saved, was, comes); this.saved.came = comes; this.save(); }
     if (presets[start] && !this.saved.started) {
       const s = this.saved, own = s.preset || [s.values, s.plugins, s.presets].some((o) => Object.keys(o).length);
       if (!own) Object.assign(s, { ...due(presets[start], 'first'), preset: start });
@@ -619,6 +635,8 @@ export class Tinker {
     this.keepNow();
   }
 
+  // The preset that is on as it comes with the game, if it is one of those and not one of your own by the same name.
+  comes() { return this.saved.presets[this.saved.preset] ? undefined : this.builtIn[this.saved.preset]; }
   preset(name) { return this.saved.presets[name] || this.builtIn[name]; }
   loadPreset(name) { const p = this.preset(name); this.putOn(p || NOTHING, p ? name : ''); }
   // One of your own can have the name of one that comes with the game, if it had it first: it is yours that is used, until it is deleted.
@@ -649,13 +667,15 @@ export class Tinker {
     const now = this.snapshot(), live = new Set(this.allRows().filter((r) => !r.group.opts.keep).map((r) => r.id));
     this.saved.values = Object.fromEntries(Object.entries(now.values).filter(([id]) => !live.has(id)));
     this.saved.plugins = now.plugins;
+    this.saved.came = this.comes();
     try { this.store?.setItem(`tinker:${this.id}`, JSON.stringify(this.saved)); } catch { /* no room, or no storage */ }
     if (this.pick) this.presets();
   }
 
   // Put back what was kept, once there is something to put it on. If the game itself now has that value, there is nothing to do. What the
   // game keeps itself (`saved`) may have been changed since on its own settings page: that stands, unless a preset has just been put on (due),
-  // and the preset to begin on ('first') leaves alone what somebody has already set.
+  // and the preset to begin on ('first') leaves alone what somebody has already set. 'over' goes on whatever is there, which is only what an
+  // older one left: what to go back to is what the preset says, not that.
   restore(row, k) {
     const now = row.read();
     if (now === undefined) return;
@@ -666,7 +686,7 @@ export class Tinker {
       if (k.due === 'first' && !same(now, k.from)) { delete this.saved.values[row.id]; return; }
       if (!k.due) { row.from = copy(k.from); row.changed = true; return; }
     }
-    row.from = copy(there && own ? k.from ?? now : now); row.changed = true;
+    row.from = copy(own && (there || k.due === 'over') ? k.from ?? now : now); row.changed = true;
     row.write(k.to);
     if (k.lock) row.lock(true);
     if (k.due) this.changedAt();   // on now, and kept as that

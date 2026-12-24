@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { Tinker, nice, rangeFor, specFor, num } from '../src/dev/tinker/tinker.js';
 import { webgl } from '../src/dev/tinker/webgl.js';
@@ -206,4 +207,32 @@ test('starting over puts on the preset to begin on as it comes, whatever is on n
   assert.deepEqual([t.saved.preset, o.a, o.b, s.v], ['Try', 7, 2, .5]);
   t.loadPreset(''); run(t); t.startOver(); run(t);
   assert.deepEqual([o.a, o.b, s.v], [7, 2, .5]);
+});
+
+test('a preset of the game\'s own that is on moves when the game brings out a new one, and what was changed on top of it stays', () => {
+  const store = shelf(), s = { v: 0 }, o = { a: 1, b: 2, c: 3 };
+  const open = (values) => { Object.assign(o, { a: 1, b: 2, c: 3 }); const t = new Tinker({ id: 't', store, raf: () => {}, presets: { Try: { values, plugins: {} } }, start: 'Try' }).add('G', o, { a: [0, 9], b: [0, 9], c: [0, 9] }).add('S', s, { v: [0, 1] }, { saved: true }); run(t); return t; };
+  const first = { 'G/a': { to: 7 }, 'G/b': { to: 8 }, 'S/v': { from: 0, to: .5 } }, second = { 'G/a': { to: 6 }, 'G/b': { to: 4 }, 'G/c': { to: 9 }, 'S/v': { from: 0, to: .7 } };
+  let t = open(first); row(t, 'G/b').edit(5); run(t);
+  t = open(second);
+  assert.deepEqual([o.a, o.b, o.c, s.v], [6, 5, 9, .7]);
+  t.revert(); run(t); assert.deepEqual([o.b, t.edited], [4, false]);
+  t = open(second); assert.deepEqual([o.a, o.b, o.c, s.v, t.edited], [6, 4, 9, .7, false], 'and stays so');
+  t.loadPreset(''); run(t); open(first); assert.deepEqual([o.a, o.b, o.c, s.v], [1, 2, 3, 0], 'but nobody is moved who is not on it');
+});
+
+test('whoever began on the first Experimental, or was left off it, starts on the one there is now', async () => {
+  const { PRESETS, START, rebase } = await import('../src/dev/tweaks.js');
+  const now = PRESETS[START].values, to = (s) => Object.fromEntries(Object.entries(s.values).map(([k, v]) => [k, v.to])), all = to({ values: now });
+  const old = Object.fromEntries(Object.entries(now).filter(([k]) => !/lampGlow|vmFov/.test(k)).map(([k, v]) => [k, { from: v.from, to: { 'Look/Picture/mist': 2, 'Look/Sky/Fog/mist': 2, 'Look/Sky/Fog/night': 1.004 }[k] ?? v.to }]));
+  const go = (s) => { const kept = { values: {}, plugins: {}, presets: {}, preset: '', base: 3, started: true, ...s }; rebase(kept); return kept; };
+  let s = go({ values: { ...old }, preset: START });
+  assert.deepEqual(to(s), all);
+  assert.ok(Object.entries(s.values).every(([k, v]) => !k.startsWith('Main menu') || v.due === 'over'), 'the menu is put back on, whatever the settings say');
+  s = go({}); assert.deepEqual([s.preset, to(s)], [START, all]);
+  s = go({ values: { ...old, 'Look/Picture/mist': { from: 1.25, to: 3 } }, preset: START }); assert.equal(s.values['Look/Picture/mist'].to, 3, 'their own change stays');
+  for (const kept of [{ preset: 'Legacy', values: { 'Look/grade': { to: 0 } } }, { values: { 'Look/Picture/mist': { to: 3 } } }]) assert.deepEqual(go(kept).values, kept.values, 'nobody else is touched');
+  // The page only loads any of this at the start if it has to: it goes by the same number.
+  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), n = /start: START, base: (\d+)/.exec(read('dev/tweaks.js'))[1];
+  assert.ok(read('main.js').includes(`!s.includes('"base":${n}')`));
 });

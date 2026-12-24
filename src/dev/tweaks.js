@@ -1,7 +1,7 @@
 // What the dev menu (F4) can change in Spadeheart. The menu itself is Tinker (src/dev/tinker), which knows nothing of the game: this is only the
 // list. To have something more in it, add a line; to be rid of something, take its line out. Nothing else mentions either.
 // `t.add(where, object, { name: control })`, or without the last part for everything in the object. See src/dev/tinker/README.md.
-import { Tinker } from './tinker/tinker.js';
+import { Tinker, follow } from './tinker/tinker.js';
 import { css } from './tinker/css.js';
 import { webgl } from './tinker/webgl.js';
 import { WX, WZ } from '../shared/constants.js';
@@ -31,7 +31,9 @@ const LEGACY = { values: {
 
 // What is being tried out just now. The game starts on it (START) for anyone who has changed nothing themselves; Default, the game as it is
 // in the code, is there to pick as ever. To start on Default again, take START out.
-const menu = (path, v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [`Main menu${path}/${k}`, { from: MENU_DEFAULTS[k], to: x }]));
+// (The menu's settings are only ever changed in here, so if nothing has been, whatever the game has kept for them is an old default: 'over'
+// puts the preset's on in place of it.)
+const menu = (path, v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [`Main menu${path}/${k}`, { from: MENU_DEFAULTS[k], to: x, due: 'over' }]));
 const EXPERIMENTAL = { values: {
   'Look/Picture/mist': to(1.2), 'Look/Picture/lampGlow': to(5), 'Look/Sky/Fog/mist': to(1.5), 'Look/Sky/Fog/night': to(.2), 'Look/Camera/vmFov': { from: 75, to: 80 },
   ...menu('', { menuScene: 'storm', menuLayout: 'poster', menuButtons: 'plain', menuMusic: 'avalon' }),
@@ -50,6 +52,22 @@ const close = (a, b) => Math.abs(a - b) <= .01 * Math.abs(b);
 // The same again for 'Rain at night' (base 3), which is what the game now goes over to by itself on a wet night (WET_NIGHT): left on, it
 // would be there in the dry and by day as well.
 const RAIN = { 'Look/Picture/mist': 2, 'Look/Sky/Fog/night': 1.004, 'Look/Sky/Fog/mist': 2, 'Look/Sky/Rain/sun': 0, 'Look/Picture/rainMist': 3, 'Look/Picture/rainFalling': 2.743 };
+// Experimental as it first came (base 4). It was kept as it was on the day, and whoever began on that one went on starting with it; and
+// resetting the settings used to leave the menu on the look from before it. So, once, for everyone: whatever is still as it came is brought
+// up to date, the menu is put back on, and anyone on Default with nothing of their own begins on it too. Pick another and it stays.
+const FIRST = { values: { ...EXPERIMENTAL.values, 'Look/Picture/mist': to(2), 'Look/Sky/Fog/mist': to(2), 'Look/Sky/Fog/night': to(1.004), 'Main menu/Picture/menuShade': to(.3711) }, plugins: {} };
+for (const k of ['Look/Picture/lampGlow', 'Look/Camera/vmFov', 'Main menu/menuMusic']) delete FIRST.values[k];
+function catchUp(saved) {
+  const own = saved.presets?.[START], on = saved.preset === START;
+  if (own) follow(own, FIRST, EXPERIMENTAL);
+  if (on || (!saved.preset && !some(saved))) {
+    follow(saved, FIRST, own || EXPERIMENTAL);
+    if (!on) saved.preset = START;
+    for (const [id, v] of Object.entries((own || EXPERIMENTAL).values)) {
+      if (!on || id.startsWith('Main menu')) saved.values[id] = { ...v, ...saved.values[id], ...(id.startsWith('Main menu') ? { from: EXPERIMENTAL.values[id]?.from ?? v.from, due: 'over' } : { due: 'first' }) };
+    }
+  }
+}
 export function rebase(saved, dropped = () => {}) {
   const from = saved.base ?? 1, each = (drop, over) => {
     for (const [name, s] of Object.entries(saved.presets || {})) if (drop(s)) { delete saved.presets[name]; if (saved.preset === name) saved.preset = ''; } else saved.presets[name] = over(s);
@@ -62,12 +80,14 @@ export function rebase(saved, dropped = () => {}) {
     each(tried, (s) => (some(s) ? { values: { ...LEGACY.values, ...s.values }, plugins: s.plugins || {} } : s));
   }
   if (from < 3) each((s) => Object.entries(RAIN).every(([k, v]) => close(s.values?.[k]?.to, v)), (s) => s);
+  // (Somebody who has not begun yet gets it as it is in any case.)
+  if (from < 4 && saved.started) catchUp(saved);
 }
 
 export function tweaks(g) {
   // A setting changed along with what is dropped goes back with it: the game keeps those itself.
   function unset(values) { const v = values['Look/vibrance']; if (v && g.settings.vibrance === v.to) { g.settings.vibrance = v.from; g.saveSettings(); } }
-  const t = new Tinker({ id: 'spadeheart', title: '', corner: () => g.version, theme: { font: 'Quantico, Bahnschrift, "Segoe UI", sans-serif', mono: '"Kode Mono", Consolas, monospace' }, presets: PRESETS, start: START, base: 3, rebase: (s) => rebase(s, unset) }), r = g.renderer;
+  const t = new Tinker({ id: 'spadeheart', title: '', corner: () => g.version, theme: { font: 'Quantico, Bahnschrift, "Segoe UI", sans-serif', mono: '"Kode Mono", Consolas, monospace' }, presets: PRESETS, start: START, base: 4, rebase: (s) => rebase(s, unset) }), r = g.renderer;
   // It opens anywhere, so what is in it goes by where you are. NOW is how things stand just now, not kept. LIVE is that for a game being
   // played: not at the title, nor for a guest in co-op, whose world is the host's. OWN is what the game is tuned with, for anyone but a guest.
   const guest = () => !!(g.coop && g.coop.guest), NOW = { keep: false }, HERE = { ...NOW, when: () => !guest() }, LIVE = { ...NOW, when: () => g.state === 'play' && !guest() }, OWN = { when: () => !guest() };
