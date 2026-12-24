@@ -184,38 +184,26 @@ test('every request reads, whoever asks: a title that says what it is, their wor
   for (const k of Object.keys(REQUESTS)) assert.ok([...seen].filter((x) => x.startsWith(`${k}:`)).length >= 4, `${k} has a few names`);
 });
 
-test('finding your feet: everything up at once, in any order, and the job last', async () => {
+test('finding your feet: people to meet, things to try, and the job last', async () => {
   const { SETTLING, TRY, settled, settlingSay } = await import('../src/game/quests/settling.js');
-  const j = { type: 'settle', campId: 1, status: 'active', people: 4, places: 4, met: [], seen: [], tried: {}, hired: false };
-  assert.deepEqual(texts(j), ['[ ] Meet some of the people in The Docks', '[ ] See what there is here', ...Object.values(TRY).map((t) => `[ ] ${t} (optional)`)]);
-  // Places before people, and something optional on the way.
-  j.seen = ['bar', 'clinic', 'arms', 'well']; j.tried.trade = true; j.met = ['a'];
-  assert.deepEqual(stepsOf(j, ctx).map((s) => [s.done, s.count]).slice(0, 3), [[false, '1 / 4'], [true, ''], [true, '']]);
+  const j = { type: 'settle', campId: 1, status: 'active', people: 4, met: [], tried: {}, hired: false };
+  assert.deepEqual(texts(j), ['[ ] Meet some of the people in The Docks', ...Object.values(TRY).map((t) => `[ ] ${t} (optional)`)]);
+  j.tried.trade = true; j.met = ['a'];
+  assert.deepEqual(stepsOf(j, ctx).map((s) => [s.done, s.count]).slice(0, 2), [[false, '1 / 4'], [true, '']]);
   assert.equal(texts(j).some((t) => /needs a hand/.test(t)), false, 'the job waits for the rest');
   j.met = ['a', 'b', 'c', 'd'];
-  assert.equal(texts(j)[2], '[ ] Find somebody who needs a hand, and take the job');
+  assert.equal(texts(j)[1], '[ ] Find somebody who needs a hand, and take the job');
   assert.equal(settled(j), false);
   j.hired = true;
   assert.equal(settled(j), true, 'and nothing optional is needed for it');
   // A job taken on early counts, and does not end it by itself.
-  const early = { ...j, met: [], seen: [] };
+  const early = { ...j, met: [] };
   assert.equal(settled(early), false);
-  assert.equal(texts(early)[2], '[x] Find somebody who needs a hand, and take the job');
+  assert.equal(texts(early)[1], '[x] Find somebody who needs a hand, and take the job');
+  // One begun when there were places to find as well carries on without them.
+  assert.equal(settled({ ...j, seen: [], places: 4 }), true);
   assert.equal(new Set(['bryant', 'battery', 'wash', 'union', 'sheep', 'morning', 'garvey', 'nowhere'].map(settlingSay)).size, 8);
   assert.ok(SETTLING.title);
-});
-
-test('there is enough to come across in every settlement, wherever you start', async () => {
-  globalThis.self ??= globalThis;
-  const { buildLayout } = await import('../src/shared/layout.js');
-  const { PLACES, STALLS, SETTLING, placeAt } = await import('../src/game/quests/settling.js');
-  for (const c of buildLayout(1609, { newProvidence: true }).camps) {
-    const kinds = new Set([...c.parts.map((p) => p.t).filter((t) => PLACES[t]), ...c.vendors.map((v) => v.role).filter((r) => STALLS[r])]);
-    assert.ok(kinds.size >= SETTLING.places + 3, `${c.name}: ${[...kinds]}`);
-    const p = c.parts.find((q) => q.t === 'clinic');
-    assert.equal(placeAt(c, (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2), 'clinic', c.name);
-    assert.notEqual(placeAt(c, (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, ['clinic']), 'clinic');
-  }
 });
 
 test('nobody asks you to go after raiders until they trust you', async () => {

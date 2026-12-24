@@ -51,7 +51,7 @@ import { BONDS } from './reunions.js';
 import { jobText } from '../quests/jobtext.js';
 import { returningToNpc, welcomeOf, fill } from '../quests/queststeps.js';
 import { REQUESTS, NEED, requestKind, requestText } from '../quests/requests.js';
-import { SETTLING, PLACES, STALLS, settlingSay, placeAt, settled } from '../quests/settling.js';
+import { SETTLING, settlingSay, settled } from '../quests/settling.js';
 
 const rand = Math.random;
 // What people in a camp say when it is going wrong.
@@ -7519,8 +7519,8 @@ export class Jobs {
   // Paid for the leader's job, and on the books: the next thing is to find your feet (quests/settling.js). It has no place on the map.
   startSettling(c) {
     if (this.g.coop || this.active.some((a) => a.type === 'settle')) return null;
-    const j = { id: this.nextId++, type: 'settle', campId: c.id, title: SETTLING.title, desc: settlingSay(c.key), people: SETTLING.people, places: SETTLING.places,
-      met: [], seen: [], tried: {}, hired: false, reward: 0, status: 'active', unmarked: true, x: c.cx, z: c.cz, y: STREET_Y };
+    const j = { id: this.nextId++, type: 'settle', campId: c.id, title: SETTLING.title, desc: settlingSay(c.key), people: SETTLING.people,
+      met: [], tried: {}, hired: false, reward: 0, status: 'active', unmarked: true, x: c.cx, z: c.cz, y: STREET_Y };
     this.active.push(j);
     return j;
   }
@@ -7550,14 +7550,6 @@ export class Jobs {
     if (!P.alive || edge < -6) return;
     // Up where the lookouts walk, right behind the top of the wall, or in a tower by a gate, which stands a little out from it.
     if (!j.tried.wall && P.y > STREET_Y + c.hc - .6 && edge < 5) this.tried('wall');
-    if (edge < 0) return;
-    // Somewhere you have not been: one at a time, so each is there long enough to read.
-    if ((j.look = (j.look ?? 2) - dt) > 0 || j.seen.length >= j.places || P.y > STREET_Y + 2) return;
-    const at = placeAt(c, P.x, P.z, j.seen);
-    if (!at) { j.look = .3; return; }
-    j.look = 4;
-    j.seen.push(at);
-    g.ui.toast((PLACES[at] || STALLS[at]).join('. '), '', 5);
   }
 
   // Done the leader's job, or never had to (a save from before there was one).
